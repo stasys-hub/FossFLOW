@@ -1,0 +1,1432 @@
+import {
+  applyCommands,
+  autoLayout,
+  type CustomIcon,
+  createEmptyDiagram,
+  DEFAULT_TILE_SIZE,
+  type DiagramCommand,
+  type DiagramDocument,
+  type DiagramMeta,
+  type DiagramView,
+  diagramDocumentSchema,
+  getDiagramBounds,
+  importLegacyV1Diagram,
+  isoToScreen,
+  type LayoutStrategy,
+  normalizeBounds,
+  SAFE_ID_REGEX,
+  SCHEMA_VERSION,
+  validateDiagram
+} from '@fossflow/core';
+import { create } from 'zustand';
+import {
+  checkServerStatus,
+  connectDiagramLiveSync,
+  createServerDiagram,
+  deleteServerDiagram,
+  getServerDiagram,
+  type LiveSyncHandle,
+  listServerDiagrams,
+  saveServerDiagram
+} from '@/services/apiClient';
+import { sanitizeSvgDataUrl } from '@/services/iconPacks';
+import type {
+  ClipboardPayload,
+  EditorSettings,
+  EditorStoreState,
+  EditorTool,
+  LocalDiagramSummary,
+  SelectionState,
+  SidebarSection,
+  SyncMode,
+  ViewportState
+} from '@/types/editor';
+
+const MAX_HISTORY = 100;
+const MIN_ZOOM = 0.25;
+const MAX_ZOOM = 3.0;
+const ZOOM_TO_FIT_MAX = 1.5;
+const ZOOM_TO_FIT_PADDING = 80;
+const PASTE_TILE_OFFSET = 2;
+const LOCAL_DEBOUNCE_MS = 250;
+
+const SETTINGS_STORAGE_KEY = 'fossflow-v2-settings';
+const LOCAL_DIAGRAMS_STORAGE_KEY = 'fossflow-v2-diagrams';
+const LOCAL_ACTIVE_ID_STORAGE_KEY = 'fossflow-v2-active-diagram';
+
+const EMPTY_SELECTION: SelectionState = {
+  nodeIds: [],
+  zoneIds: [],
+  connectorIds: [],
+  textBoxIds: []
+};
+
+const DEFAULT_SETTINGS: EditorSettings = {
+  theme: 'dark',
+  showGrid: true,
+  emptyDragBehavior: 'marquee',
+  sidebarCollapsed: false
+};
+
+interface StoredLocalDiagram {
+  id: string;
+  revision: number;
+  updatedAt: string;
+  document: DiagramDocument;
+}
+
+let activeTransactionBase: DiagramDocument | null = null;
+let activeSyncHandle: LiveSyncHandle | null = null;
+let localPersistTimer: ReturnType<typeof setTimeout> | null = null;
+
+const clampZoom = (zoom: number): number => {
+  if (!Number.isFinite(zoom)) return 1;
+  return Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoom));
+};
+
+const dedupIds = (ids: readonly string[]): string[] => Array.from(new Set(ids));
+
+const resolveActiveView = (doc: DiagramDocument, viewId: string): DiagramView => {
+  const found = doc.views.find((v) => v.id === viewId) ?? doc.views[0];
+  if (!found) {
+    throw new Error('Diagram contains no views.');
+  }
+  return found;
+};
+
+const pruneSelection = (
+  selection: SelectionState,
+  doc: DiagramDocument,
+  viewId: string
+): SelectionState => {
+  const view = doc.views.find((v) => v.id === viewId) ?? doc.views[0];
+  if (!view) return { ...EMPTY_SELECTION };
+
+  const nodeIdsSet = new Set(view.items.map((item) => item.id));
+  const zoneIdsSet = new Set(view.zones.map((zone) => zone.id));
+  const connectorIdsSet = new Set(view.connectors.map((conn) => conn.id));
+  const textBoxIdsSet = new Set(view.textBoxes.map((tb) => tb.id));
+
+  return {
+    nodeIds: selection.nodeIds.filter((id) => nodeIdsSet.has(id)),
+    zoneIds: selection.zoneIds.filter((id) => zoneIdsSet.has(id)),
+    connectorIds: selection.connectorIds.filter((id) => connectorIdsSet.has(id)),
+    textBoxIds: selection.textBoxIds.filter((id) => textBoxIdsSet.has(id))
+  };
+};
+
+const makeUniqueId = (rawBase: string, existingIds: Set<string>): string => {
+  const cleanBase = rawBase.replace(/[^a-zA-Z0-9_-]/g, '-').replace(/^[^a-zA-Z0-9]+/, '') || 'item';
+  const candidateBase = `${cleanBase}-copy`.slice(0, 120);
+  if (SAFE_ID_REGEX.test(candidateBase) && !existingIds.has(candidateBase)) {
+    existingIds.add(candidateBase);
+    return candidateBase;
+  }
+
+  let index = 2;
+  while (true) {
+    const suffix = `-${index}`;
+    const candidate = `${candidateBase.slice(0, 128 - suffix.length)}${suffix}`;
+    if (!existingIds.has(candidate)) {
+      existingIds.add(candidate);
+      return candidate;
+    }
+    index += 1;
+  }
+};
+
+const makeSafeDiagramId = (title: string): string => {
+  const slug =
+    title
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 48) || 'diagram';
+  const suffix = Math.random().toString(36).slice(2, 8);
+  return `${slug}-${suffix}`;
+};
+
+const createStarterDiagram = (): DiagramDocument => {
+  const base = createEmptyDiagram('Cloud Web Architecture', 'starter-vpc');
+  const { document } = applyCommands(base, [
+    {
+      type: 'upsertZone',
+      viewId: 'main',
+      id: 'zone-vpc',
+      from: { x: 0, y: 0 },
+      to: { x: 6, y: 4 },
+      color: 'blue',
+      label: 'Production VPC'
+    },
+    {
+      type: 'upsertNode',
+      viewId: 'main',
+      id: 'web-gateway',
+      name: 'API Gateway',
+      icon: 'core:gateway',
+      tile: { x: 1, y: 2 }
+    },
+    {
+      type: 'upsertNode',
+      viewId: 'main',
+      id: 'api-server',
+      name: 'App Server',
+      icon: 'core:server',
+      tile: { x: 3, y: 2 }
+    },
+    {
+      type: 'upsertNode',
+      viewId: 'main',
+      id: 'primary-db',
+      name: 'PostgreSQL',
+      icon: 'core:database',
+      tile: { x: 5, y: 2 }
+    },
+    {
+      type: 'connectNodes',
+      viewId: 'main',
+      id: 'conn-gw-api',
+      sourceItemId: 'web-gateway',
+      targetItemId: 'api-server',
+      description: 'HTTPS'
+    },
+    {
+      type: 'connectNodes',
+      viewId: 'main',
+      id: 'conn-api-db',
+      sourceItemId: 'api-server',
+      targetItemId: 'primary-db',
+      description: 'SQL'
+    }
+  ]);
+  return document;
+};
+
+const safeLocalStorageGet = (key: string): string | null => {
+  if (typeof window === 'undefined' || !window.localStorage) return null;
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+};
+
+const safeLocalStorageSet = (key: string, value: string): void => {
+  if (typeof window === 'undefined' || !window.localStorage) return;
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {
+    // Ignore storage quota or private-mode restrictions.
+  }
+};
+
+const loadStoredSettings = (): EditorSettings => {
+  const raw = safeLocalStorageGet(SETTINGS_STORAGE_KEY);
+  if (!raw) return { ...DEFAULT_SETTINGS };
+  try {
+    const parsed = JSON.parse(raw) as Partial<EditorSettings>;
+    return {
+      theme: parsed.theme === 'light' ? 'light' : 'dark',
+      showGrid: typeof parsed.showGrid === 'boolean' ? parsed.showGrid : true,
+      emptyDragBehavior: parsed.emptyDragBehavior === 'pan' ? 'pan' : 'marquee',
+      sidebarCollapsed:
+        typeof parsed.sidebarCollapsed === 'boolean' ? parsed.sidebarCollapsed : false
+    };
+  } catch {
+    return { ...DEFAULT_SETTINGS };
+  }
+};
+
+const saveStoredSettings = (settings: EditorSettings): void => {
+  safeLocalStorageSet(SETTINGS_STORAGE_KEY, JSON.stringify(settings));
+};
+
+const loadLocalDiagramsMap = (): Record<string, StoredLocalDiagram> => {
+  const raw = safeLocalStorageGet(LOCAL_DIAGRAMS_STORAGE_KEY);
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw) as Record<string, StoredLocalDiagram>;
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+      return {};
+    }
+    const valid: Record<string, StoredLocalDiagram> = {};
+    for (const [id, entry] of Object.entries(parsed)) {
+      if (!entry || typeof entry !== 'object') continue;
+      const docResult = diagramDocumentSchema.safeParse(entry.document);
+      if (!docResult.success) continue;
+      valid[id] = {
+        id,
+        revision: typeof entry.revision === 'number' ? entry.revision : 1,
+        updatedAt: typeof entry.updatedAt === 'string' ? entry.updatedAt : new Date().toISOString(),
+        document: docResult.data
+      };
+    }
+    return valid;
+  } catch {
+    return {};
+  }
+};
+
+const saveLocalDiagramsMap = (records: Record<string, StoredLocalDiagram>): void => {
+  safeLocalStorageSet(LOCAL_DIAGRAMS_STORAGE_KEY, JSON.stringify(records));
+};
+
+const toLocalSummaries = (records: Record<string, StoredLocalDiagram>): LocalDiagramSummary[] => {
+  return Object.values(records)
+    .map((entry) => ({
+      id: entry.id,
+      title: entry.document.title,
+      revision: entry.revision,
+      updatedAt: entry.updatedAt,
+      source: 'local' as const
+    }))
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+};
+
+const toServerSummaries = (metas: readonly DiagramMeta[]): LocalDiagramSummary[] => {
+  return metas.map((meta) => ({
+    id: meta.id,
+    title: meta.title,
+    revision: meta.revision,
+    updatedAt: meta.updatedAt,
+    source: 'server' as const
+  }));
+};
+
+const scheduleLocalPersist = (getState: () => EditorStoreState): void => {
+  if (localPersistTimer !== null) {
+    clearTimeout(localPersistTimer);
+    localPersistTimer = null;
+  }
+  localPersistTimer = setTimeout(() => {
+    localPersistTimer = null;
+    const state = getState();
+    if (state.serverAvailable) return;
+    const records = loadLocalDiagramsMap();
+    records[state.diagramId] = {
+      id: state.diagramId,
+      revision: state.revision,
+      updatedAt: state.updatedAt,
+      document: state.document
+    };
+    saveLocalDiagramsMap(records);
+    safeLocalStorageSet(LOCAL_ACTIVE_ID_STORAGE_KEY, state.diagramId);
+  }, LOCAL_DEBOUNCE_MS);
+};
+
+const disconnectLiveSync = (): void => {
+  if (activeSyncHandle) {
+    activeSyncHandle.disconnect();
+    activeSyncHandle = null;
+  }
+};
+
+const initialDocument = createEmptyDiagram('Untitled', 'untitled');
+
+/**
+ * Single Zustand store backing the FossFLOW v2 editor document, command history,
+ * selection/clipboard, viewport math, settings, and local/server persistence.
+ */
+export const useEditorStore = create<EditorStoreState>((set, get) => {
+  const connectToServerDiagram = (diagramId: string): void => {
+    disconnectLiveSync();
+    activeSyncHandle = connectDiagramLiveSync({
+      diagramId,
+      onEvent: (event) => {
+        if (event.type === 'diagram:sync') {
+          get().applyRemoteSync({
+            id: event.diagramId,
+            revision: event.revision,
+            updatedAt: event.updatedAt,
+            document: event.document
+          });
+        } else if (event.type === 'diagram:deleted') {
+          if (event.diagramId === get().diagramId) {
+            set({ lastError: `Diagram "${event.diagramId}" was deleted remotely.` });
+            void get().refreshDiagramsList();
+          }
+        }
+      },
+      onStatusChange: (status) => {
+        let syncMode: SyncMode;
+        if (status === 'connected') {
+          syncMode = 'server-connected';
+        } else if (status === 'connecting' || status === 'reconnecting') {
+          syncMode = 'server-syncing';
+        } else {
+          syncMode = get().serverAvailable ? 'server-offline' : 'local';
+        }
+        set({ syncMode });
+      }
+    });
+  };
+
+  return {
+    diagramId: 'untitled',
+    revision: 1,
+    updatedAt: new Date().toISOString(),
+    document: initialDocument,
+    activeViewId: 'main',
+    past: [],
+    future: [],
+    dirty: false,
+
+    tool: 'select',
+    activeIconId: 'core:server',
+    selection: { ...EMPTY_SELECTION },
+    hoveredNodeId: null,
+    viewport: { panX: 0, panY: 0, zoom: 1 },
+    clipboard: null,
+
+    activePanel: null,
+    commandPaletteOpen: false,
+    shortcutsOpen: false,
+    settings: { ...DEFAULT_SETTINGS },
+
+    syncMode: 'local',
+    serverAvailable: false,
+    savedDiagrams: [],
+    validationIssues: validateDiagram(initialDocument),
+    lastError: null,
+
+    executeCommand: (command: DiagramCommand) => {
+      get().executeCommands([command]);
+    },
+
+    executeCommands: (commands: DiagramCommand[]) => {
+      if (commands.length === 0) return;
+
+      const state = get();
+      let result: ReturnType<typeof applyCommands>;
+      try {
+        result = applyCommands(state.document, commands);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Failed to apply command.';
+        set({ lastError: message });
+        throw error;
+      }
+
+      const { document: nextDoc, previous } = result;
+      const nextIssues = validateDiagram(nextDoc);
+      const nextActiveViewId = nextDoc.views.some((v) => v.id === state.activeViewId)
+        ? state.activeViewId
+        : (nextDoc.views[0]?.id ?? 'main');
+
+      if (activeTransactionBase !== null) {
+        set({
+          document: nextDoc,
+          activeViewId: nextActiveViewId,
+          future: [],
+          dirty: true,
+          validationIssues: nextIssues,
+          lastError: null
+        });
+        return;
+      }
+
+      const nextPast = [...state.past, previous].slice(-MAX_HISTORY);
+      set({
+        document: nextDoc,
+        activeViewId: nextActiveViewId,
+        past: nextPast,
+        future: [],
+        dirty: true,
+        validationIssues: nextIssues,
+        lastError: null
+      });
+      scheduleLocalPersist(get);
+    },
+
+    beginTransaction: () => {
+      if (activeTransactionBase === null) {
+        activeTransactionBase = structuredClone(get().document);
+      }
+    },
+
+    commitTransaction: () => {
+      if (activeTransactionBase === null) return;
+      const baseSnapshot = activeTransactionBase;
+      activeTransactionBase = null;
+
+      const state = get();
+      // Skip pushing an undo entry when a drag/transaction produced zero state changes.
+      if (JSON.stringify(baseSnapshot) === JSON.stringify(state.document)) {
+        return;
+      }
+
+      const nextPast = [...state.past, baseSnapshot].slice(-MAX_HISTORY);
+      set({
+        past: nextPast,
+        future: [],
+        dirty: true
+      });
+      scheduleLocalPersist(get);
+    },
+
+    undo: () => {
+      activeTransactionBase = null;
+      const state = get();
+      if (state.past.length === 0) return;
+
+      const previous = state.past[state.past.length - 1];
+      if (!previous) return;
+
+      const nextPast = state.past.slice(0, -1);
+      const nextFuture = [structuredClone(state.document), ...state.future].slice(0, MAX_HISTORY);
+      const nextActiveViewId = previous.views.some((v) => v.id === state.activeViewId)
+        ? state.activeViewId
+        : (previous.views[0]?.id ?? 'main');
+
+      set({
+        document: previous,
+        activeViewId: nextActiveViewId,
+        past: nextPast,
+        future: nextFuture,
+        dirty: true,
+        selection: pruneSelection(state.selection, previous, nextActiveViewId),
+        validationIssues: validateDiagram(previous),
+        lastError: null
+      });
+      scheduleLocalPersist(get);
+    },
+
+    redo: () => {
+      activeTransactionBase = null;
+      const state = get();
+      if (state.future.length === 0) return;
+
+      const nextDoc = state.future[0];
+      if (!nextDoc) return;
+
+      const nextFuture = state.future.slice(1);
+      const nextPast = [...state.past, structuredClone(state.document)].slice(-MAX_HISTORY);
+      const nextActiveViewId = nextDoc.views.some((v) => v.id === state.activeViewId)
+        ? state.activeViewId
+        : (nextDoc.views[0]?.id ?? 'main');
+
+      set({
+        document: nextDoc,
+        activeViewId: nextActiveViewId,
+        past: nextPast,
+        future: nextFuture,
+        dirty: true,
+        selection: pruneSelection(state.selection, nextDoc, nextActiveViewId),
+        validationIssues: validateDiagram(nextDoc),
+        lastError: null
+      });
+      scheduleLocalPersist(get);
+    },
+
+    runAutoLayout: (strategy: LayoutStrategy) => {
+      activeTransactionBase = null;
+      const state = get();
+      const previous = structuredClone(state.document);
+      const nextDoc = autoLayout(state.document, state.activeViewId, strategy);
+      const nextPast = [...state.past, previous].slice(-MAX_HISTORY);
+
+      set({
+        document: nextDoc,
+        past: nextPast,
+        future: [],
+        dirty: true,
+        validationIssues: validateDiagram(nextDoc),
+        lastError: null
+      });
+      scheduleLocalPersist(get);
+    },
+
+    setDocument: (document, meta) => {
+      activeTransactionBase = null;
+      const state = get();
+      const nextId = meta?.id ?? document.id ?? state.diagramId;
+      const nextRevision = meta?.revision ?? state.revision;
+      const nextUpdatedAt = meta?.updatedAt ?? new Date().toISOString();
+      const nextActiveViewId = document.views[0]?.id ?? 'main';
+
+      set({
+        diagramId: nextId,
+        revision: nextRevision,
+        updatedAt: nextUpdatedAt,
+        document,
+        activeViewId: nextActiveViewId,
+        past: [],
+        future: [],
+        dirty: !meta?.markClean,
+        selection: { ...EMPTY_SELECTION },
+        validationIssues: validateDiagram(document),
+        lastError: null
+      });
+    },
+
+    applyRemoteSync: (record) => {
+      const state = get();
+      if (record.id !== state.diagramId) return;
+      if (record.revision < state.revision) return;
+
+      activeTransactionBase = null;
+      const nextActiveViewId = record.document.views.some((v) => v.id === state.activeViewId)
+        ? state.activeViewId
+        : (record.document.views[0]?.id ?? 'main');
+
+      const updatedSummaries = state.savedDiagrams.map((summary) =>
+        summary.id === record.id
+          ? {
+              ...summary,
+              title: record.document.title,
+              revision: record.revision,
+              updatedAt: record.updatedAt
+            }
+          : summary
+      );
+
+      // Update document and revision without resetting user's viewport or triggering a save loop.
+      set({
+        revision: record.revision,
+        updatedAt: record.updatedAt,
+        document: record.document,
+        activeViewId: nextActiveViewId,
+        dirty: false,
+        selection: pruneSelection(state.selection, record.document, nextActiveViewId),
+        validationIssues: validateDiagram(record.document),
+        savedDiagrams: updatedSummaries,
+        lastError: null
+      });
+    },
+
+    importJsonText: (rawJson: string) => {
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(rawJson);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Invalid JSON syntax.';
+        set({ lastError: message });
+        throw new Error(`Invalid JSON: ${message}`);
+      }
+
+      let imported: DiagramDocument;
+      const isExplicitV2 =
+        typeof parsed === 'object' &&
+        parsed !== null &&
+        !Array.isArray(parsed) &&
+        (parsed as { schemaVersion?: unknown }).schemaVersion === SCHEMA_VERSION;
+
+      if (isExplicitV2) {
+        const v2Parsed = diagramDocumentSchema.safeParse(parsed);
+        if (!v2Parsed.success) {
+          const message = v2Parsed.error.issues[0]?.message ?? 'Invalid v2 diagram document.';
+          set({ lastError: message });
+          throw v2Parsed.error;
+        }
+        imported = v2Parsed.data;
+      } else {
+        try {
+          imported = importLegacyV1Diagram(parsed);
+        } catch (error) {
+          const message =
+            error instanceof Error
+              ? error.message
+              : 'JSON does not match FossFLOW v1 or v2 schema.';
+          set({ lastError: message });
+          throw error;
+        }
+      }
+
+      activeTransactionBase = null;
+      const state = get();
+      const previous = structuredClone(state.document);
+      const nextPast = [...state.past, previous].slice(-MAX_HISTORY);
+      const nextActiveViewId = imported.views[0]?.id ?? 'main';
+
+      set({
+        document: imported,
+        activeViewId: nextActiveViewId,
+        past: nextPast,
+        future: [],
+        dirty: true,
+        selection: { ...EMPTY_SELECTION },
+        validationIssues: validateDiagram(imported),
+        lastError: null
+      });
+      scheduleLocalPersist(get);
+    },
+
+    addCustomIcon: (icon: CustomIcon) => {
+      const sanitizedUrl = icon.url.trim().toLowerCase().startsWith('data:image/svg+xml')
+        ? sanitizeSvgDataUrl(icon.url) || icon.url
+        : icon.url;
+      get().executeCommand({
+        type: 'upsertCustomIcon',
+        icon: { ...icon, url: sanitizedUrl }
+      });
+    },
+
+    setSelection: (next: Partial<SelectionState>) => {
+      set({
+        selection: {
+          nodeIds: dedupIds(next.nodeIds ?? []),
+          zoneIds: dedupIds(next.zoneIds ?? []),
+          connectorIds: dedupIds(next.connectorIds ?? []),
+          textBoxIds: dedupIds(next.textBoxIds ?? [])
+        }
+      });
+    },
+
+    toggleNodeSelection: (nodeId: string) => {
+      const state = get();
+      const exists = state.selection.nodeIds.includes(nodeId);
+      const nextNodeIds = exists
+        ? state.selection.nodeIds.filter((id) => id !== nodeId)
+        : [...state.selection.nodeIds, nodeId];
+      set({
+        selection: {
+          ...state.selection,
+          nodeIds: nextNodeIds
+        }
+      });
+    },
+
+    selectAll: () => {
+      const state = get();
+      const view = resolveActiveView(state.document, state.activeViewId);
+      set({
+        selection: {
+          nodeIds: view.items.map((item) => item.id),
+          zoneIds: view.zones.map((zone) => zone.id),
+          connectorIds: view.connectors.map((conn) => conn.id),
+          textBoxIds: view.textBoxes.map((tb) => tb.id)
+        }
+      });
+    },
+
+    clearSelection: () => {
+      set({ selection: { ...EMPTY_SELECTION } });
+    },
+
+    deleteSelection: () => {
+      const { selection, activeViewId } = get();
+      const hasAny =
+        selection.nodeIds.length > 0 ||
+        selection.zoneIds.length > 0 ||
+        selection.connectorIds.length > 0 ||
+        selection.textBoxIds.length > 0;
+      if (!hasAny) return;
+
+      get().executeCommand({
+        type: 'removeElements',
+        viewId: activeViewId,
+        nodeIds: [...selection.nodeIds],
+        zoneIds: [...selection.zoneIds],
+        connectorIds: [...selection.connectorIds],
+        textBoxIds: [...selection.textBoxIds]
+      });
+      set({ selection: { ...EMPTY_SELECTION } });
+    },
+
+    copySelection: () => {
+      const state = get();
+      const view = resolveActiveView(state.document, state.activeViewId);
+      const selectedNodes = new Set(state.selection.nodeIds);
+      const selectedZones = new Set(state.selection.zoneIds);
+      const selectedTextBoxes = new Set(state.selection.textBoxIds);
+
+      const viewNodes = structuredClone(view.items.filter((vi) => selectedNodes.has(vi.id)));
+      const items = structuredClone(
+        state.document.items.filter((item) => selectedNodes.has(item.id))
+      );
+      const zones = structuredClone(view.zones.filter((zone) => selectedZones.has(zone.id)));
+      const textBoxes = structuredClone(
+        view.textBoxes.filter((tb) => selectedTextBoxes.has(tb.id))
+      );
+
+      // Copy connectors only when all of their node-item endpoints are part of the selection.
+      const connectors = structuredClone(
+        view.connectors.filter((conn) => {
+          const itemRefs = conn.anchors
+            .map((anchor) => anchor.ref.item)
+            .filter((id): id is string => Boolean(id));
+          return itemRefs.length >= 2 && itemRefs.every((id) => selectedNodes.has(id));
+        })
+      );
+
+      if (
+        viewNodes.length === 0 &&
+        zones.length === 0 &&
+        textBoxes.length === 0 &&
+        connectors.length === 0
+      ) {
+        return;
+      }
+
+      const payload: ClipboardPayload = {
+        items,
+        viewNodes,
+        zones,
+        connectors,
+        textBoxes
+      };
+      set({ clipboard: payload });
+    },
+
+    pasteClipboard: () => {
+      const state = get();
+      if (!state.clipboard) return;
+
+      const view = resolveActiveView(state.document, state.activeViewId);
+      const existingNodeIds = new Set([
+        ...state.document.items.map((item) => item.id),
+        ...view.items.map((vi) => vi.id)
+      ]);
+      const existingZoneIds = new Set(view.zones.map((z) => z.id));
+      const existingConnectorIds = new Set(view.connectors.map((c) => c.id));
+      const existingTextBoxIds = new Set(view.textBoxes.map((tb) => tb.id));
+
+      const itemById = new Map(state.clipboard.items.map((item) => [item.id, item]));
+      const nodeIdMap = new Map<string, string>();
+      const commands: DiagramCommand[] = [];
+
+      const newNodeIds: string[] = [];
+      const newZoneIds: string[] = [];
+      const newConnectorIds: string[] = [];
+      const newTextBoxIds: string[] = [];
+
+      for (const viewNode of state.clipboard.viewNodes) {
+        const newId = makeUniqueId(viewNode.id, existingNodeIds);
+        nodeIdMap.set(viewNode.id, newId);
+        newNodeIds.push(newId);
+
+        const sourceItem = itemById.get(viewNode.id);
+        commands.push({
+          type: 'upsertNode',
+          viewId: state.activeViewId,
+          id: newId,
+          name: sourceItem?.name ?? viewNode.id,
+          icon: sourceItem?.icon ?? 'core:server',
+          ...(sourceItem?.description !== undefined ? { description: sourceItem.description } : {}),
+          ...(sourceItem?.tags !== undefined ? { tags: [...sourceItem.tags] } : {}),
+          tile: {
+            x: viewNode.tile.x + PASTE_TILE_OFFSET,
+            y: viewNode.tile.y + PASTE_TILE_OFFSET
+          },
+          ...(viewNode.labelHeight !== undefined ? { labelHeight: viewNode.labelHeight } : {})
+        });
+      }
+
+      for (const zone of state.clipboard.zones) {
+        const newId = makeUniqueId(zone.id, existingZoneIds);
+        newZoneIds.push(newId);
+        commands.push({
+          type: 'upsertZone',
+          viewId: state.activeViewId,
+          id: newId,
+          from: {
+            x: zone.from.x + PASTE_TILE_OFFSET,
+            y: zone.from.y + PASTE_TILE_OFFSET
+          },
+          to: {
+            x: zone.to.x + PASTE_TILE_OFFSET,
+            y: zone.to.y + PASTE_TILE_OFFSET
+          },
+          ...(zone.color !== undefined ? { color: zone.color } : {}),
+          ...(zone.label !== undefined ? { label: zone.label } : {})
+        });
+      }
+
+      for (const tb of state.clipboard.textBoxes) {
+        const newId = makeUniqueId(tb.id, existingTextBoxIds);
+        newTextBoxIds.push(newId);
+        commands.push({
+          type: 'upsertTextBox',
+          viewId: state.activeViewId,
+          id: newId,
+          tile: {
+            x: tb.tile.x + PASTE_TILE_OFFSET,
+            y: tb.tile.y + PASTE_TILE_OFFSET
+          },
+          content: tb.content,
+          fontSize: tb.fontSize,
+          orientation: tb.orientation
+        });
+      }
+
+      for (const conn of state.clipboard.connectors) {
+        const itemAnchors = conn.anchors
+          .map((anchor) => anchor.ref.item)
+          .filter((id): id is string => Boolean(id));
+        const rawSourceId = itemAnchors[0];
+        const rawTargetId = itemAnchors[itemAnchors.length - 1];
+        if (!rawSourceId || !rawTargetId) continue;
+
+        const mappedSource = nodeIdMap.get(rawSourceId);
+        const mappedTarget = nodeIdMap.get(rawTargetId);
+        if (!mappedSource || !mappedTarget) continue;
+
+        const waypoints = conn.anchors
+          .slice(1, -1)
+          .map((anchor) => anchor.ref.tile)
+          .filter((tile): tile is { x: number; y: number } => Boolean(tile))
+          .map((tile) => ({
+            x: tile.x + PASTE_TILE_OFFSET,
+            y: tile.y + PASTE_TILE_OFFSET
+          }));
+
+        const newId = makeUniqueId(conn.id, existingConnectorIds);
+        newConnectorIds.push(newId);
+        commands.push({
+          type: 'connectNodes',
+          viewId: state.activeViewId,
+          id: newId,
+          sourceItemId: mappedSource,
+          targetItemId: mappedTarget,
+          ...(waypoints.length > 0 ? { waypoints } : {}),
+          ...(conn.color !== undefined ? { color: conn.color } : {}),
+          width: conn.width,
+          style: conn.style,
+          direction: conn.direction,
+          ...(conn.description !== undefined ? { description: conn.description } : {})
+        });
+      }
+
+      if (commands.length === 0) return;
+
+      get().executeCommands(commands);
+      set({
+        selection: {
+          nodeIds: newNodeIds,
+          zoneIds: newZoneIds,
+          connectorIds: newConnectorIds,
+          textBoxIds: newTextBoxIds
+        }
+      });
+    },
+
+    duplicateSelection: () => {
+      get().copySelection();
+      get().pasteClipboard();
+    },
+
+    nudgeSelection: (dx: number, dy: number) => {
+      const stepX = Math.round(dx);
+      const stepY = Math.round(dy);
+      if (stepX === 0 && stepY === 0) return;
+
+      const state = get();
+      const view = resolveActiveView(state.document, state.activeViewId);
+      const selectedNodes = new Set(state.selection.nodeIds);
+      const selectedZones = new Set(state.selection.zoneIds);
+      const selectedTextBoxes = new Set(state.selection.textBoxIds);
+
+      const commands: DiagramCommand[] = [];
+
+      const moves = view.items
+        .filter((vi) => selectedNodes.has(vi.id))
+        .map((vi) => ({
+          id: vi.id,
+          tile: { x: vi.tile.x + stepX, y: vi.tile.y + stepY }
+        }));
+      if (moves.length > 0) {
+        commands.push({
+          type: 'moveNodes',
+          viewId: state.activeViewId,
+          moves
+        });
+      }
+
+      for (const zone of view.zones) {
+        if (!selectedZones.has(zone.id)) continue;
+        commands.push({
+          type: 'upsertZone',
+          viewId: state.activeViewId,
+          id: zone.id,
+          from: { x: zone.from.x + stepX, y: zone.from.y + stepY },
+          to: { x: zone.to.x + stepX, y: zone.to.y + stepY },
+          ...(zone.color !== undefined ? { color: zone.color } : {}),
+          ...(zone.label !== undefined ? { label: zone.label } : {})
+        });
+      }
+
+      for (const tb of view.textBoxes) {
+        if (!selectedTextBoxes.has(tb.id)) continue;
+        commands.push({
+          type: 'upsertTextBox',
+          viewId: state.activeViewId,
+          id: tb.id,
+          tile: { x: tb.tile.x + stepX, y: tb.tile.y + stepY },
+          content: tb.content,
+          fontSize: tb.fontSize,
+          orientation: tb.orientation
+        });
+      }
+
+      if (commands.length === 0) return;
+      get().executeCommands(commands);
+    },
+
+    setTool: (tool: EditorTool) => set({ tool }),
+
+    setActiveIconId: (activeIconId: string) => set({ activeIconId }),
+
+    setHoveredNodeId: (hoveredNodeId: string | null) => set({ hoveredNodeId }),
+
+    setViewport: (next: Partial<ViewportState>) => {
+      const current = get().viewport;
+      set({
+        viewport: {
+          panX: next.panX ?? current.panX,
+          panY: next.panY ?? current.panY,
+          zoom: next.zoom !== undefined ? clampZoom(next.zoom) : current.zoom
+        }
+      });
+    },
+
+    zoomAtScreenPoint: (
+      nextZoom: number,
+      pointerX: number,
+      pointerY: number,
+      canvasWidth: number,
+      canvasHeight: number
+    ) => {
+      const { panX, panY, zoom } = get().viewport;
+      const clampedZoom = clampZoom(nextZoom);
+      const centerX = canvasWidth / 2;
+      const centerY = canvasHeight / 2;
+
+      // Keep the world coordinate currently under (pointerX, pointerY) pinned after scaling.
+      const worldX = (pointerX - centerX - panX) / zoom;
+      const worldY = (pointerY - centerY - panY) / zoom;
+
+      set({
+        viewport: {
+          panX: pointerX - centerX - worldX * clampedZoom,
+          panY: pointerY - centerY - worldY * clampedZoom,
+          zoom: clampedZoom
+        }
+      });
+    },
+
+    zoomToFit: (canvasWidth: number, canvasHeight: number) => {
+      const state = get();
+      const view = resolveActiveView(state.document, state.activeViewId);
+      const bounds = getDiagramBounds(view);
+
+      if (!bounds || canvasWidth <= 0 || canvasHeight <= 0) {
+        set({ viewport: { panX: 0, panY: 0, zoom: 1 } });
+        return;
+      }
+
+      const halfW = DEFAULT_TILE_SIZE / 2;
+      const halfH = DEFAULT_TILE_SIZE / 4;
+      let minSX = Number.POSITIVE_INFINITY;
+      let minSY = Number.POSITIVE_INFINITY;
+      let maxSX = Number.NEGATIVE_INFINITY;
+      let maxSY = Number.NEGATIVE_INFINITY;
+
+      const expandScreenBounds = (
+        x: number,
+        y: number,
+        padX: number,
+        padTop: number,
+        padBot: number
+      ) => {
+        if (x - padX < minSX) minSX = x - padX;
+        if (x + padX > maxSX) maxSX = x + padX;
+        if (y - padTop < minSY) minSY = y - padTop;
+        if (y + padBot > maxSY) maxSY = y + padBot;
+      };
+
+      for (const item of view.items) {
+        const pt = isoToScreen(item.tile, DEFAULT_TILE_SIZE);
+        expandScreenBounds(pt.x, pt.y, halfW * 0.85, halfH + 40, halfH + 28);
+      }
+      for (const zone of view.zones) {
+        const { from, to } = normalizeBounds(zone.from, zone.to);
+        const top = isoToScreen(from, DEFAULT_TILE_SIZE);
+        const right = isoToScreen({ x: to.x, y: from.y }, DEFAULT_TILE_SIZE);
+        const bottom = isoToScreen(to, DEFAULT_TILE_SIZE);
+        const left = isoToScreen({ x: from.x, y: to.y }, DEFAULT_TILE_SIZE);
+        expandScreenBounds(top.x, top.y - halfH, 16, 16, 8);
+        expandScreenBounds(right.x + halfW, right.y, 16, 8, 8);
+        expandScreenBounds(bottom.x, bottom.y + halfH, 16, 8, 16);
+        expandScreenBounds(left.x - halfW, left.y, 16, 8, 8);
+      }
+      for (const tb of view.textBoxes) {
+        const pt = isoToScreen(tb.tile, DEFAULT_TILE_SIZE);
+        expandScreenBounds(pt.x, pt.y, 60, 24, 24);
+      }
+      for (const conn of view.connectors) {
+        for (const anchor of conn.anchors) {
+          if (anchor.ref.tile) {
+            const pt = isoToScreen(anchor.ref.tile, DEFAULT_TILE_SIZE);
+            expandScreenBounds(pt.x, pt.y, 12, 12, 12);
+          }
+        }
+      }
+
+      if (!Number.isFinite(minSX)) {
+        const top = isoToScreen({ x: bounds.minX, y: bounds.minY }, DEFAULT_TILE_SIZE);
+        const bottom = isoToScreen({ x: bounds.maxX, y: bounds.maxY }, DEFAULT_TILE_SIZE);
+        minSX = Math.min(top.x, bottom.x) - halfW;
+        maxSX = Math.max(top.x, bottom.x) + halfW;
+        minSY = Math.min(top.y, bottom.y) - halfH;
+        maxSY = Math.max(top.y, bottom.y) + halfH;
+      }
+
+      const contentWidth = Math.max(100, maxSX - minSX);
+      const contentHeight = Math.max(100, maxSY - minSY);
+      const availWidth = Math.max(80, canvasWidth - ZOOM_TO_FIT_PADDING * 2);
+      const availHeight = Math.max(80, canvasHeight - ZOOM_TO_FIT_PADDING * 2);
+
+      const targetZoom = Math.min(
+        ZOOM_TO_FIT_MAX,
+        clampZoom(Math.min(availWidth / contentWidth, availHeight / contentHeight))
+      );
+
+      const midX = (minSX + maxSX) / 2;
+      const midY = (minSY + maxSY) / 2;
+
+      set({
+        viewport: {
+          panX: -midX * targetZoom,
+          panY: -midY * targetZoom,
+          zoom: targetZoom
+        }
+      });
+    },
+
+    setActivePanel: (activePanel: SidebarSection | null) => set({ activePanel }),
+
+    togglePanel: (panel: SidebarSection) => {
+      const current = get().activePanel;
+      set({ activePanel: current === panel ? null : panel });
+    },
+
+    setCommandPaletteOpen: (commandPaletteOpen: boolean) => set({ commandPaletteOpen }),
+
+    setShortcutsOpen: (shortcutsOpen: boolean) => set({ shortcutsOpen }),
+
+    updateSettings: (patch: Partial<EditorSettings>) => {
+      const nextSettings: EditorSettings = {
+        ...get().settings,
+        ...patch
+      };
+      saveStoredSettings(nextSettings);
+      set({ settings: nextSettings });
+    },
+
+    toggleSidebar: () => {
+      const current = get().settings;
+      const nextSettings: EditorSettings = {
+        ...current,
+        sidebarCollapsed: !current.sidebarCollapsed
+      };
+      saveStoredSettings(nextSettings);
+      set({ settings: nextSettings });
+    },
+
+    initializeStorage: async () => {
+      const settings = loadStoredSettings();
+      set({ settings });
+
+      const status = await checkServerStatus();
+      if (status.available) {
+        try {
+          const metas = await listServerDiagrams();
+          const summaries = toServerSummaries(metas);
+          set({
+            serverAvailable: true,
+            syncMode: 'server-connected',
+            savedDiagrams: summaries,
+            lastError: null
+          });
+
+          if (metas.length > 0) {
+            const preferredId = safeLocalStorageGet(LOCAL_ACTIVE_ID_STORAGE_KEY);
+            const target =
+              (preferredId ? metas.find((m) => m.id === preferredId) : undefined) ?? metas[0];
+            if (target) {
+              await get().openDiagram(target.id);
+              return;
+            }
+          }
+
+          const starter = createStarterDiagram();
+          const created = await createServerDiagram(starter);
+          const refreshed = await listServerDiagrams();
+          get().setDocument(created.document, {
+            id: created.id,
+            revision: created.revision,
+            updatedAt: created.updatedAt,
+            markClean: true
+          });
+          set({
+            savedDiagrams: toServerSummaries(refreshed),
+            syncMode: 'server-connected'
+          });
+          safeLocalStorageSet(LOCAL_ACTIVE_ID_STORAGE_KEY, created.id);
+          connectToServerDiagram(created.id);
+          return;
+        } catch (error) {
+          const message =
+            error instanceof Error ? error.message : 'Failed to connect to diagram server.';
+          set({
+            serverAvailable: true,
+            syncMode: 'server-offline',
+            lastError: message
+          });
+        }
+      }
+
+      // Local browser storage mode (when server is unavailable or unreachable).
+      disconnectLiveSync();
+      const localMap = loadLocalDiagramsMap();
+      if (Object.keys(localMap).length === 0) {
+        const starter = createStarterDiagram();
+        const now = new Date().toISOString();
+        localMap['starter-vpc'] = {
+          id: 'starter-vpc',
+          revision: 1,
+          updatedAt: now,
+          document: starter
+        };
+        saveLocalDiagramsMap(localMap);
+      }
+
+      const preferredId = safeLocalStorageGet(LOCAL_ACTIVE_ID_STORAGE_KEY);
+      const summaries = toLocalSummaries(localMap);
+      const targetId =
+        (preferredId && localMap[preferredId] ? preferredId : undefined) ??
+        summaries[0]?.id ??
+        'starter-vpc';
+      const targetRecord = localMap[targetId];
+
+      if (targetRecord) {
+        get().setDocument(targetRecord.document, {
+          id: targetRecord.id,
+          revision: targetRecord.revision,
+          updatedAt: targetRecord.updatedAt,
+          markClean: true
+        });
+        safeLocalStorageSet(LOCAL_ACTIVE_ID_STORAGE_KEY, targetRecord.id);
+      }
+
+      set({
+        serverAvailable: false,
+        syncMode: 'local',
+        savedDiagrams: summaries
+      });
+    },
+
+    refreshDiagramsList: async () => {
+      if (get().serverAvailable) {
+        try {
+          const metas = await listServerDiagrams();
+          set({
+            savedDiagrams: toServerSummaries(metas),
+            syncMode: 'server-connected',
+            lastError: null
+          });
+        } catch (error) {
+          const message =
+            error instanceof Error ? error.message : 'Failed to refresh server diagrams.';
+          set({ syncMode: 'server-offline', lastError: message });
+        }
+        return;
+      }
+
+      const localMap = loadLocalDiagramsMap();
+      set({ savedDiagrams: toLocalSummaries(localMap) });
+    },
+
+    createNewDiagram: async (title = 'Untitled Diagram') => {
+      const cleanTitle = title.trim() || 'Untitled Diagram';
+      const id = makeSafeDiagramId(cleanTitle);
+      const doc = createEmptyDiagram(cleanTitle, id);
+
+      if (get().serverAvailable) {
+        try {
+          const created = await createServerDiagram(doc);
+          const metas = await listServerDiagrams();
+          get().setDocument(created.document, {
+            id: created.id,
+            revision: created.revision,
+            updatedAt: created.updatedAt,
+            markClean: true
+          });
+          set({
+            savedDiagrams: toServerSummaries(metas),
+            syncMode: 'server-connected',
+            lastError: null
+          });
+          safeLocalStorageSet(LOCAL_ACTIVE_ID_STORAGE_KEY, created.id);
+          connectToServerDiagram(created.id);
+          return;
+        } catch (error) {
+          const message = error instanceof Error ? error.message : 'Failed to create diagram.';
+          set({ lastError: message, syncMode: 'server-offline' });
+          throw error;
+        }
+      }
+
+      const now = new Date().toISOString();
+      const localMap = loadLocalDiagramsMap();
+      localMap[id] = {
+        id,
+        revision: 1,
+        updatedAt: now,
+        document: doc
+      };
+      saveLocalDiagramsMap(localMap);
+      safeLocalStorageSet(LOCAL_ACTIVE_ID_STORAGE_KEY, id);
+
+      get().setDocument(doc, {
+        id,
+        revision: 1,
+        updatedAt: now,
+        markClean: true
+      });
+      set({
+        savedDiagrams: toLocalSummaries(localMap),
+        syncMode: 'local'
+      });
+    },
+
+    openDiagram: async (id: string) => {
+      if (get().serverAvailable) {
+        try {
+          const record = await getServerDiagram(id);
+          get().setDocument(record.document, {
+            id: record.id,
+            revision: record.revision,
+            updatedAt: record.updatedAt,
+            markClean: true
+          });
+          safeLocalStorageSet(LOCAL_ACTIVE_ID_STORAGE_KEY, record.id);
+          connectToServerDiagram(record.id);
+          set({ syncMode: 'server-connected', lastError: null });
+          return;
+        } catch (error) {
+          const message =
+            error instanceof Error ? error.message : `Failed to open diagram "${id}".`;
+          set({ lastError: message, syncMode: 'server-offline' });
+          throw error;
+        }
+      }
+
+      const localMap = loadLocalDiagramsMap();
+      const record = localMap[id];
+      if (!record) {
+        const message = `Diagram "${id}" not found in local storage.`;
+        set({ lastError: message });
+        throw new Error(message);
+      }
+
+      safeLocalStorageSet(LOCAL_ACTIVE_ID_STORAGE_KEY, record.id);
+      get().setDocument(record.document, {
+        id: record.id,
+        revision: record.revision,
+        updatedAt: record.updatedAt,
+        markClean: true
+      });
+    },
+
+    saveCurrentDiagram: async () => {
+      const state = get();
+      if (state.serverAvailable) {
+        set({ syncMode: 'server-syncing' });
+        try {
+          const saved = await saveServerDiagram(state.diagramId, state.document);
+          const metas = await listServerDiagrams();
+          set({
+            revision: saved.revision,
+            updatedAt: saved.updatedAt,
+            dirty: false,
+            savedDiagrams: toServerSummaries(metas),
+            syncMode: 'server-connected',
+            lastError: null
+          });
+          return;
+        } catch (error) {
+          const message = error instanceof Error ? error.message : 'Failed to save diagram.';
+          set({ syncMode: 'server-offline', lastError: message });
+          throw error;
+        }
+      }
+
+      const now = new Date().toISOString();
+      const nextRevision = state.revision + 1;
+      const localMap = loadLocalDiagramsMap();
+      localMap[state.diagramId] = {
+        id: state.diagramId,
+        revision: nextRevision,
+        updatedAt: now,
+        document: state.document
+      };
+      saveLocalDiagramsMap(localMap);
+      safeLocalStorageSet(LOCAL_ACTIVE_ID_STORAGE_KEY, state.diagramId);
+
+      set({
+        revision: nextRevision,
+        updatedAt: now,
+        dirty: false,
+        savedDiagrams: toLocalSummaries(localMap),
+        lastError: null
+      });
+    },
+
+    deleteDiagramById: async (id: string) => {
+      const state = get();
+      if (state.serverAvailable) {
+        try {
+          await deleteServerDiagram(id);
+          const metas = await listServerDiagrams();
+          const summaries = toServerSummaries(metas);
+          set({
+            savedDiagrams: summaries,
+            syncMode: 'server-connected',
+            lastError: null
+          });
+          if (id === state.diagramId) {
+            disconnectLiveSync();
+            const fallback = metas[0];
+            if (fallback) {
+              await get().openDiagram(fallback.id);
+            } else {
+              await get().createNewDiagram('Untitled Diagram');
+            }
+          }
+          return;
+        } catch (error) {
+          const message =
+            error instanceof Error ? error.message : `Failed to delete diagram "${id}".`;
+          set({ lastError: message, syncMode: 'server-offline' });
+          throw error;
+        }
+      }
+
+      const localMap = loadLocalDiagramsMap();
+      delete localMap[id];
+      saveLocalDiagramsMap(localMap);
+      const summaries = toLocalSummaries(localMap);
+      set({ savedDiagrams: summaries });
+
+      if (id === state.diagramId) {
+        const nextEntry = summaries[0];
+        if (nextEntry) {
+          await get().openDiagram(nextEntry.id);
+        } else {
+          await get().createNewDiagram('Untitled Diagram');
+        }
+      }
+    },
+
+    setServerState: (patch) => {
+      const next: Partial<EditorStoreState> = {};
+      if (patch.syncMode !== undefined) next.syncMode = patch.syncMode;
+      if (patch.serverAvailable !== undefined) next.serverAvailable = patch.serverAvailable;
+      if (patch.savedDiagrams !== undefined) {
+        next.savedDiagrams = toServerSummaries(patch.savedDiagrams);
+      }
+      if (patch.lastError !== undefined) next.lastError = patch.lastError;
+      set(next);
+    }
+  };
+});

@@ -1,0 +1,189 @@
+import type {
+  Connector,
+  CustomIcon,
+  DiagramCommand,
+  DiagramDocument,
+  DiagramMeta,
+  LayoutStrategy,
+  NodeItem,
+  TextBox,
+  ValidationIssue,
+  ViewNode,
+  Zone
+} from '@fossflow/core';
+
+export type EditorTool = 'select' | 'pan' | 'node' | 'zone' | 'connector' | 'text';
+
+export type SidebarSection =
+  | 'diagrams'
+  | 'icons'
+  | 'layers'
+  | 'ai'
+  | 'io'
+  | 'validation'
+  | 'settings';
+
+export type ThemeMode = 'dark' | 'light';
+
+export type EmptyDragBehavior = 'marquee' | 'pan';
+
+export type SyncMode = 'local' | 'server-connected' | 'server-syncing' | 'server-offline';
+
+export interface SelectionState {
+  nodeIds: string[];
+  zoneIds: string[];
+  connectorIds: string[];
+  textBoxIds: string[];
+}
+
+export interface ViewportState {
+  /** World-origin offset in screen pixels relative to the canvas center. */
+  panX: number;
+  panY: number;
+  /** Zoom scale factor (`0.25` to `3.0`). */
+  zoom: number;
+}
+
+export interface EditorSettings {
+  theme: ThemeMode;
+  showGrid: boolean;
+  emptyDragBehavior: EmptyDragBehavior;
+  sidebarCollapsed: boolean;
+}
+
+export interface ClipboardPayload {
+  items: NodeItem[];
+  viewNodes: ViewNode[];
+  zones: Zone[];
+  connectors: Connector[];
+  textBoxes: TextBox[];
+}
+
+export interface IconCatalogEntry {
+  id: string;
+  name: string;
+  packId: string;
+  category: string;
+  keywords: readonly string[];
+  accentColor: string;
+  glyph?: string;
+  url?: string;
+  isIsometric?: boolean;
+}
+
+export interface IconPack {
+  id: string;
+  name: string;
+  license: string;
+  attribution?: string;
+  icons: readonly IconCatalogEntry[];
+}
+
+export interface LocalDiagramSummary {
+  id: string;
+  title: string;
+  revision: number;
+  updatedAt: string;
+  source: 'local' | 'server';
+}
+
+export interface EditorStoreState {
+  // Persisted diagram document & history
+  diagramId: string;
+  revision: number;
+  updatedAt: string;
+  document: DiagramDocument;
+  activeViewId: string;
+  past: DiagramDocument[];
+  future: DiagramDocument[];
+  dirty: boolean;
+
+  // Ephemeral interaction state
+  tool: EditorTool;
+  activeIconId: string;
+  selection: SelectionState;
+  hoveredNodeId: string | null;
+  viewport: ViewportState;
+  clipboard: ClipboardPayload | null;
+
+  // Shell & UI state
+  activePanel: SidebarSection | null;
+  commandPaletteOpen: boolean;
+  shortcutsOpen: boolean;
+  settings: EditorSettings;
+
+  // Storage / sync state
+  syncMode: SyncMode;
+  serverAvailable: boolean;
+  savedDiagrams: LocalDiagramSummary[];
+  validationIssues: ValidationIssue[];
+  lastError: string | null;
+
+  // Document command & history actions
+  executeCommand: (command: DiagramCommand) => void;
+  executeCommands: (commands: DiagramCommand[]) => void;
+  beginTransaction: () => void;
+  commitTransaction: () => void;
+  undo: () => void;
+  redo: () => void;
+  runAutoLayout: (strategy: LayoutStrategy) => void;
+  setDocument: (
+    document: DiagramDocument,
+    meta?: { id?: string; revision?: number; updatedAt?: string; markClean?: boolean }
+  ) => void;
+  applyRemoteSync: (record: {
+    id: string;
+    revision: number;
+    updatedAt: string;
+    document: DiagramDocument;
+  }) => void;
+  importJsonText: (rawJson: string) => void;
+  addCustomIcon: (icon: CustomIcon) => void;
+
+  // Selection, clipboard & keyboard editing actions
+  setSelection: (next: Partial<SelectionState>) => void;
+  toggleNodeSelection: (nodeId: string) => void;
+  selectAll: () => void;
+  clearSelection: () => void;
+  deleteSelection: () => void;
+  copySelection: () => void;
+  pasteClipboard: () => void;
+  duplicateSelection: () => void;
+  nudgeSelection: (dx: number, dy: number) => void;
+
+  // Viewport & tool actions
+  setTool: (tool: EditorTool) => void;
+  setActiveIconId: (iconId: string) => void;
+  setHoveredNodeId: (nodeId: string | null) => void;
+  setViewport: (next: Partial<ViewportState>) => void;
+  zoomAtScreenPoint: (
+    nextZoom: number,
+    pointerX: number,
+    pointerY: number,
+    canvasWidth: number,
+    canvasHeight: number
+  ) => void;
+  zoomToFit: (canvasWidth: number, canvasHeight: number) => void;
+
+  // UI & settings actions
+  setActivePanel: (panel: SidebarSection | null) => void;
+  togglePanel: (panel: SidebarSection) => void;
+  setCommandPaletteOpen: (open: boolean) => void;
+  setShortcutsOpen: (open: boolean) => void;
+  updateSettings: (patch: Partial<EditorSettings>) => void;
+  toggleSidebar: () => void;
+
+  // Storage & server actions
+  initializeStorage: () => Promise<void>;
+  refreshDiagramsList: () => Promise<void>;
+  createNewDiagram: (title?: string) => Promise<void>;
+  openDiagram: (id: string) => Promise<void>;
+  saveCurrentDiagram: () => Promise<void>;
+  deleteDiagramById: (id: string) => Promise<void>;
+  setServerState: (patch: {
+    syncMode?: SyncMode;
+    serverAvailable?: boolean;
+    savedDiagrams?: DiagramMeta[];
+    lastError?: string | null;
+  }) => void;
+}

@@ -24,12 +24,7 @@ const ALLOWLIST = new Set([
  * Temporary, explicitly tracked exceptions scheduled for removal in the implementation plan.
  * Any package not listed here MUST satisfy ALLOWLIST.
  */
-const TRACKED_EXCEPTIONS = new Map([
-  [
-    '@isoflow/isopacks@0.0.10',
-    'ADR-0002 / Phase 5 Stage 3: vendor cloud icon pack scheduled to move behind optional pluggable loader'
-  ]
-]);
+const TRACKED_EXCEPTIONS = new Map();
 
 const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const LOCKFILE_PATH = path.join(ROOT_DIR, 'package-lock.json');

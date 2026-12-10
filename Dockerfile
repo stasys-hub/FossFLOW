@@ -18,7 +18,6 @@ RUN npm ci
 COPY packages ./packages
 
 RUN npm run build --workspace=packages/fossflow-core \
-  && npm run build --workspace=packages/fossflow-lib \
   && npm run build --workspace=packages/fossflow-app \
   && npm run build --workspace=packages/fossflow-mcp \
   && npm run build --workspace=packages/fossflow-server \

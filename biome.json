@@ -49,7 +49,7 @@
   },
   "overrides": [
     {
-      "includes": ["packages/fossflow-lib/src/**", "packages/fossflow-app/src/**"],
+      "includes": ["packages/fossflow-lib/src/**"],
       "linter": {
         "rules": {
           "a11y": {
@@ -68,6 +68,11 @@
       }
     }
   ],
+  "css": {
+    "parser": {
+      "tailwindDirectives": true
+    }
+  },
   "javascript": {
     "formatter": {
       "quoteStyle": "single",
