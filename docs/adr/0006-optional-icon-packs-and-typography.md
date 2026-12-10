@@ -1,6 +1,6 @@
 # ADR-0006 Optional Icon Pack Architecture and Self-Hosted Typography
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-10
 - **Decision Makers:** Maintainer
 
