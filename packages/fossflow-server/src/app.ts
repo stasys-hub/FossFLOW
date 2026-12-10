@@ -17,6 +17,13 @@ import { cors } from 'hono/cors';
 import { z } from 'zod';
 import { type LogLevel, normalizeBasePath } from './config.js';
 import {
+  FileSystemPackManager,
+  PackFetchError,
+  type PackManager,
+  UnknownCuratedPackError
+} from './packs/packManager.js';
+import {
+  FileSystemStorage,
   InvalidIdError,
   iconAssetPayloadSchema,
   RevisionConflictError,
@@ -51,6 +58,8 @@ const MIME_TYPES: Record<string, string> = {
 export interface ServerAppOptions {
   /** Storage driver used to persist diagrams and custom icon assets. */
   storage: StorageDriver;
+  /** Optional icon pack manager used by `/api/packs*` endpoints. */
+  packManager?: PackManager;
   /** Optional WebSocket hub used to broadcast live sync events. */
   hub?: LiveSyncHub;
   /** Optional Bearer token protecting `/api/*` and `/mcp` endpoints. */
@@ -321,6 +330,7 @@ const createStaticMiddleware = (resolvedStaticDir: string): MiddlewareHandler =>
 export const createServerApp = (options: ServerAppOptions): Hono => {
   const {
     storage,
+    packManager: providedPackManager,
     hub,
     authToken,
     corsOrigins = [],
@@ -336,6 +346,11 @@ export const createServerApp = (options: ServerAppOptions): Hono => {
 
   const basePath = normalizeBasePath(rawBasePath);
   const startedAtMs = Date.now();
+  const packManager =
+    providedPackManager ??
+    (storage instanceof FileSystemStorage
+      ? new FileSystemPackManager({ dataDir: storage.getRootDir() })
+      : undefined);
 
   const root = new Hono();
 
@@ -637,6 +652,72 @@ export const createServerApp = (options: ServerAppOptions): Hono => {
     const deleted = await storage.deleteAsset(idResult.id);
     if (!deleted) {
       return c.json({ error: 'Icon not found.' }, 404);
+    }
+    return c.body(null, 204);
+  });
+
+  routes.get('/api/packs', async (c) => {
+    if (!packManager) {
+      return c.json({ error: 'Icon pack manager is not configured.' }, 503);
+    }
+    const packs = await packManager.listPacks();
+    return c.json({ packs });
+  });
+
+  routes.get('/api/packs/:id', async (c) => {
+    if (!packManager) {
+      return c.json({ error: 'Icon pack manager is not configured.' }, 503);
+    }
+    const idResult = parseSafeIdParam(c, 'pack');
+    if (!idResult.ok) {
+      return idResult.response;
+    }
+
+    const pack = await packManager.getInstalledPack(idResult.id);
+    if (!pack) {
+      return c.json({ error: 'Icon pack not found.' }, 404);
+    }
+    return c.json(pack);
+  });
+
+  routes.post('/api/packs/:id/install', async (c) => {
+    if (!packManager) {
+      return c.json({ error: 'Icon pack manager is not configured.' }, 503);
+    }
+    const idResult = parseSafeIdParam(c, 'pack');
+    if (!idResult.ok) {
+      return idResult.response;
+    }
+
+    try {
+      const installed = await packManager.installCuratedPack(idResult.id);
+      return c.json(installed, 201);
+    } catch (error) {
+      if (error instanceof UnknownCuratedPackError) {
+        return c.json({ error: error.message }, 404);
+      }
+      if (error instanceof InvalidIdError) {
+        return c.json({ error: error.message }, 400);
+      }
+      if (error instanceof PackFetchError) {
+        return c.json({ error: error.message }, 502);
+      }
+      throw error;
+    }
+  });
+
+  routes.delete('/api/packs/:id', async (c) => {
+    if (!packManager) {
+      return c.json({ error: 'Icon pack manager is not configured.' }, 503);
+    }
+    const idResult = parseSafeIdParam(c, 'pack');
+    if (!idResult.ok) {
+      return idResult.response;
+    }
+
+    const deleted = await packManager.removePack(idResult.id);
+    if (!deleted) {
+      return c.json({ error: 'Icon pack not found.' }, 404);
     }
     return c.body(null, 204);
   });

@@ -63,10 +63,10 @@ Every phase is gated on approval of its corresponding ADR(s) in [docs/adr/README
 
 ---
 
-## Phase 6 - Optional Icon Pack Manager (`ADR-0006` — Next on `feat/ui-revamp`)
+## Phase 6 - Optional Icon Pack Manager (`ADR-0006` — Implemented on `feat/ui-revamp`)
 
-- [ ] Curated optional icon pack registry (`cloud-native-isometric` [CC BY-ND 4.0 unmodified + attribution + README], `simple-icons` [CC0-1.0], `open-cloud` [Azure MIT / GCP Apache-2.0 / Kubernetes Apache-2.0]) plus live Iconify search filtered strictly to `{MIT, Apache-2.0, ISC, CC0-1.0}`.
-- [ ] Server pack endpoints (`/api/packs`, `POST /api/packs/:id/install`, `DELETE /api/packs/:id`) storing packs safely in `DATA_DIR/packs/`, plus local browser IndexedDB/localStorage pack support for offline/local-only mode.
-- [ ] Build/CLI optional extras installer (`npm run icons:install <pack...>` and Docker `INSTALL_ICON_PACKS` build arg).
-- [ ] In-app Pack Manager UI inside `Icons & Assets` panel displaying exact license tags, creator attribution links, and one-click Install / Remove + live Iconify search.
-- [ ] Unit and integration tests verifying pack manifest validation, unmodified SVG + attribution preservation, path-traversal protection, and pack search/filtering.
+- [x] Curated optional icon pack registry (`cloud-native-isometric` [CC BY-ND 4.0 unmodified + attribution + README], `simple-icons-infra` [CC0-1.0], `open-tech-logos` [CC0-1.0]) plus live Iconify search filtered strictly to `{MIT, Apache-2.0, ISC, CC0-1.0}`.
+- [x] Server pack endpoints (`/api/packs`, `POST /api/packs/:id/install`, `DELETE /api/packs/:id`) storing packs safely in `DATA_DIR/packs/`, plus local browser `localStorage` pack support for local-only mode.
+- [x] Build/CLI optional extras installer (`npm run icons:install <pack...>` and Docker `INSTALL_ICON_PACKS` build arg).
+- [x] In-app 3-tab Pack Manager UI (`Library` | `Packs` | `Online`) inside `Icons & Assets` displaying exact license tags, creator attribution links, and one-click Install / Remove + live Iconify search.
+- [x] Unit and integration tests verifying pack manifest validation, unmodified SVG + attribution preservation, path-traversal protection, and pack search/filtering.

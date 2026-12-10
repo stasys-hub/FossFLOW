@@ -28,6 +28,8 @@ FROM node:22-alpine AS runtime
 
 WORKDIR /app
 
+ARG INSTALL_ICON_PACKS=""
+
 ENV NODE_ENV=production \
   PORT=3000 \
   HOST=0.0.0.0 \
@@ -44,8 +46,13 @@ COPY --from=build /app/packages/fossflow-mcp/dist ./packages/fossflow-mcp/dist
 COPY --from=build /app/packages/fossflow-server/package.json ./packages/fossflow-server/package.json
 COPY --from=build /app/packages/fossflow-server/dist ./packages/fossflow-server/dist
 COPY --from=build /app/packages/fossflow-app/build ./public
+COPY scripts/install-icon-packs.mjs ./scripts/install-icon-packs.mjs
 
-RUN mkdir -p /data && chown -R node:node /app /data
+RUN mkdir -p /data && \
+  if [ -n "$INSTALL_ICON_PACKS" ]; then \
+    INSTALL_ICON_PACKS="$INSTALL_ICON_PACKS" node scripts/install-icon-packs.mjs --data-dir /data; \
+  fi && \
+  chown -R node:node /app /data
 
 USER node
 

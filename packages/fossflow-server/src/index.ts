@@ -6,6 +6,20 @@ export {
   normalizeBasePath,
   type ServerConfig
 } from './config.js';
+export {
+  CURATED_PACKS,
+  type CuratedPackDefinition,
+  FileSystemPackManager,
+  type FileSystemPackManagerOptions,
+  type InstalledIconPack,
+  InstalledIconPackSchema,
+  PackFetchError,
+  type PackIcon,
+  PackIconSchema,
+  type PackManager,
+  type PackSummary,
+  UnknownCuratedPackError
+} from './packs/packManager.js';
 export { type ServerInstance, type StartServerOptions, startServer } from './server.js';
 export {
   FileSystemStorage,

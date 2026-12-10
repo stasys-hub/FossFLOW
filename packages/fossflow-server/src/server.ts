@@ -5,6 +5,7 @@ import type { Hono } from 'hono';
 import { createServerApp } from './app.js';
 import { loadServerConfig, type ServerConfig } from './config.js';
 import { ServerMcpBackend } from './mcpBridge.js';
+import { FileSystemPackManager, type PackManager } from './packs/packManager.js';
 import { FileSystemStorage, type StorageDriver } from './storage/fsStorage.js';
 import { LiveSyncHub } from './ws/hub.js';
 
@@ -12,6 +13,8 @@ import { LiveSyncHub } from './ws/hub.js';
 export interface StartServerOptions extends Partial<ServerConfig> {
   /** Custom storage driver (defaults to `FileSystemStorage(dataDir)`). */
   storage?: StorageDriver;
+  /** Custom icon pack manager (defaults to `FileSystemPackManager({ dataDir })`). */
+  packManager?: PackManager;
   /** Suppresses HTTP request log lines when `true`. */
   silent?: boolean;
   /** Service version reported by `/healthz`. */
@@ -32,6 +35,8 @@ export interface ServerInstance {
   app: Hono;
   /** Active storage driver. */
   storage: StorageDriver;
+  /** Active icon pack manager. */
+  packManager: PackManager;
   /** Active WebSocket live sync hub. */
   hub: LiveSyncHub;
   /** Bound TCP port. */
@@ -63,6 +68,7 @@ export const startServer = async (options: StartServerOptions = {}): Promise<Ser
   const logLevel = options.logLevel ?? defaults.logLevel;
 
   const storage = options.storage ?? new FileSystemStorage(dataDir);
+  const packManager = options.packManager ?? new FileSystemPackManager({ dataDir });
   const hub = new LiveSyncHub({
     ...(authToken ? { authToken } : {}),
     basePath
@@ -76,6 +82,7 @@ export const startServer = async (options: StartServerOptions = {}): Promise<Ser
 
   const app = createServerApp({
     storage,
+    packManager,
     hub,
     ...(authToken ? { authToken } : {}),
     corsOrigins,
@@ -140,6 +147,7 @@ export const startServer = async (options: StartServerOptions = {}): Promise<Ser
     server,
     app,
     storage,
+    packManager,
     hub,
     port: boundPort,
     host,
