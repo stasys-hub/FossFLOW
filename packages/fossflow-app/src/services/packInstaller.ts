@@ -6,21 +6,50 @@ import {
   sanitizeSvgMarkup,
   unregisterIconPack
 } from '@/services/iconPacks';
+import {
+  deleteStoredPack,
+  INSTALLED_PACKS_STORAGE_KEY,
+  putStoredPack,
+  readStoredPacks
+} from '@/services/packStorage';
 import type { IconCatalogEntry } from '@/types/editor';
 
-export const INSTALLED_PACKS_STORAGE_KEY = 'fossflow-v2-installed-packs';
+export { INSTALLED_PACKS_STORAGE_KEY };
+
 const AUTH_TOKEN_STORAGE_KEY = 'fossflow-auth-token';
+
+const GITHUB_CNI_TREE_ENDPOINTS = [
+  {
+    branch: 'master',
+    treeUrl:
+      'https://api.github.com/repos/fjudith/cloud-native-isometric-icons/git/trees/master?recursive=1',
+    rawBase: 'https://raw.githubusercontent.com/fjudith/cloud-native-isometric-icons/master'
+  },
+  {
+    branch: 'main',
+    treeUrl:
+      'https://api.github.com/repos/fjudith/cloud-native-isometric-icons/git/trees/main?recursive=1',
+    rawBase: 'https://raw.githubusercontent.com/fjudith/cloud-native-isometric-icons/main'
+  }
+] as const;
 
 const GITHUB_CNI_SVG_API =
   'https://api.github.com/repos/fjudith/cloud-native-isometric-icons/contents/svg';
 const GITHUB_CNI_README_URLS = [
+  'https://raw.githubusercontent.com/fjudith/cloud-native-isometric-icons/master/README.md',
+  'https://raw.githubusercontent.com/fjudith/cloud-native-isometric-icons/main/README.md',
   'https://api.github.com/repos/fjudith/cloud-native-isometric-icons/contents/README.md',
-  'https://api.github.com/repos/fjudith/cloud-native-isometric-icons/readme',
-  'https://raw.githubusercontent.com/fjudith/cloud-native-isometric-icons/master/README.md'
+  'https://api.github.com/repos/fjudith/cloud-native-isometric-icons/readme'
 ] as const;
 
-const ICONIFY_API_BASE = 'https://api.iconify.design';
-const MAX_LOCAL_GITHUB_ICONS = 60;
+const ICONIFY_API_HOSTS = [
+  'https://api.iconify.design',
+  'https://api.simplesvg.com',
+  'https://api.unisvg.com'
+] as const;
+const ICONIFY_API_BASE = ICONIFY_API_HOSTS[0];
+const MAX_LOCAL_GITHUB_ICONS = 150;
+const LOCAL_FETCH_CONCURRENCY = 6;
 const ICONIFY_SEARCH_LIMIT = 36;
 
 /** Metadata describing a curated optional icon pack in FossFLOW. */
@@ -133,6 +162,8 @@ export interface IconifySearchResult {
   license: string;
   licenseUrl: string;
   previewUrl: string;
+  /** Sanitized inline SVG markup populated from Iconify's batched JSON endpoint when available. */
+  svgMarkup?: string;
 }
 
 /** Options controlling dual-mode (server vs. local browser) pack operations. */
@@ -341,62 +372,265 @@ const decodeBase64Utf8 = (base64: string): string => {
   return new TextDecoder().decode(bytes);
 };
 
-const readLocalInstalledPacks = (): Record<string, RegisteredIconPack> => {
-  if (typeof localStorage === 'undefined') {
-    return {};
-  }
-  try {
-    const raw = localStorage.getItem(INSTALLED_PACKS_STORAGE_KEY);
-    if (!raw) {
-      return {};
-    }
-    const parsed: unknown = JSON.parse(raw);
-    if (Array.isArray(parsed)) {
-      const mapped: Record<string, RegisteredIconPack> = {};
-      for (const item of parsed) {
-        if (
-          typeof item === 'object' &&
-          item !== null &&
-          'id' in item &&
-          typeof item.id === 'string' &&
-          Array.isArray((item as { icons?: unknown }).icons)
-        ) {
-          mapped[item.id] = item as RegisteredIconPack;
-        }
-      }
-      return mapped;
-    }
-    if (typeof parsed === 'object' && parsed !== null) {
-      const mapped: Record<string, RegisteredIconPack> = {};
-      for (const [key, value] of Object.entries(parsed)) {
-        if (
-          typeof value === 'object' &&
-          value !== null &&
-          'id' in value &&
-          typeof value.id === 'string' &&
-          Array.isArray((value as { icons?: unknown }).icons)
-        ) {
-          mapped[key] = value as RegisteredIconPack;
-        }
-      }
-      return mapped;
-    }
-    return {};
-  } catch {
-    return {};
-  }
+const isAbortError = (error: unknown): boolean => {
+  return (
+    (error instanceof DOMException && error.name === 'AbortError') ||
+    (error instanceof Error && error.name === 'AbortError')
+  );
 };
 
-const writeLocalInstalledPacks = (packs: Record<string, RegisteredIconPack>): void => {
-  if (typeof localStorage === 'undefined') {
-    return;
+/**
+ * Fetches an Iconify API path across official Iconify mirror hosts, retrying on
+ * network failures (`Failed to fetch`), rate limits (`429`), or `5xx` responses.
+ */
+const fetchIconifyWithFallback = async (
+  pathAndQuery: string,
+  fetchFn: typeof fetch,
+  signal?: AbortSignal
+): Promise<Response> => {
+  let lastError: unknown;
+  let lastResponse: Response | undefined;
+
+  for (const host of ICONIFY_API_HOSTS) {
+    if (signal?.aborted) {
+      throw new DOMException('Request aborted', 'AbortError');
+    }
+
+    try {
+      const response = await fetchFn(
+        `${host}${pathAndQuery}`,
+        signal ? { method: 'GET', signal } : { method: 'GET' }
+      );
+      if (
+        response.ok ||
+        (response.status >= 400 && response.status < 500 && response.status !== 429)
+      ) {
+        return response;
+      }
+      lastResponse = response;
+    } catch (error) {
+      if (isAbortError(error) || signal?.aborted) {
+        throw error;
+      }
+      lastError = error;
+    }
   }
-  try {
-    localStorage.setItem(INSTALLED_PACKS_STORAGE_KEY, JSON.stringify(packs));
-  } catch (error) {
-    const reason = error instanceof Error ? error.message : 'Storage quota exceeded';
-    throw new Error(`Failed to persist installed icon packs locally: ${reason}`);
+
+  if (lastResponse) {
+    return lastResponse;
   }
+  throw lastError instanceof Error
+    ? lastError
+    : new Error('Unable to reach Iconify API mirrors. Check your internet connection.');
+};
+
+interface IconifyJsonIconData {
+  body?: unknown;
+  width?: unknown;
+  height?: unknown;
+  left?: unknown;
+  top?: unknown;
+}
+
+interface IconifyJsonAliasData {
+  parent?: unknown;
+  width?: unknown;
+  height?: unknown;
+  left?: unknown;
+  top?: unknown;
+  hFlip?: unknown;
+  vFlip?: unknown;
+  rotate?: unknown;
+}
+
+interface IconifyJsonPayload {
+  width?: unknown;
+  height?: unknown;
+  left?: unknown;
+  top?: unknown;
+  icons?: Record<string, IconifyJsonIconData>;
+  aliases?: Record<string, IconifyJsonAliasData>;
+}
+
+const buildSvgFromIconifyJson = (
+  payload: IconifyJsonPayload,
+  iconName: string
+): string | undefined => {
+  const iconsMap = payload.icons;
+  if (!iconsMap || typeof iconsMap !== 'object') {
+    return undefined;
+  }
+
+  let data = iconsMap[iconName];
+  let aliasMeta: IconifyJsonAliasData | undefined;
+
+  if (!data && payload.aliases && typeof payload.aliases === 'object') {
+    const alias = payload.aliases[iconName];
+    if (alias && typeof alias.parent === 'string') {
+      aliasMeta = alias;
+      data = iconsMap[alias.parent];
+    }
+  }
+
+  if (!data || typeof data.body !== 'string' || data.body.trim().length === 0) {
+    return undefined;
+  }
+
+  const left =
+    typeof aliasMeta?.left === 'number'
+      ? aliasMeta.left
+      : typeof data.left === 'number'
+        ? data.left
+        : typeof payload.left === 'number'
+          ? payload.left
+          : 0;
+  const top =
+    typeof aliasMeta?.top === 'number'
+      ? aliasMeta.top
+      : typeof data.top === 'number'
+        ? data.top
+        : typeof payload.top === 'number'
+          ? payload.top
+          : 0;
+  const width =
+    typeof aliasMeta?.width === 'number'
+      ? aliasMeta.width
+      : typeof data.width === 'number'
+        ? data.width
+        : typeof payload.width === 'number'
+          ? payload.width
+          : 24;
+  const height =
+    typeof aliasMeta?.height === 'number'
+      ? aliasMeta.height
+      : typeof data.height === 'number'
+        ? data.height
+        : typeof payload.height === 'number'
+          ? payload.height
+          : 24;
+
+  const rawSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${left} ${top} ${width} ${height}" width="${width}" height="${height}">${data.body}</svg>`;
+  const cleanSvg = sanitizeSvgMarkup(rawSvg);
+  return cleanSvg && /<svg[\s>]/i.test(cleanSvg) ? cleanSvg : undefined;
+};
+
+/**
+ * Fetches sanitized SVG markup for a batch of icon names belonging to one Iconify prefix
+ * in a single JSON request (`/<prefix>.json?icons=...`), avoiding per-icon request bursts.
+ */
+const fetchIconifyPrefixBatch = async (
+  prefix: OpenIconifyPrefix,
+  names: readonly string[],
+  fetchFn: typeof fetch,
+  signal?: AbortSignal
+): Promise<Map<string, string>> => {
+  const svgs = new Map<string, string>();
+  if (names.length === 0) {
+    return svgs;
+  }
+
+  const iconsParam = names.map((name) => encodeURIComponent(name)).join(',');
+  const response = await fetchIconifyWithFallback(
+    `/${encodeURIComponent(prefix)}.json?icons=${iconsParam}`,
+    fetchFn,
+    signal
+  );
+
+  if (!response.ok) {
+    return svgs;
+  }
+
+  const payload = (await response.json()) as IconifyJsonPayload;
+  for (const name of names) {
+    const svg = buildSvgFromIconifyJson(payload, name);
+    if (svg) {
+      svgs.set(name, svg);
+    }
+  }
+  return svgs;
+};
+
+const mapWithConcurrency = async <T, R>(
+  items: readonly T[],
+  limit: number,
+  mapper: (item: T) => Promise<R>
+): Promise<R[]> => {
+  const results = new Array<R>(items.length);
+  let nextIndex = 0;
+
+  const worker = async (): Promise<void> => {
+    while (nextIndex < items.length) {
+      const current = nextIndex;
+      nextIndex += 1;
+      const item = items[current];
+      if (item !== undefined) {
+        results[current] = await mapper(item);
+      }
+    }
+  };
+
+  const workerCount = Math.min(limit, Math.max(1, items.length));
+  await Promise.all(Array.from({ length: workerCount }, () => worker()));
+  return results;
+};
+
+interface GitHubTreeEntry {
+  path?: unknown;
+  type?: unknown;
+}
+
+const collectGitHubSvgsViaTree = async (
+  fetchFn: typeof fetch
+): Promise<CollectedGitHubSvg[] | null> => {
+  for (const endpoint of GITHUB_CNI_TREE_ENDPOINTS) {
+    try {
+      const response = await fetchFn(endpoint.treeUrl, { method: 'GET' });
+      if (!response.ok) {
+        continue;
+      }
+      const payload = (await response.json()) as { tree?: unknown };
+      if (!Array.isArray(payload.tree)) {
+        continue;
+      }
+
+      const collected: CollectedGitHubSvg[] = [];
+      for (const rawEntry of payload.tree) {
+        if (collected.length >= MAX_LOCAL_GITHUB_ICONS) {
+          break;
+        }
+        if (typeof rawEntry !== 'object' || rawEntry === null) {
+          continue;
+        }
+        const entry = rawEntry as GitHubTreeEntry;
+        const entryType = typeof entry.type === 'string' ? entry.type : '';
+        const entryPath = typeof entry.path === 'string' ? entry.path : '';
+        if (entryType !== 'blob' || !/^svg\/.+\.svg$/i.test(entryPath)) {
+          continue;
+        }
+
+        const segments = entryPath.split('/');
+        const fileName = segments[segments.length - 1] ?? '';
+        if (!fileName) {
+          continue;
+        }
+        const category =
+          segments.length > 2 ? toSafeSlug(segments[1] ?? 'cloud-native') : 'cloud-native';
+        const encodedPath = segments.map((part) => encodeURIComponent(part)).join('/');
+        collected.push({
+          name: fileName,
+          category,
+          downloadUrl: `${endpoint.rawBase}/${encodedPath}`
+        });
+      }
+
+      if (collected.length > 0) {
+        return collected;
+      }
+    } catch {
+      // Fall back to next branch or directory listing endpoint.
+    }
+  }
+  return null;
 };
 
 interface GitHubContentItem {
@@ -509,48 +743,57 @@ const installCloudNativeIsometricLocal = async (
   meta: CuratedPackDefinition,
   fetchFn: typeof fetch
 ): Promise<RegisteredIconPack> => {
-  const collected: CollectedGitHubSvg[] = [];
-  await collectGitHubSvgs(GITHUB_CNI_SVG_API, fetchFn, 'cloud-native', 0, collected);
+  // Prefer GitHub's single-request Git Trees API to avoid unauthenticated per-directory rate limits.
+  const collected: CollectedGitHubSvg[] = (await collectGitHubSvgsViaTree(fetchFn)) ?? [];
+  if (collected.length === 0) {
+    await collectGitHubSvgs(GITHUB_CNI_SVG_API, fetchFn, 'cloud-native', 0, collected);
+  }
 
   if (collected.length === 0) {
     throw new Error('No SVG icons were found in the Cloud Native Isometric repository.');
   }
 
-  const [readme, svgResults] = await Promise.all([
+  const [readme, downloadedIcons] = await Promise.all([
     fetchGitHubReadme(fetchFn),
-    Promise.allSettled(
-      collected.map(async (entry): Promise<IconCatalogEntry | null> => {
-        const res = await fetchFn(entry.downloadUrl, { method: 'GET' });
-        if (!res.ok) {
+    mapWithConcurrency(
+      collected,
+      LOCAL_FETCH_CONCURRENCY,
+      async (entry): Promise<IconCatalogEntry | null> => {
+        try {
+          const res = await fetchFn(entry.downloadUrl, { method: 'GET' });
+          if (!res.ok) {
+            return null;
+          }
+          const rawSvg = await res.text();
+          // Honor CC BY-ND 4.0: never alter or re-serialize upstream SVG bytes.
+          if (!isSafeUnmodifiedSvg(rawSvg)) {
+            return null;
+          }
+          const slug = toSafeSlug(entry.name);
+          const label = formatIconLabel(entry.name);
+          return {
+            id: `${meta.id}:${slug}`,
+            name: label,
+            packId: meta.id,
+            category: entry.category,
+            keywords: [meta.id, entry.category, slug, label.toLowerCase()],
+            accentColor: meta.accentColor,
+            url: encodeSvgDataUrl(rawSvg),
+            isIsometric: true
+          };
+        } catch {
           return null;
         }
-        const rawSvg = await res.text();
-        // Honor CC BY-ND 4.0: never alter or re-serialize upstream SVG bytes.
-        if (!isSafeUnmodifiedSvg(rawSvg)) {
-          return null;
-        }
-        const slug = toSafeSlug(entry.name);
-        const label = formatIconLabel(entry.name);
-        return {
-          id: `${meta.id}:${slug}`,
-          name: label,
-          packId: meta.id,
-          category: entry.category,
-          keywords: [meta.id, entry.category, slug, label.toLowerCase()],
-          accentColor: meta.accentColor,
-          url: encodeSvgDataUrl(rawSvg),
-          isIsometric: true
-        };
-      })
+      }
     )
   ]);
 
   const icons: IconCatalogEntry[] = [];
   const seenIds = new Set<string>();
-  for (const result of svgResults) {
-    if (result.status === 'fulfilled' && result.value && !seenIds.has(result.value.id)) {
-      seenIds.add(result.value.id);
-      icons.push(result.value);
+  for (const icon of downloadedIcons) {
+    if (icon && !seenIds.has(icon.id)) {
+      seenIds.add(icon.id);
+      icons.push(icon);
     }
   }
 
@@ -578,18 +821,42 @@ const installIconifyCuratedPackLocal = async (
   seeds: readonly CuratedIconSeed[],
   fetchFn: typeof fetch
 ): Promise<RegisteredIconPack> => {
-  const settled = await Promise.allSettled(
-    seeds.map(async (seed): Promise<IconCatalogEntry | null> => {
-      const svgUrl = `${ICONIFY_API_BASE}/${encodeURIComponent(prefix)}/${encodeURIComponent(seed.slug)}.svg`;
-      const response = await fetchFn(svgUrl, { method: 'GET' });
-      if (!response.ok) {
-        return null;
+  let batchSvgs = new Map<string, string>();
+  try {
+    batchSvgs = await fetchIconifyPrefixBatch(
+      prefix,
+      seeds.map((seed) => seed.slug),
+      fetchFn
+    );
+  } catch {
+    batchSvgs = new Map<string, string>();
+  }
+
+  const downloaded = await mapWithConcurrency(
+    seeds,
+    LOCAL_FETCH_CONCURRENCY,
+    async (seed): Promise<IconCatalogEntry | null> => {
+      let cleanSvg = batchSvgs.get(seed.slug);
+      if (!cleanSvg) {
+        try {
+          const response = await fetchIconifyWithFallback(
+            `/${encodeURIComponent(prefix)}/${encodeURIComponent(seed.slug)}.svg`,
+            fetchFn
+          );
+          if (!response.ok) {
+            return null;
+          }
+          const rawSvg = await response.text();
+          const sanitized = sanitizeSvgMarkup(rawSvg);
+          if (!sanitized || !/<svg[\s>]/i.test(sanitized)) {
+            return null;
+          }
+          cleanSvg = sanitized;
+        } catch {
+          return null;
+        }
       }
-      const rawSvg = await response.text();
-      const cleanSvg = sanitizeSvgMarkup(rawSvg);
-      if (!cleanSvg || !/<svg[\s>]/i.test(cleanSvg)) {
-        return null;
-      }
+
       return {
         id: `${meta.id}:${seed.slug}`,
         name: seed.name,
@@ -598,17 +865,14 @@ const installIconifyCuratedPackLocal = async (
         keywords: [meta.id, prefix, seed.category, seed.slug, ...seed.keywords],
         accentColor: meta.accentColor,
         url: encodeSvgDataUrl(cleanSvg),
-        isIsometric: true
+        isIsometric: false
       };
-    })
+    }
   );
 
-  const icons: IconCatalogEntry[] = [];
-  for (const result of settled) {
-    if (result.status === 'fulfilled' && result.value) {
-      icons.push(result.value);
-    }
-  }
+  const icons: IconCatalogEntry[] = downloaded.filter(
+    (entry): entry is IconCatalogEntry => entry !== null
+  );
 
   if (icons.length === 0) {
     throw new Error(`Failed to download icons for "${meta.name}" from Iconify.`);
@@ -885,9 +1149,7 @@ export const installPack = async (
     throw new Error(`No local installer configured for pack "${packId}".`);
   }
 
-  const stored = readLocalInstalledPacks();
-  stored[installedPack.id] = installedPack;
-  writeLocalInstalledPacks(stored);
+  await putStoredPack(installedPack);
   registerIconPack(installedPack);
   return installedPack;
 };
@@ -914,11 +1176,7 @@ export const uninstallPack = async (packId: string, options: PackServiceOptions)
       throw new Error(message);
     }
   } else {
-    const stored = readLocalInstalledPacks();
-    if (Object.hasOwn(stored, packId)) {
-      delete stored[packId];
-      writeLocalInstalledPacks(stored);
-    }
+    await deleteStoredPack(packId);
   }
 
   unregisterIconPack(packId);
@@ -926,7 +1184,7 @@ export const uninstallPack = async (packId: string, options: PackServiceOptions)
 
 /**
  * Hydrates previously installed optional icon packs into `iconPacks.ts` from either
- * `@fossflow/server` (`GET /api/packs` + `GET /api/packs/:id`) or `localStorage`.
+ * `@fossflow/server` (`GET /api/packs` + `GET /api/packs/:id`) or IndexedDB local storage.
  *
  * @param options - Server availability and optional `fetchFn` / `baseUrl` overrides.
  * @returns Array of hydrated optional `RegisteredIconPack` instances.
@@ -937,7 +1195,7 @@ export const hydrateInstalledPacks = async (
   const fetchFn = resolveFetch(options.fetchFn);
 
   if (!options.serverAvailable) {
-    const stored = readLocalInstalledPacks();
+    const stored = await readStoredPacks();
     const hydrated: RegisteredIconPack[] = [];
     for (const pack of Object.values(stored)) {
       registerIconPack(pack);
@@ -992,17 +1250,20 @@ export const hydrateInstalledPacks = async (
 /**
  * Searches Iconify's public catalog restricted strictly to allowlisted permissive-license
  * collections (`OPEN_ICONIFY_SETS`). Any non-allowlisted prefixes returned upstream are
- * discarded as defense-in-depth.
+ * discarded as defense-in-depth. Icon previews are batch-fetched via Iconify's JSON endpoint
+ * (at most one request per prefix) with mirror fallback to avoid per-image rate-limit bursts.
  *
  * @param query - Free-text search query (e.g. `'postgres'`, `'kafka'`).
  * @param prefixFilter - Optional single allowlisted prefix or `'all'`.
  * @param fetchFn - Optional custom `fetch` implementation for testing.
+ * @param signal - Optional `AbortSignal` to cancel stale in-flight searches.
  * @returns Array of verified permissive-license `IconifySearchResult` entries.
  */
 export const searchOpenIconifyIcons = async (
   query: string,
   prefixFilter: OpenIconifyPrefix | 'all' = 'all',
-  fetchFn?: typeof fetch
+  fetchFn?: typeof fetch,
+  signal?: AbortSignal
 ): Promise<IconifySearchResult[]> => {
   const trimmed = query.trim();
   if (!trimmed) {
@@ -1014,10 +1275,10 @@ export const searchOpenIconifyIcons = async (
   }
 
   const prefixes = prefixFilter === 'all' ? Object.keys(OPEN_ICONIFY_SETS).join(',') : prefixFilter;
-  const searchUrl = `${ICONIFY_API_BASE}/search?query=${encodeURIComponent(trimmed)}&limit=${ICONIFY_SEARCH_LIMIT}&prefixes=${encodeURIComponent(prefixes)}`;
+  const searchPath = `/search?query=${encodeURIComponent(trimmed)}&limit=${ICONIFY_SEARCH_LIMIT}&prefixes=${encodeURIComponent(prefixes)}`;
 
   const resolvedFetch = resolveFetch(fetchFn);
-  const response = await resolvedFetch(searchUrl, { method: 'GET' });
+  const response = await fetchIconifyWithFallback(searchPath, resolvedFetch, signal);
   if (!response.ok) {
     const message = await extractErrorMessage(response, 'Iconify search failed');
     throw new Error(message);
@@ -1030,6 +1291,7 @@ export const searchOpenIconifyIcons = async (
 
   const results: IconifySearchResult[] = [];
   const seen = new Set<string>();
+  const namesByPrefix = new Map<OpenIconifyPrefix, string[]>();
 
   for (const rawId of payload.icons) {
     if (typeof rawId !== 'string') {
@@ -1057,6 +1319,10 @@ export const searchOpenIconifyIcons = async (
     }
     seen.add(fullId);
 
+    const bucket = namesByPrefix.get(safePrefix) ?? [];
+    bucket.push(name);
+    namesByPrefix.set(safePrefix, bucket);
+
     const setMeta = OPEN_ICONIFY_SETS[safePrefix];
     results.push({
       fullId,
@@ -1069,12 +1335,41 @@ export const searchOpenIconifyIcons = async (
     });
   }
 
-  return results;
+  // Hydrate all matching icons in 1 batched JSON request per prefix instead of 36 separate <img> fetches.
+  const batchEntries = Array.from(namesByPrefix.entries());
+  const batchResults = await Promise.all(
+    batchEntries.map(async ([prefix, names]) => {
+      try {
+        const svgs = await fetchIconifyPrefixBatch(prefix, names, resolvedFetch, signal);
+        return [prefix, svgs] as const;
+      } catch (error) {
+        if (isAbortError(error) || signal?.aborted) {
+          throw error;
+        }
+        return [prefix, new Map<string, string>()] as const;
+      }
+    })
+  );
+
+  const svgLookup = new Map<OpenIconifyPrefix, Map<string, string>>(batchResults);
+
+  return results.map((entry) => {
+    const cleanSvg = svgLookup.get(entry.prefix)?.get(entry.name);
+    if (!cleanSvg) {
+      return entry;
+    }
+    return {
+      ...entry,
+      svgMarkup: cleanSvg,
+      previewUrl: encodeSvgDataUrl(cleanSvg)
+    };
+  });
 };
 
 /**
- * Fetches an allowlisted Iconify icon SVG, sanitizes it with DOMPurify via
- * `sanitizeSvgMarkup`, and returns a `CustomIcon` ready for `DiagramDocument.customIcons`.
+ * Fetches an allowlisted Iconify icon SVG (reusing pre-fetched sanitized batch SVG when present),
+ * sanitizes it with DOMPurify via `sanitizeSvgMarkup`, and returns a flat 2D `CustomIcon`
+ * (`isIsometric: false`) ready for `DiagramDocument.customIcons`.
  *
  * @param result - Search result from `searchOpenIconifyIcons`.
  * @param fetchFn - Optional custom `fetch` implementation for testing.
@@ -1089,22 +1384,25 @@ export const fetchIconifyIconAsCustomIcon = async (
     throw new Error(`Iconify collection "${result.prefix}" is not on the permissive allowlist.`);
   }
 
-  const svgUrl = `${ICONIFY_API_BASE}/${encodeURIComponent(result.prefix)}/${encodeURIComponent(result.name)}.svg`;
-  const resolvedFetch = resolveFetch(fetchFn);
-  const response = await resolvedFetch(svgUrl, { method: 'GET' });
-
-  if (!response.ok) {
-    const message = await extractErrorMessage(
-      response,
-      `Failed to fetch Iconify icon "${result.fullId}"`
-    );
-    throw new Error(message);
-  }
-
-  const rawSvg = await response.text();
-  const cleanSvg = sanitizeSvgMarkup(rawSvg);
+  let cleanSvg = result.svgMarkup ? sanitizeSvgMarkup(result.svgMarkup) : '';
   if (!cleanSvg || !/<svg[\s>]/i.test(cleanSvg)) {
-    throw new Error(`Iconify icon "${result.fullId}" returned invalid SVG markup.`);
+    const svgPath = `/${encodeURIComponent(result.prefix)}/${encodeURIComponent(result.name)}.svg`;
+    const resolvedFetch = resolveFetch(fetchFn);
+    const response = await fetchIconifyWithFallback(svgPath, resolvedFetch);
+
+    if (!response.ok) {
+      const message = await extractErrorMessage(
+        response,
+        `Failed to fetch Iconify icon "${result.fullId}"`
+      );
+      throw new Error(message);
+    }
+
+    const rawSvg = await response.text();
+    cleanSvg = sanitizeSvgMarkup(rawSvg);
+    if (!cleanSvg || !/<svg[\s>]/i.test(cleanSvg)) {
+      throw new Error(`Iconify icon "${result.fullId}" returned invalid SVG markup.`);
+    }
   }
 
   return {
@@ -1112,6 +1410,6 @@ export const fetchIconifyIconAsCustomIcon = async (
     name: formatIconLabel(result.name),
     url: encodeSvgDataUrl(cleanSvg),
     collection: result.prefix,
-    isIsometric: true
+    isIsometric: false
   };
 };

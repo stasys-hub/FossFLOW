@@ -148,4 +148,37 @@ describe('commands (applyCommand & applyCommands)', () => {
     expect(emptyBatch.previous).toEqual(base);
     expect(emptyBatch.previous).not.toBe(base);
   });
+
+  it('removes custom icons and resets referencing nodes back to core:server on removeCustomIcon', () => {
+    const base = createEmptyDiagram('Custom Icon Removal');
+    const { document } = applyCommands(base, [
+      {
+        type: 'upsertCustomIcon',
+        icon: {
+          id: 'iconify:lucide:server',
+          name: 'Server',
+          url: 'data:image/svg+xml;charset=utf-8,%3Csvg%3E%3C/svg%3E',
+          collection: 'lucide',
+          isIsometric: false
+        }
+      },
+      {
+        type: 'upsertNode',
+        id: 'n1',
+        name: 'App Server',
+        icon: 'iconify:lucide:server',
+        tile: { x: 1, y: 1 }
+      }
+    ]);
+
+    const afterRemove = applyCommand(document, {
+      type: 'removeCustomIcon',
+      id: 'iconify:lucide:server'
+    });
+
+    expect(afterRemove.document.customIcons).toHaveLength(0);
+    expect(afterRemove.document.items[0]?.icon).toBe('core:server');
+    expect(afterRemove.previous.customIcons).toHaveLength(1);
+    expect(afterRemove.previous.items[0]?.icon).toBe('iconify:lucide:server');
+  });
 });

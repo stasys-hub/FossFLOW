@@ -1,3 +1,4 @@
+export * from './catalog/coreIconSvgs.js';
 export * from './catalog/defaultIcons.js';
 export * from './commands.js';
 export * from './contracts.js';

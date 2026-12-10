@@ -185,6 +185,7 @@ interface NodeInspectorProps {
 const NodeInspector = ({ viewId, nodeItem, viewNode }: NodeInspectorProps) => {
   const customIcons = useEditorStore((s) => s.document.customIcons);
   const executeCommand = useEditorStore((s) => s.executeCommand);
+  const addCustomIcon = useEditorStore((s) => s.addCustomIcon);
   const duplicateSelection = useEditorStore((s) => s.duplicateSelection);
   const deleteSelection = useEditorStore((s) => s.deleteSelection);
 
@@ -206,6 +207,7 @@ const NodeInspector = ({ viewId, nodeItem, viewNode }: NodeInspectorProps) => {
 
   const catalogIcons = useMemo(() => getAllCatalogIcons(customIcons), [customIcons]);
   const activeIconEntry = catalogIcons.find((entry) => entry.id === nodeItem.icon);
+  const activeCustomIcon = customIcons.find((icon) => icon.id === nodeItem.icon);
 
   const commitNodeFields = (patch: { name?: string; icon?: string; description?: string }) => {
     const nextName = (patch.name ?? nameDraft).trim();
@@ -314,6 +316,40 @@ const NodeInspector = ({ viewId, nodeItem, viewNode }: NodeInspectorProps) => {
             ))}
           </select>
         </div>
+
+        {activeCustomIcon && (
+          <div className="mt-1 flex items-center justify-between gap-2 rounded-lg bg-[var(--surface-subtle)] px-2 py-1.5">
+            <span className="text-[11px] text-[var(--text-secondary)]">Icon Rendering</span>
+            <div className="flex gap-1">
+              <button
+                type="button"
+                aria-pressed={!activeCustomIcon.isIsometric}
+                onClick={() => addCustomIcon({ ...activeCustomIcon, isIsometric: false })}
+                className={cn(
+                  'rounded-md px-2 py-0.5 text-[10px] font-medium transition-colors cursor-pointer',
+                  !activeCustomIcon.isIsometric
+                    ? 'bg-[var(--accent)] text-[var(--accent-foreground)]'
+                    : 'text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]'
+                )}
+              >
+                2.5D Tile
+              </button>
+              <button
+                type="button"
+                aria-pressed={activeCustomIcon.isIsometric}
+                onClick={() => addCustomIcon({ ...activeCustomIcon, isIsometric: true })}
+                className={cn(
+                  'rounded-md px-2 py-0.5 text-[10px] font-medium transition-colors cursor-pointer',
+                  activeCustomIcon.isIsometric
+                    ? 'bg-[var(--accent)] text-[var(--accent-foreground)]'
+                    : 'text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]'
+                )}
+              >
+                Upright / 3D
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       <div className="flex flex-col gap-1">

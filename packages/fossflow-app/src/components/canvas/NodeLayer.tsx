@@ -3,6 +3,7 @@ import {
   type CustomIcon,
   DEFAULT_TILE_SIZE,
   getCoreIcon,
+  getCoreIconDataUrl,
   isoToScreen,
   type NodeItem,
   type ViewNode
@@ -41,6 +42,8 @@ export interface NodeLayerProps {
   onConnectorNodePointerUp: (node: ViewNode, event: React.PointerEvent<SVGGElement>) => void;
   /** Full horizontal width of one isometric tile in world pixels. */
   tileSize?: number;
+  /** When true (default), flat 2D icons (`isIsometric: false`) are projected onto 2.5D isometric tiles. */
+  projectFlatIcons?: boolean;
 }
 
 interface ActiveNodeDrag {
@@ -80,7 +83,8 @@ export function NodeLayer({
   isSpacePanning,
   onConnectorNodePointerDown,
   onConnectorNodePointerUp,
-  tileSize = DEFAULT_TILE_SIZE
+  tileSize = DEFAULT_TILE_SIZE,
+  projectFlatIcons = true
 }: NodeLayerProps) {
   const dragRef = useRef<ActiveNodeDrag | null>(null);
   const cleanupRef = useRef<(() => void) | null>(null);
@@ -118,8 +122,10 @@ export function NodeLayer({
   const halfH = tileSize / 4;
   const blockHalfW = halfW * 0.62;
   const blockHalfH = halfH * 0.62;
+  const tileHalfW = halfW * 0.72;
+  const tileHalfH = halfH * 0.72;
   const extrudeH = tileSize * 0.34;
-  const plinthH = tileSize * 0.1;
+  const plinthH = tileSize * 0.14;
   const ringHalfW = halfW * 0.84;
   const ringHalfH = halfH * 0.84;
 
@@ -279,9 +285,12 @@ export function NodeLayer({
         const label = item?.name ?? viewNode.id;
         const iconId = item?.icon ?? 'core:server';
         const coreIcon = getCoreIcon(iconId);
+        const coreIconUrl = coreIcon ? getCoreIconDataUrl(coreIcon.id) : undefined;
         const customIcon = coreIcon ? undefined : customIconMap.get(iconId);
         const hasValidCustomImage =
           Boolean(customIcon) && SAFE_ICON_URL_REGEX.test(customIcon?.url.trim() ?? '');
+        const isFlatCustomIcon =
+          projectFlatIcons && hasValidCustomImage && customIcon?.isIsometric === false;
 
         const accentColor = coreIcon?.accentColor ?? DEFAULT_NODE_ACCENT;
         const topFill = accentColor;
@@ -303,30 +312,43 @@ export function NodeLayer({
           { x: c.x - ringHalfW, y: c.y }
         ]);
 
-        const bRight = { x: c.x + blockHalfW, y: c.y };
-        const bBottom = { x: c.x, y: c.y + blockHalfH };
-        const bLeft = { x: c.x - blockHalfW, y: c.y };
+        const shadowPoints = formatSvgPoints([
+          { x: c.x, y: c.y - blockHalfH * 0.92 + 3 },
+          { x: c.x + blockHalfW * 0.92, y: c.y + 3 },
+          { x: c.x, y: c.y + blockHalfH * 0.92 + 3 },
+          { x: c.x - blockHalfW * 0.92, y: c.y + 3 }
+        ]);
 
-        const height = hasValidCustomImage ? plinthH : extrudeH;
-        const tTop = { x: c.x, y: c.y - blockHalfH - height };
-        const tRight = { x: c.x + blockHalfW, y: c.y - height };
-        const tBottom = { x: c.x, y: c.y + blockHalfH - height };
-        const tLeft = { x: c.x - blockHalfW, y: c.y - height };
+        const activeHalfW = isFlatCustomIcon ? tileHalfW : blockHalfW;
+        const activeHalfH = isFlatCustomIcon ? tileHalfH : blockHalfH;
+        const bRight = { x: c.x + activeHalfW, y: c.y };
+        const bBottom = { x: c.x, y: c.y + activeHalfH };
+        const bLeft = { x: c.x - activeHalfW, y: c.y };
+
+        const height = isFlatCustomIcon ? plinthH : extrudeH;
+        const tTop = { x: c.x, y: c.y - activeHalfH - height };
+        const tRight = { x: c.x + activeHalfW, y: c.y - height };
+        const tBottom = { x: c.x, y: c.y + activeHalfH - height };
+        const tLeft = { x: c.x - activeHalfW, y: c.y - height };
 
         const leftFace = formatSvgPoints([tLeft, tBottom, bBottom, bLeft]);
         const rightFace = formatSvgPoints([tBottom, tRight, bRight, bBottom]);
         const topFace = formatSvgPoints([tTop, tRight, tBottom, tLeft]);
 
         const glyph = coreIcon?.glyph ?? deriveFallbackGlyph(customIcon?.name ?? label);
-        const customImgSize = tileSize * 0.54;
+        const coreIsoSize = tileSize * 0.86;
+        const customIsoSize = tileSize * 0.74;
+        const flatBadgeSize = tileHalfW * 1.24;
         const labelOffsetY = viewNode.labelHeight ?? 15;
-        const labelY = c.y + blockHalfH + labelOffsetY;
+        const labelY = c.y + activeHalfH + labelOffsetY;
         const pillWidth = Math.max(46, label.length * 6.9 + 16);
 
         return (
           <g
             key={viewNode.id}
             data-node-id={viewNode.id}
+            data-core-icon={coreIcon?.id}
+            data-icon-glyph={coreIcon?.glyph}
             style={{
               cursor: isConnectorMode ? 'crosshair' : isSelectMode ? 'pointer' : undefined,
               pointerEvents: allowPointerEvents ? 'auto' : 'none'
@@ -380,42 +402,75 @@ export function NodeLayer({
               />
             )}
 
-            {hasValidCustomImage && customIcon ? (
-              <>
-                {/* Crisp isometric plinth beneath custom uploaded icon */}
-                <polygon
-                  points={leftFace}
-                  fill="var(--surface-subtle)"
-                  stroke="var(--border-strong)"
-                  strokeWidth={1.1}
-                  strokeLinejoin="round"
-                />
-                <polygon
-                  points={rightFace}
-                  fill="var(--surface-hover)"
-                  stroke="var(--border-strong)"
-                  strokeWidth={1.1}
-                  strokeLinejoin="round"
-                />
-                <polygon
-                  points={topFace}
-                  fill="var(--surface-elevated)"
-                  stroke="var(--border-strong)"
-                  strokeWidth={1.1}
-                  strokeLinejoin="round"
-                />
-                <image
-                  href={customIcon.url.trim()}
-                  x={c.x - customImgSize / 2}
-                  y={c.y - plinthH - customImgSize * 0.72}
-                  width={customImgSize}
-                  height={customImgSize}
-                  preserveAspectRatio="xMidYMid meet"
-                />
-              </>
+            {coreIcon && coreIconUrl ? (
+              <image
+                href={coreIconUrl}
+                x={c.x - coreIsoSize / 2}
+                y={c.y - coreIsoSize * 0.72}
+                width={coreIsoSize}
+                height={coreIsoSize}
+                preserveAspectRatio="xMidYMid meet"
+              />
+            ) : hasValidCustomImage && customIcon ? (
+              isFlatCustomIcon ? (
+                <>
+                  {/* 2.5D extruded isometric token tile with flat 2D logo projected onto top plane */}
+                  <polygon
+                    points={leftFace}
+                    fill="#cbd5e1"
+                    stroke="#64748b"
+                    strokeWidth={1.1}
+                    strokeLinejoin="round"
+                  />
+                  <polygon
+                    points={rightFace}
+                    fill="#94a3b8"
+                    stroke="#64748b"
+                    strokeWidth={1.1}
+                    strokeLinejoin="round"
+                  />
+                  <polygon
+                    points={topFace}
+                    fill="#f8fafc"
+                    stroke="#64748b"
+                    strokeWidth={1.1}
+                    strokeLinejoin="round"
+                  />
+                  <g
+                    transform={`translate(${c.x}, ${c.y - plinthH}) matrix(0.5, 0.25, -0.5, 0.25, 0, 0)`}
+                  >
+                    <image
+                      href={customIcon.url.trim()}
+                      x={-flatBadgeSize / 2}
+                      y={-flatBadgeSize / 2}
+                      width={flatBadgeSize}
+                      height={flatBadgeSize}
+                      preserveAspectRatio="xMidYMid meet"
+                    />
+                  </g>
+                </>
+              ) : (
+                <>
+                  {/* True 3D isometric artwork anchored directly on a subtle ground shadow */}
+                  <polygon
+                    points={shadowPoints}
+                    fill="#0f172a"
+                    fillOpacity={0.14}
+                    pointerEvents="none"
+                  />
+                  <image
+                    href={customIcon.url.trim()}
+                    x={c.x - customIsoSize / 2}
+                    y={c.y - customIsoSize * 0.72}
+                    width={customIsoSize}
+                    height={customIsoSize}
+                    preserveAspectRatio="xMidYMid meet"
+                  />
+                </>
+              )
             ) : (
               <>
-                {/* 3D shaded isometric block */}
+                {/* Fallback 3D shaded isometric block */}
                 <polygon
                   points={leftFace}
                   fill={leftFill}

@@ -1,4 +1,4 @@
-import { CORE_ICONS, type CustomIcon } from '@fossflow/core';
+import { CORE_ICONS, type CustomIcon, getCoreIconDataUrl } from '@fossflow/core';
 import DOMPurify from 'dompurify';
 import type { IconCatalogEntry, IconPack } from '@/types/editor';
 
@@ -46,16 +46,20 @@ export const CORE_ICON_PACK: RegisteredIconPack = {
   name: 'FossFLOW Core',
   license: 'MIT',
   licenseUrl: 'https://opensource.org/licenses/MIT',
-  icons: CORE_ICONS.map((icon) => ({
-    id: icon.id,
-    name: icon.name,
-    packId: 'core',
-    category: icon.category,
-    keywords: icon.keywords,
-    accentColor: icon.accentColor,
-    glyph: icon.glyph,
-    isIsometric: true
-  }))
+  icons: CORE_ICONS.map((icon) => {
+    const url = getCoreIconDataUrl(icon.id);
+    return {
+      id: icon.id,
+      name: icon.name,
+      packId: 'core',
+      category: icon.category,
+      keywords: icon.keywords,
+      accentColor: icon.accentColor,
+      glyph: icon.glyph,
+      ...(url ? { url } : {}),
+      isIsometric: true
+    };
+  })
 };
 
 const iconPackRegistry = new Map<string, RegisteredIconPack>([[CORE_ICON_PACK.id, CORE_ICON_PACK]]);

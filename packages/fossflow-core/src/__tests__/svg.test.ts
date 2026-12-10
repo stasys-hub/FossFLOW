@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { getCoreIconDataUrl, getCoreIconSvg } from '../catalog/coreIconSvgs.js';
+import { CORE_ICONS } from '../catalog/defaultIcons.js';
 import { applyCommands } from '../commands.js';
 import { createEmptyDiagram } from '../schema/diagram.js';
 import { exportDiagramToSvg } from '../svg.js';
@@ -144,5 +146,55 @@ describe('exportDiagramToSvg', () => {
   it('throws when given a non-existent viewId', () => {
     const doc = createEmptyDiagram('Test');
     expect(() => exportDiagramToSvg(doc, { viewId: 'nope' })).toThrow(/View "nope" not found/);
+  });
+
+  it('provides clean MIT isometric SVGs for every core icon and renders flat 2D icons on 2.5D isometric tiles', () => {
+    for (const icon of CORE_ICONS) {
+      const svgMarkup = getCoreIconSvg(icon.id);
+      const dataUrl = getCoreIconDataUrl(icon.id);
+      expect(svgMarkup).toBeTruthy();
+      expect(svgMarkup).toContain('<svg ');
+      expect(svgMarkup?.toLowerCase()).not.toContain('<script');
+      expect(dataUrl?.startsWith('data:image/svg+xml;charset=utf-8,')).toBe(true);
+    }
+
+    const { document } = applyCommands(createEmptyDiagram('Isometric Parity'), [
+      {
+        type: 'upsertCustomIcon',
+        icon: {
+          id: 'iconify:simple-icons:postgresql',
+          name: 'PostgreSQL',
+          url: 'data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%3E%3Ccircle%20r%3D%225%22%2F%3E%3C%2Fsvg%3E',
+          collection: 'simple-icons',
+          isIsometric: false
+        }
+      },
+      {
+        type: 'upsertNode',
+        id: 'core-srv',
+        name: 'Core Server',
+        icon: 'core:server',
+        tile: { x: 0, y: 0 }
+      },
+      {
+        type: 'upsertNode',
+        id: 'flat-pg',
+        name: 'PostgreSQL',
+        icon: 'iconify:simple-icons:postgresql',
+        tile: { x: 2, y: 0 }
+      }
+    ]);
+
+    const svg = exportDiagramToSvg(document, { theme: 'dark' });
+    expect(svg).toContain('data-core-icon="core:server"');
+    expect(svg).toContain('data-icon-glyph="SRV"');
+    // Flat 2D logo is projected onto the 2.5D isometric tile surface via the exact 2:1 matrix.
+    expect(svg).toContain('matrix(0.5, 0.25, -0.5, 0.25, 0, 0)');
+    expect(svg).toContain('fill="#f8fafc"');
+
+    // Projection can be disabled cleanly to keep flat 2D logos upright.
+    const uprightSvg = exportDiagramToSvg(document, { theme: 'dark', projectFlatIcons: false });
+    expect(uprightSvg).not.toContain('matrix(0.5, 0.25, -0.5, 0.25, 0, 0)');
+    expect(uprightSvg).toContain('data-core-icon="core:server"');
   });
 });

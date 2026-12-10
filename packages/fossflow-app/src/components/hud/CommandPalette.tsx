@@ -123,7 +123,8 @@ export const CommandPalette = () => {
           exportDiagramSvgFile(document, {
             viewId: activeViewId,
             theme: settings.theme,
-            showGrid: settings.showGrid
+            showGrid: settings.showGrid,
+            projectFlatIcons: settings.projectFlatIcons
           })
       },
       {
@@ -137,6 +138,7 @@ export const CommandPalette = () => {
             viewId: activeViewId,
             theme: settings.theme,
             showGrid: settings.showGrid,
+            projectFlatIcons: settings.projectFlatIcons,
             scale: 2
           })
       },
@@ -163,6 +165,14 @@ export const CommandPalette = () => {
         subtitle: 'Toggle background tile guidelines',
         icon: Grid3x3,
         run: () => updateSettings({ showGrid: !settings.showGrid })
+      },
+      {
+        id: 'action:toggle-flat-projection',
+        category: 'Action',
+        label: `${settings.projectFlatIcons ? 'Disable' : 'Enable'} 2.5D Flat Icon Projection`,
+        subtitle: 'Toggle isometric tile projection for 2D logos',
+        icon: Boxes,
+        run: () => updateSettings({ projectFlatIcons: !settings.projectFlatIcons })
       },
       {
         id: 'action:shortcuts',
@@ -230,6 +240,7 @@ export const CommandPalette = () => {
     activeViewId,
     settings.theme,
     settings.showGrid,
+    settings.projectFlatIcons,
     createNewDiagram,
     saveCurrentDiagram,
     runAutoLayout,

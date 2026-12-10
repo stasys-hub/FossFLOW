@@ -1,3 +1,4 @@
+import { getCoreIconDataUrl } from './catalog/coreIconSvgs.js';
 import { getCoreIcon } from './catalog/defaultIcons.js';
 import type { SvgExportOptions } from './contracts.js';
 import {
@@ -360,6 +361,7 @@ export const exportDiagramToSvg = (
   const halfW = tileSize / 2;
   const halfH = tileSize / 4;
   const showGrid = options.showGrid ?? false;
+  const projectFlatIcons = options.projectFlatIcons ?? true;
   const title = escapeXml(document.title);
 
   const colorMap = new Map<string, string>(document.colors.map((c) => [c.id, c.value]));
@@ -518,8 +520,10 @@ export const exportDiagramToSvg = (
 
   const blockHalfW = halfW * 0.62;
   const blockHalfH = halfH * 0.62;
+  const tileHalfW = halfW * 0.72;
+  const tileHalfH = halfH * 0.72;
   const extrudeH = tileSize * 0.34;
-  const plinthH = tileSize * 0.1;
+  const plinthH = tileSize * 0.14;
   const nodeMarkup: string[] = [];
 
   for (const viewNode of sortedNodes) {
@@ -527,10 +531,13 @@ export const exportDiagramToSvg = (
     const label = item?.name ?? viewNode.id;
     const iconId = item?.icon ?? 'core:server';
     const coreIcon = getCoreIcon(iconId);
+    const coreIconUrl = coreIcon ? getCoreIconDataUrl(coreIcon.id) : undefined;
     const customIcon = coreIcon ? undefined : customIconMap.get(iconId);
     const hasValidCustomImage = Boolean(
       customIcon && SAFE_DATA_IMAGE_URL_REGEX.test(customIcon.url.trim())
     );
+    const isFlatCustomIcon =
+      projectFlatIcons && hasValidCustomImage && customIcon?.isIsometric === false;
 
     const accentColor = coreIcon?.accentColor ?? palette.defaultNodeAccent;
     const topFill = accentColor;
@@ -539,34 +546,57 @@ export const exportDiagramToSvg = (
     const strokeColor = shadeHexColor(accentColor, 0.48);
 
     const c = isoToScreen(viewNode.tile, tileSize);
-    const activeExtrude = hasValidCustomImage ? plinthH : extrudeH;
+    const activeHalfW = isFlatCustomIcon ? tileHalfW : blockHalfW;
+    const activeHalfH = isFlatCustomIcon ? tileHalfH : blockHalfH;
+    const activeExtrude = isFlatCustomIcon ? plinthH : extrudeH;
 
     // Base diamond corners
-    const bRight = { x: c.x + blockHalfW, y: c.y };
-    const bBottom = { x: c.x, y: c.y + blockHalfH };
-    const bLeft = { x: c.x - blockHalfW, y: c.y };
+    const bRight = { x: c.x + activeHalfW, y: c.y };
+    const bBottom = { x: c.x, y: c.y + activeHalfH };
+    const bLeft = { x: c.x - activeHalfW, y: c.y };
 
     // Top diamond corners (shifted up by block or plinth height)
-    const tTop = { x: c.x, y: c.y - blockHalfH - activeExtrude };
-    const tRight = { x: c.x + blockHalfW, y: c.y - activeExtrude };
-    const tBottom = { x: c.x, y: c.y + blockHalfH - activeExtrude };
-    const tLeft = { x: c.x - blockHalfW, y: c.y - activeExtrude };
+    const tTop = { x: c.x, y: c.y - activeHalfH - activeExtrude };
+    const tRight = { x: c.x + activeHalfW, y: c.y - activeExtrude };
+    const tBottom = { x: c.x, y: c.y + activeHalfH - activeExtrude };
+    const tLeft = { x: c.x - activeHalfW, y: c.y - activeExtrude };
 
     const leftFace = formatPoints([tLeft, tBottom, bBottom, bLeft]);
     const rightFace = formatPoints([tBottom, tRight, bRight, bBottom]);
     const topFace = formatPoints([tTop, tRight, tBottom, tLeft]);
 
     let bodySvg: string;
-    if (hasValidCustomImage && customIcon) {
-      const customImgSize = tileSize * 0.54;
-      const imgTop = c.y - plinthH - customImgSize * 0.72;
-      includePoint(acc, Math.min(bLeft.x, c.x - customImgSize / 2), Math.min(tTop.y, imgTop));
-      includePoint(acc, Math.max(bRight.x, c.x + customImgSize / 2), bBottom.y);
+    if (coreIcon && coreIconUrl) {
+      const coreIsoSize = tileSize * 0.86;
+      const imgTop = c.y - coreIsoSize * 0.72;
+      includePoint(acc, c.x - coreIsoSize / 2, imgTop);
+      includePoint(acc, c.x + coreIsoSize / 2, imgTop + coreIsoSize);
+      bodySvg = `<image href="${escapeXml(coreIconUrl)}" x="${fmt(c.x - coreIsoSize / 2)}" y="${fmt(imgTop)}" width="${fmt(coreIsoSize)}" height="${fmt(coreIsoSize)}" preserveAspectRatio="xMidYMid meet" />`;
+    } else if (hasValidCustomImage && customIcon && isFlatCustomIcon) {
+      const flatBadgeSize = tileHalfW * 1.24;
+      includePoint(acc, bLeft.x, tTop.y);
+      includePoint(acc, bRight.x, bBottom.y);
       bodySvg =
-        `<polygon points="${leftFace}" fill="${escapeXml(palette.plinthLeft)}" stroke="${escapeXml(palette.plinthStroke)}" stroke-width="1.1" stroke-linejoin="round" />` +
-        `<polygon points="${rightFace}" fill="${escapeXml(palette.plinthRight)}" stroke="${escapeXml(palette.plinthStroke)}" stroke-width="1.1" stroke-linejoin="round" />` +
-        `<polygon points="${topFace}" fill="${escapeXml(palette.plinthTop)}" stroke="${escapeXml(palette.plinthStroke)}" stroke-width="1.1" stroke-linejoin="round" />` +
-        `<image href="${escapeXml(customIcon.url.trim())}" x="${fmt(c.x - customImgSize / 2)}" y="${fmt(imgTop)}" width="${fmt(customImgSize)}" height="${fmt(customImgSize)}" preserveAspectRatio="xMidYMid meet" />`;
+        `<polygon points="${leftFace}" fill="#cbd5e1" stroke="#64748b" stroke-width="1.1" stroke-linejoin="round" />` +
+        `<polygon points="${rightFace}" fill="#94a3b8" stroke="#64748b" stroke-width="1.1" stroke-linejoin="round" />` +
+        `<polygon points="${topFace}" fill="#f8fafc" stroke="#64748b" stroke-width="1.1" stroke-linejoin="round" />` +
+        `<g transform="translate(${fmt(c.x)}, ${fmt(c.y - plinthH)}) matrix(0.5, 0.25, -0.5, 0.25, 0, 0)">` +
+        `<image href="${escapeXml(customIcon.url.trim())}" x="${fmt(-flatBadgeSize / 2)}" y="${fmt(-flatBadgeSize / 2)}" width="${fmt(flatBadgeSize)}" height="${fmt(flatBadgeSize)}" preserveAspectRatio="xMidYMid meet" />` +
+        '</g>';
+    } else if (hasValidCustomImage && customIcon) {
+      const customIsoSize = tileSize * 0.74;
+      const imgTop = c.y - customIsoSize * 0.72;
+      const shadowPoints = formatPoints([
+        { x: c.x, y: c.y - blockHalfH * 0.92 + 3 },
+        { x: c.x + blockHalfW * 0.92, y: c.y + 3 },
+        { x: c.x, y: c.y + blockHalfH * 0.92 + 3 },
+        { x: c.x - blockHalfW * 0.92, y: c.y + 3 }
+      ]);
+      includePoint(acc, Math.min(bLeft.x, c.x - customIsoSize / 2), Math.min(tTop.y, imgTop));
+      includePoint(acc, Math.max(bRight.x, c.x + customIsoSize / 2), bBottom.y);
+      bodySvg =
+        `<polygon points="${shadowPoints}" fill="#0f172a" fill-opacity="0.14" />` +
+        `<image href="${escapeXml(customIcon.url.trim())}" x="${fmt(c.x - customIsoSize / 2)}" y="${fmt(imgTop)}" width="${fmt(customIsoSize)}" height="${fmt(customIsoSize)}" preserveAspectRatio="xMidYMid meet" />`;
     } else {
       includePoint(acc, bLeft.x, tTop.y);
       includePoint(acc, bRight.x, bBottom.y);
@@ -579,13 +609,17 @@ export const exportDiagramToSvg = (
     }
 
     const labelOffsetY = viewNode.labelHeight ?? 15;
-    const labelY = c.y + blockHalfH + labelOffsetY;
+    const labelY = c.y + activeHalfH + labelOffsetY;
     const pillWidth = Math.max(46, label.length * 6.9 + 16);
     includePoint(acc, c.x - pillWidth / 2, labelY - 12);
     includePoint(acc, c.x + pillWidth / 2, labelY + 10);
 
+    const coreMetaAttrs = coreIcon
+      ? ` data-core-icon="${escapeXml(coreIcon.id)}" data-icon-glyph="${escapeXml(coreIcon.glyph)}"`
+      : '';
+
     nodeMarkup.push(
-      `<g class="node" data-node-id="${escapeXml(viewNode.id)}">` +
+      `<g class="node" data-node-id="${escapeXml(viewNode.id)}"${coreMetaAttrs}>` +
         bodySvg +
         `<rect x="${fmt(c.x - pillWidth / 2)}" y="${fmt(labelY - 11)}" width="${fmt(pillWidth)}" height="18" rx="5" fill="${escapeXml(palette.labelBg)}" fill-opacity="0.94" stroke="${escapeXml(palette.labelBorder)}" stroke-width="1" />` +
         `<text x="${fmt(c.x)}" y="${fmt(labelY + 2)}" text-anchor="middle" font-family="Roboto, system-ui, -apple-system, sans-serif" font-size="11" font-weight="600" fill="${escapeXml(palette.textPrimary)}">${escapeXml(label)}</text>` +

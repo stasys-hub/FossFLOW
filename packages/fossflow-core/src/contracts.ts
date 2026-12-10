@@ -27,6 +27,8 @@ export interface SvgExportOptions {
   showGrid?: boolean;
   tileSize?: number;
   theme?: 'light' | 'dark';
+  /** When true (default), flat 2D icons (`isIsometric: false`) are projected onto 2.5D isometric tiles. */
+  projectFlatIcons?: boolean;
 }
 
 export type DiagramCommand =
@@ -38,6 +40,10 @@ export type DiagramCommand =
   | {
       type: 'upsertCustomIcon';
       icon: CustomIcon;
+    }
+  | {
+      type: 'removeCustomIcon';
+      id: string;
     }
   | {
       type: 'upsertNode';

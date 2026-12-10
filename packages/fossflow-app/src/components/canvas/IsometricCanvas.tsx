@@ -709,6 +709,7 @@ export function IsometricCanvas() {
               onConnectorNodePointerDown={handleConnectorNodePointerDown}
               onConnectorNodePointerUp={handleConnectorNodePointerUp}
               tileSize={DEFAULT_TILE_SIZE}
+              projectFlatIcons={settings.projectFlatIcons}
             />
 
             <TextBoxLayer

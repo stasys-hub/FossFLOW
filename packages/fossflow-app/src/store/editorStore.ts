@@ -64,6 +64,7 @@ const EMPTY_SELECTION: SelectionState = {
 const DEFAULT_SETTINGS: EditorSettings = {
   theme: 'dark',
   showGrid: true,
+  projectFlatIcons: true,
   emptyDragBehavior: 'marquee',
   sidebarCollapsed: false
 };
@@ -228,6 +229,8 @@ const loadStoredSettings = (): EditorSettings => {
     return {
       theme: parsed.theme === 'light' ? 'light' : 'dark',
       showGrid: typeof parsed.showGrid === 'boolean' ? parsed.showGrid : true,
+      projectFlatIcons:
+        typeof parsed.projectFlatIcons === 'boolean' ? parsed.projectFlatIcons : true,
       emptyDragBehavior: parsed.emptyDragBehavior === 'pan' ? 'pan' : 'marquee',
       sidebarCollapsed:
         typeof parsed.sidebarCollapsed === 'boolean' ? parsed.sidebarCollapsed : false
@@ -658,6 +661,16 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
         type: 'upsertCustomIcon',
         icon: { ...icon, url: sanitizedUrl }
       });
+    },
+
+    removeCustomIcon: (iconId: string) => {
+      get().executeCommand({
+        type: 'removeCustomIcon',
+        id: iconId
+      });
+      if (get().activeIconId === iconId) {
+        set({ activeIconId: 'core:server' });
+      }
     },
 
     setSelection: (next: Partial<SelectionState>) => {

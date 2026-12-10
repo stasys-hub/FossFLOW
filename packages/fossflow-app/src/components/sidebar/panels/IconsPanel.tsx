@@ -75,6 +75,7 @@ const LibraryTab = ({ packs }: LibraryTabProps) => {
   const setActiveIconId = useEditorStore((s) => s.setActiveIconId);
   const setTool = useEditorStore((s) => s.setTool);
   const addCustomIcon = useEditorStore((s) => s.addCustomIcon);
+  const removeCustomIcon = useEditorStore((s) => s.removeCustomIcon);
 
   const [query, setQuery] = useState('');
   const [selectedPackFilter, setSelectedPackFilter] = useState<string>('all');
@@ -92,6 +93,21 @@ const LibraryTab = ({ packs }: LibraryTabProps) => {
 
   const optionalPacks = useMemo(() => packs.filter((pack) => pack.id !== 'core'), [packs]);
   const registeredPackIds = useMemo(() => new Set(packs.map((pack) => pack.id)), [packs]);
+  const removableCustomIds = useMemo(() => {
+    const packIconIds = new Set<string>();
+    for (const pack of packs) {
+      for (const packIcon of pack.icons) {
+        packIconIds.add(packIcon.id);
+      }
+    }
+    const removable = new Set<string>();
+    for (const custom of customIcons) {
+      if (!packIconIds.has(custom.id)) {
+        removable.add(custom.id);
+      }
+    }
+    return removable;
+  }, [packs, customIcons]);
 
   const filterPills = useMemo(() => {
     const pills: Array<{ id: string; label: string }> = [
@@ -122,7 +138,11 @@ const LibraryTab = ({ packs }: LibraryTabProps) => {
   }, [searchedIcons, activeFilter, registeredPackIds]);
 
   const handleSelectIcon = (icon: IconCatalogEntry) => {
-    if (icon.url && !customIcons.some((existing) => existing.id === icon.id)) {
+    if (
+      icon.url &&
+      icon.packId !== 'core' &&
+      !customIcons.some((existing) => existing.id === icon.id)
+    ) {
       addCustomIcon({
         id: icon.id,
         name: icon.name,
@@ -246,37 +266,66 @@ const LibraryTab = ({ packs }: LibraryTabProps) => {
       <div className="grid grid-cols-3 gap-2">
         {filteredIcons.map((icon) => {
           const isSelected = activeIconId === icon.id;
+          const isRemovable = removableCustomIds.has(icon.id);
+          const isFlat2D = icon.isIsometric === false;
           return (
-            <button
-              key={icon.id}
-              type="button"
-              onClick={() => handleSelectIcon(icon)}
-              aria-pressed={isSelected && tool === 'node'}
-              title={icon.name}
-              className={cn(
-                'flex flex-col items-center gap-1.5 rounded-xl border p-2 text-center transition-colors cursor-pointer',
-                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]',
-                isSelected
-                  ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)]'
-                  : 'border-[var(--border-subtle)] bg-[var(--surface-subtle)] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]'
-              )}
-            >
-              {icon.url ? (
-                <img src={icon.url} alt={icon.name} className="h-7 w-7 rounded object-contain" />
-              ) : (
-                <span
-                  style={{
-                    backgroundColor: `${icon.accentColor}22`,
-                    borderColor: `${icon.accentColor}66`,
-                    color: icon.accentColor
+            <div key={icon.id} className="group relative">
+              <button
+                type="button"
+                onClick={() => handleSelectIcon(icon)}
+                aria-pressed={isSelected && tool === 'node'}
+                title={icon.name}
+                className={cn(
+                  'flex w-full flex-col items-center gap-1.5 rounded-xl border p-2 text-center transition-colors cursor-pointer',
+                  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]',
+                  isSelected
+                    ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)]'
+                    : 'border-[var(--border-subtle)] bg-[var(--surface-subtle)] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]'
+                )}
+              >
+                {icon.url ? (
+                  <div
+                    className={cn(
+                      'flex h-8 w-8 items-center justify-center rounded-lg',
+                      isFlat2D ? 'bg-slate-100/95 p-1 shadow-xs' : ''
+                    )}
+                  >
+                    <img src={icon.url} alt={icon.name} className="h-full w-full object-contain" />
+                  </div>
+                ) : (
+                  <span
+                    style={{
+                      backgroundColor: `${icon.accentColor}22`,
+                      borderColor: `${icon.accentColor}66`,
+                      color: icon.accentColor
+                    }}
+                    className="flex h-8 w-10 items-center justify-center rounded-md border font-mono text-[10px] font-bold"
+                  >
+                    {icon.glyph ?? icon.name.slice(0, 3).toUpperCase()}
+                  </span>
+                )}
+                <span className="w-full truncate text-[10px] font-medium">{icon.name}</span>
+              </button>
+
+              {isRemovable && (
+                <button
+                  type="button"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    removeCustomIcon(icon.id);
                   }}
-                  className="flex h-7 w-10 items-center justify-center rounded-md border font-mono text-[10px] font-bold"
+                  aria-label={`Remove ${icon.name}`}
+                  title={`Remove ${icon.name} from local library`}
+                  className={cn(
+                    'absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-md border border-[var(--border-subtle)] bg-[var(--surface-elevated)] text-[var(--text-muted)] opacity-0 shadow-xs transition-opacity cursor-pointer',
+                    'hover:border-rose-500/40 hover:bg-rose-500/15 hover:text-rose-400',
+                    'focus-visible:opacity-100 group-hover:opacity-100'
+                  )}
                 >
-                  {icon.glyph ?? icon.name.slice(0, 3).toUpperCase()}
-                </span>
+                  <Trash2 className="h-3 w-3" />
+                </button>
               )}
-              <span className="w-full truncate text-[10px] font-medium">{icon.name}</span>
-            </button>
+            </div>
           );
         })}
       </div>
@@ -499,11 +548,13 @@ const PacksTab = ({ packs, serverAvailable, hydrationError }: PacksTabProps) => 
 };
 
 const OnlineSearchTab = () => {
+  const customIcons = useEditorStore((s) => s.document.customIcons);
   const activeIconId = useEditorStore((s) => s.activeIconId);
   const tool = useEditorStore((s) => s.tool);
   const setActiveIconId = useEditorStore((s) => s.setActiveIconId);
   const setTool = useEditorStore((s) => s.setTool);
   const addCustomIcon = useEditorStore((s) => s.addCustomIcon);
+  const removeCustomIcon = useEditorStore((s) => s.removeCustomIcon);
 
   const [query, setQuery] = useState('');
   const [prefixFilter, setPrefixFilter] = useState<OpenIconifyPrefix | 'all'>('all');
@@ -511,6 +562,8 @@ const OnlineSearchTab = () => {
   const [isSearching, setIsSearching] = useState(false);
   const [importingId, setImportingId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const importedIdSet = useMemo(() => new Set(customIcons.map((icon) => icon.id)), [customIcons]);
 
   useEffect(() => {
     const trimmed = query.trim();
@@ -522,11 +575,12 @@ const OnlineSearchTab = () => {
     }
 
     let cancelled = false;
+    const controller = new AbortController();
     setIsSearching(true);
     setErrorMsg(null);
 
     const timer = setTimeout(() => {
-      void searchOpenIconifyIcons(trimmed, prefixFilter)
+      void searchOpenIconifyIcons(trimmed, prefixFilter, undefined, controller.signal)
         .then((hits) => {
           if (!cancelled) {
             setResults(hits);
@@ -534,17 +588,19 @@ const OnlineSearchTab = () => {
           }
         })
         .catch((error) => {
-          if (!cancelled) {
-            setResults([]);
-            setErrorMsg(error instanceof Error ? error.message : 'Iconify search failed.');
-            setIsSearching(false);
+          if (cancelled || controller.signal.aborted) {
+            return;
           }
+          setResults([]);
+          setErrorMsg(error instanceof Error ? error.message : 'Iconify search failed.');
+          setIsSearching(false);
         });
     }, ONLINE_SEARCH_DEBOUNCE_MS);
 
     return () => {
       cancelled = true;
       clearTimeout(timer);
+      controller.abort();
     };
   }, [query, prefixFilter]);
 
@@ -636,43 +692,67 @@ const OnlineSearchTab = () => {
           {results.map((result) => {
             const targetId = `iconify:${result.fullId}`;
             const isSelected = activeIconId === targetId;
+            const isSaved = importedIdSet.has(targetId);
             const isImporting = importingId === result.fullId;
             const displayLabel = formatDisplayName(result.name);
 
             return (
-              <button
-                key={result.fullId}
-                type="button"
-                disabled={importingId !== null}
-                onClick={() => void handleImportResult(result)}
-                aria-pressed={isSelected && tool === 'node'}
-                title={`${displayLabel} (${result.setName} · ${result.license})`}
-                className={cn(
-                  'flex flex-col items-center gap-1 rounded-xl border p-2 text-center transition-colors cursor-pointer',
-                  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]',
-                  'disabled:opacity-60',
-                  isSelected
-                    ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)]'
-                    : 'border-[var(--border-subtle)] bg-[var(--surface-subtle)] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]'
-                )}
-              >
-                <div className="flex h-7 w-7 items-center justify-center">
-                  {isImporting ? (
-                    <Loader2 className="h-4 w-4 animate-spin text-[var(--accent)]" />
-                  ) : (
-                    <img
-                      src={result.previewUrl}
-                      alt={displayLabel}
-                      loading="lazy"
-                      className="h-6 w-6 object-contain"
-                    />
+              <div key={result.fullId} className="group relative">
+                <button
+                  type="button"
+                  disabled={importingId !== null}
+                  onClick={() => void handleImportResult(result)}
+                  aria-pressed={isSelected && tool === 'node'}
+                  title={`${displayLabel} (${result.setName} · ${result.license})`}
+                  className={cn(
+                    'flex w-full flex-col items-center gap-1 rounded-xl border p-2 text-center transition-colors cursor-pointer',
+                    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]',
+                    'disabled:opacity-60',
+                    isSelected
+                      ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)]'
+                      : 'border-[var(--border-subtle)] bg-[var(--surface-subtle)] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]'
                   )}
-                </div>
-                <span className="w-full truncate text-[10px] font-medium">{displayLabel}</span>
-                <Badge variant="neutral" className="px-1 py-0 text-[9px] font-normal">
-                  {result.license}
-                </Badge>
-              </button>
+                >
+                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100/95 p-1 shadow-xs">
+                    {isImporting ? (
+                      <Loader2 className="h-4 w-4 animate-spin text-[var(--accent)]" />
+                    ) : (
+                      <img
+                        src={result.previewUrl}
+                        alt={displayLabel}
+                        loading="lazy"
+                        className="h-full w-full object-contain"
+                      />
+                    )}
+                  </div>
+                  <span className="w-full truncate text-[10px] font-medium">{displayLabel}</span>
+                  <Badge
+                    variant={isSaved ? 'success' : 'neutral'}
+                    className="px-1 py-0 text-[9px] font-normal"
+                  >
+                    {isSaved ? 'Saved' : result.license}
+                  </Badge>
+                </button>
+
+                {isSaved && (
+                  <button
+                    type="button"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      removeCustomIcon(targetId);
+                    }}
+                    aria-label={`Remove ${displayLabel}`}
+                    title={`Remove ${displayLabel} from local library`}
+                    className={cn(
+                      'absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-md border border-[var(--border-subtle)] bg-[var(--surface-elevated)] text-[var(--text-muted)] opacity-0 shadow-xs transition-opacity cursor-pointer',
+                      'hover:border-rose-500/40 hover:bg-rose-500/15 hover:text-rose-400',
+                      'focus-visible:opacity-100 group-hover:opacity-100'
+                    )}
+                  >
+                    <Trash2 className="h-3 w-3" />
+                  </button>
+                )}
+              </div>
             );
           })}
         </div>

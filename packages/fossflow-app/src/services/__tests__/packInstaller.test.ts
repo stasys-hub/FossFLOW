@@ -212,20 +212,43 @@ describe('packInstaller service', () => {
   it('strictly filters searchOpenIconifyIcons results to allowlisted permissive prefixes', async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL): Promise<Response> => {
       const url = String(input);
-      expect(url).toContain('https://api.iconify.design/search?');
-      expect(url).toContain('query=database');
-      return createJsonResponse({
-        icons: [
-          'simple-icons:postgresql',
-          'mdi:database',
-          'fa-solid:database',
-          'flaticon:server',
-          'carbon:data-base',
-          'devicon:redis',
-          'lucide:database',
-          'invalid-no-colon'
-        ]
-      });
+      if (url.includes('/search?')) {
+        expect(url).toContain('https://api.iconify.design/search?');
+        expect(url).toContain('query=database');
+        return createJsonResponse({
+          icons: [
+            'simple-icons:postgresql',
+            'mdi:database',
+            'fa-solid:database',
+            'flaticon:server',
+            'carbon:data-base',
+            'devicon:redis',
+            'lucide:database',
+            'invalid-no-colon'
+          ]
+        });
+      }
+      if (url.includes('/simple-icons.json?icons=')) {
+        return createJsonResponse({
+          prefix: 'simple-icons',
+          width: 24,
+          height: 24,
+          icons: {
+            postgresql: { body: '<path d="M2 2h20v20H2z" fill="currentColor"/>' }
+          }
+        });
+      }
+      if (url.includes('/carbon.json?icons=')) {
+        return createJsonResponse({
+          prefix: 'carbon',
+          width: 32,
+          height: 32,
+          icons: {
+            'data-base': { body: '<circle cx="16" cy="16" r="10"/>' }
+          }
+        });
+      }
+      return createTextResponse('Not Found', 404);
     });
 
     const results = await searchOpenIconifyIcons(
@@ -241,18 +264,54 @@ describe('packInstaller service', () => {
       'lucide:database'
     ]);
 
-    expect(results[0]).toEqual({
-      fullId: 'simple-icons:postgresql',
-      prefix: 'simple-icons',
-      name: 'postgresql',
-      setName: OPEN_ICONIFY_SETS['simple-icons'].name,
-      license: 'CC0-1.0',
-      licenseUrl: OPEN_ICONIFY_SETS['simple-icons'].licenseUrl,
-      previewUrl: 'https://api.iconify.design/simple-icons/postgresql.svg'
-    });
+    expect(results[0]?.fullId).toBe('simple-icons:postgresql');
+    expect(results[0]?.prefix).toBe('simple-icons');
+    expect(results[0]?.name).toBe('postgresql');
+    expect(results[0]?.setName).toBe(OPEN_ICONIFY_SETS['simple-icons'].name);
+    expect(results[0]?.license).toBe('CC0-1.0');
+    expect(results[0]?.licenseUrl).toBe(OPEN_ICONIFY_SETS['simple-icons'].licenseUrl);
+    // Batched JSON lookup hydrates inline sanitized SVG data URL previews.
+    expect(results[0]?.previewUrl.startsWith('data:image/svg+xml;charset=utf-8,')).toBe(true);
+    expect(results[0]?.svgMarkup).toContain('<path');
     expect(results[1]?.license).toBe('Apache-2.0');
+    expect(results[1]?.previewUrl.startsWith('data:image/svg+xml;charset=utf-8,')).toBe(true);
     expect(results[2]?.license).toBe('MIT');
+    expect(results[2]?.previewUrl).toBe('https://api.iconify.design/devicon/redis.svg');
     expect(results[3]?.license).toBe('ISC');
+  });
+
+  it('falls back to Iconify mirror hosts when api.iconify.design fails to fetch', async () => {
+    const requestedUrls: string[] = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL): Promise<Response> => {
+      const url = String(input);
+      requestedUrls.push(url);
+      if (url.startsWith('https://api.iconify.design/')) {
+        throw new TypeError('Failed to fetch');
+      }
+      if (url.startsWith('https://api.simplesvg.com/search?')) {
+        return createJsonResponse({ icons: ['lucide:server'] });
+      }
+      if (url.startsWith('https://api.simplesvg.com/lucide.json?icons=server')) {
+        return createJsonResponse({
+          prefix: 'lucide',
+          width: 24,
+          height: 24,
+          icons: { server: { body: '<rect x="2" y="3" width="20" height="8" rx="2"/>' } }
+        });
+      }
+      return createTextResponse('Not Found', 404);
+    });
+
+    const results = await searchOpenIconifyIcons(
+      'server',
+      'lucide',
+      fetchMock as unknown as typeof fetch
+    );
+
+    expect(results).toHaveLength(1);
+    expect(results[0]?.fullId).toBe('lucide:server');
+    expect(results[0]?.previewUrl.startsWith('data:image/svg+xml;charset=utf-8,')).toBe(true);
+    expect(requestedUrls.some((u) => u.startsWith('https://api.simplesvg.com/'))).toBe(true);
   });
 
   it('sanitizes fetched Iconify SVGs via DOMPurify in fetchIconifyIconAsCustomIcon', async () => {
@@ -283,6 +342,7 @@ describe('packInstaller service', () => {
     expect(customIcon.id).toBe('iconify:simple-icons:postgresql');
     expect(customIcon.name).toBe('Postgresql');
     expect(customIcon.collection).toBe('simple-icons');
+    expect(customIcon.isIsometric).toBe(false);
     expect(customIcon.url.startsWith('data:image/svg+xml;charset=utf-8,')).toBe(true);
 
     const decoded = decodeURIComponent(

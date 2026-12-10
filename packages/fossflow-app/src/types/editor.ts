@@ -47,6 +47,7 @@ export interface ViewportState {
 export interface EditorSettings {
   theme: ThemeMode;
   showGrid: boolean;
+  projectFlatIcons: boolean;
   emptyDragBehavior: EmptyDragBehavior;
   sidebarCollapsed: boolean;
 }
@@ -139,6 +140,7 @@ export interface EditorStoreState {
   }) => void;
   importJsonText: (rawJson: string) => void;
   addCustomIcon: (icon: CustomIcon) => void;
+  removeCustomIcon: (iconId: string) => void;
 
   // Selection, clipboard & keyboard editing actions
   setSelection: (next: Partial<SelectionState>) => void;

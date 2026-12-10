@@ -18,6 +18,7 @@ export const ImportExportPanel = () => {
   const activeViewId = useEditorStore((s) => s.activeViewId);
   const theme = useEditorStore((s) => s.settings.theme);
   const showGrid = useEditorStore((s) => s.settings.showGrid);
+  const projectFlatIcons = useEditorStore((s) => s.settings.projectFlatIcons);
   const importJsonText = useEditorStore((s) => s.importJsonText);
 
   const [jsonInput, setJsonInput] = useState('');
@@ -69,6 +70,7 @@ export const ImportExportPanel = () => {
         viewId: activeViewId,
         theme,
         showGrid,
+        projectFlatIcons,
         scale: 2
       });
       setFeedback({ type: 'success', message: 'Exported 2x PNG image.' });
@@ -92,7 +94,8 @@ export const ImportExportPanel = () => {
             exportDiagramSvgFile(document, {
               viewId: activeViewId,
               theme,
-              showGrid
+              showGrid,
+              projectFlatIcons
             })
           }
         >

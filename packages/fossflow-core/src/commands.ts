@@ -49,6 +49,16 @@ const applyCommandMutable = (next: DiagramDocument, command: DiagramCommand): vo
       else next.customIcons.push(clonedIcon);
       break;
     }
+    case 'removeCustomIcon': {
+      const targetId = assertNonEmpty(command.id, 'Custom icon ID');
+      next.customIcons = next.customIcons.filter((icon) => icon.id !== targetId);
+      for (const item of next.items) {
+        if (item.icon === targetId) {
+          item.icon = 'core:server';
+        }
+      }
+      break;
+    }
     case 'upsertNode': {
       const view = resolveView(next, command.viewId);
       assertNonEmpty(command.id, 'Node ID');

@@ -1,4 +1,4 @@
-import { Grid3x3, Hand, Moon, MousePointer2, Sun } from 'lucide-react';
+import { Grid3x3, Hand, Layers, Moon, MousePointer2, Sun } from 'lucide-react';
 import { Separator } from '@/components/ui/primitives';
 import { cn } from '@/lib/cn';
 import { useEditorStore } from '@/store/editorStore';
@@ -73,6 +73,39 @@ export const SettingsPanel = () => {
             className={cn(
               'block h-4 w-4 translate-y-0.5 rounded-full bg-white shadow transition-transform',
               settings.showGrid ? 'translate-x-4.5' : 'translate-x-0.5'
+            )}
+          />
+        </button>
+      </div>
+
+      {/* Optional 2.5D isometric projection for flat 2D icons */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <Layers className="h-4 w-4 text-[var(--text-secondary)]" />
+          <div>
+            <p className="text-xs font-medium text-[var(--text-primary)]">
+              2.5D Project Flat Icons
+            </p>
+            <p className="text-[11px] text-[var(--text-muted)]">
+              Project 2D logos onto isometric tiles
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={settings.projectFlatIcons}
+          aria-label="2.5D Project Flat Icons"
+          onClick={() => updateSettings({ projectFlatIcons: !settings.projectFlatIcons })}
+          className={cn(
+            'relative h-5 w-9 shrink-0 rounded-full transition-colors cursor-pointer',
+            settings.projectFlatIcons ? 'bg-[var(--accent)]' : 'bg-[var(--surface-hover)]'
+          )}
+        >
+          <span
+            className={cn(
+              'block h-4 w-4 translate-y-0.5 rounded-full bg-white shadow transition-transform',
+              settings.projectFlatIcons ? 'translate-x-4.5' : 'translate-x-0.5'
             )}
           />
         </button>

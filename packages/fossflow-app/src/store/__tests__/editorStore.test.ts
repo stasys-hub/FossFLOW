@@ -437,5 +437,33 @@ describe('useEditorStore', () => {
       expect(useEditorStore.getState().revision).toBe(5);
       expect(useEditorStore.getState().document.title).toBe('Remote Updated');
     });
+
+    it('adds and removes online custom icons cleanly, resetting activeIconId and node icon refs', () => {
+      const store = useEditorStore.getState();
+      store.addCustomIcon({
+        id: 'iconify:lucide:server',
+        name: 'Server',
+        url: 'data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%3E%3Crect%20width%3D%2210%22%20height%3D%2210%22%2F%3E%3C%2Fsvg%3E',
+        collection: 'lucide',
+        isIsometric: false
+      });
+      store.setActiveIconId('iconify:lucide:server');
+      store.executeCommand({
+        type: 'upsertNode',
+        id: 'srv-online',
+        name: 'Online Server',
+        icon: 'iconify:lucide:server',
+        tile: { x: 2, y: 2 }
+      });
+
+      expect(useEditorStore.getState().document.customIcons).toHaveLength(1);
+
+      useEditorStore.getState().removeCustomIcon('iconify:lucide:server');
+
+      const after = useEditorStore.getState();
+      expect(after.document.customIcons).toHaveLength(0);
+      expect(after.activeIconId).toBe('core:server');
+      expect(after.document.items.find((i) => i.id === 'srv-online')?.icon).toBe('core:server');
+    });
   });
 });
