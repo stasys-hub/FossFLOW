@@ -7,12 +7,9 @@
     },
     "outDir": "./dist",
     "declaration": false,
-    "declarationMap": false
+    "declarationMap": false,
+    "types": ["vitest/globals"]
   },
   "exclude": ["node_modules", "./dist", "./docs"],
-  "include": [
-    "src/**/*.ts",
-    "src/**/*.tsx",
-    "src/global.d.ts"
-  ]
+  "include": ["src/**/*.ts", "src/**/*.tsx", "src/global.d.ts", "vitest.setup.ts"]
 }
