@@ -72,19 +72,26 @@ export const ExpandableLabel = ({
       </Box>
 
       {((!isExpanded && isContentTruncated) || isExpanded) && (
-        <ExpandButton
+        <Box
+          onMouseDown={(e) => {
+            e.stopPropagation();
+          }}
           sx={{
             position: 'absolute',
             bottom: 0,
             right: 0,
-            m: 0.5
+            m: 0.5,
+            pointerEvents: 'auto'
           }}
-          isExpanded={isExpanded}
-          onClick={() => {
-            setIsExpanded(!isExpanded);
-            onToggleExpand?.(!isExpanded);
-          }}
-        />
+        >
+          <ExpandButton
+            isExpanded={isExpanded}
+            onClick={() => {
+              setIsExpanded(!isExpanded);
+              onToggleExpand?.(!isExpanded);
+            }}
+          />
+        </Box>
       )}
     </Label>
   );

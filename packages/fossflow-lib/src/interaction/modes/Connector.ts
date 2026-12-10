@@ -77,7 +77,7 @@ export const Connector: ModeActions = {
     const sourceItemId = connectorEntry.value.anchors[0]?.ref.item;
     const targetNode = getTargetNode(state, {
       excludeNodeId: sourceItemId,
-      snapRadius: 1
+      snapRadius: 0
     });
 
     const currentEndAnchor = connectorEntry.value.anchors[1];
@@ -128,6 +128,7 @@ export const Connector: ModeActions = {
 
       if (!connectorEntry) {
         scene.endTransaction();
+        activePendingConnectorId = null;
         uiState.actions.setMode({
           type: 'CONNECTOR',
           showCursor: true,
@@ -140,7 +141,7 @@ export const Connector: ModeActions = {
       const sourceItemId = connectorEntry.value.anchors[0]?.ref.item;
       const targetNode = getTargetNode(state, {
         excludeNodeId: sourceItemId,
-        snapRadius: 1
+        snapRadius: 0
       });
 
       if (targetNode && targetNode.id !== sourceItemId) {
@@ -166,7 +167,7 @@ export const Connector: ModeActions = {
       return;
     }
 
-    // Starting a new connector: require a source node (via 3D icon hitbox or base tile)
+    // Starting a new connector: require a source node (via base tile or trimmed 3D icon hitbox)
     const sourceNode = getTargetNode(state, { snapRadius: 0 });
     if (!sourceNode) return;
 
@@ -203,6 +204,7 @@ export const Connector: ModeActions = {
     const connectorEntry = getItemById(scene.connectors, uiState.mode.id);
     if (!connectorEntry) {
       scene.endTransaction();
+      activePendingConnectorId = null;
       uiState.actions.setMode({
         type: 'CONNECTOR',
         showCursor: true,
@@ -215,10 +217,10 @@ export const Connector: ModeActions = {
     const firstAnchor = connectorEntry.value.anchors[0];
     const sourceItemId = firstAnchor?.ref.item;
 
-    // Check if mouseup landed on (or snapped to) a distinct target node
+    // Check if mouseup landed directly on a distinct target node
     const targetNode = getTargetNode(state, {
       excludeNodeId: sourceItemId,
-      snapRadius: 1
+      snapRadius: 0
     });
 
     if (sourceItemId && targetNode && targetNode.id !== sourceItemId) {

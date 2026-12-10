@@ -26,7 +26,8 @@ export const Label = ({
     <Box
       sx={{
         position: 'absolute',
-        width: maxWidth
+        width: maxWidth,
+        pointerEvents: 'none'
       }}
     >
       {labelHeight > 0 && (
@@ -37,7 +38,8 @@ export const Label = ({
           sx={{
             position: 'absolute',
             top: -labelHeight,
-            left: -CONNECTOR_DOT_SIZE / 2
+            left: -CONNECTOR_DOT_SIZE / 2,
+            pointerEvents: 'none'
           }}
         >
           <line
@@ -69,6 +71,7 @@ export const Label = ({
             expandDirection === 'BOTTOM' ? '-100%' : '-50%'
           })`,
           overflow: 'hidden',
+          pointerEvents: 'none',
           ...sx
         }}
         style={{

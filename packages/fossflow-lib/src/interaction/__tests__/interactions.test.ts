@@ -314,7 +314,7 @@ describe('UI interaction bugfixes', () => {
   });
 
   describe('Connector creation UX (Bug 4)', () => {
-    test('supports drag-from-source-to-target with 1-tile snap', () => {
+    test('supports drag-from-source-to-target via target 3D icon hitbox', () => {
       const { state, uiState, connectors } = createMockState({
         mode: { type: 'CONNECTOR', showCursor: true, id: null },
         items: [
@@ -330,9 +330,13 @@ describe('UI interaction bugfixes', () => {
       expect(uiState.mode.type).toBe('CONNECTOR');
       expect((uiState.mode as any).id).toBe(connectors[0].id);
 
-      // Drag near nodeB (1 tile off -> snaps to nodeB)
-      uiState.mouse.position.tile = { x: 6, y: 5 };
-      uiState.mouse.position.screen = { x: 0, y: 0 };
+      // Drag onto nodeB's 3D icon graphic (above nodeB's base tile)
+      const nodeBBase = getTilePosition({ tile: { x: 5, y: 5 }, origin: 'BOTTOM' });
+      uiState.mouse.position.tile = { x: 6, y: 6 };
+      uiState.mouse.position.screen = {
+        x: state.rendererSize.width * 0.5 + nodeBBase.x,
+        y: state.rendererSize.height * 0.5 + nodeBBase.y - 40
+      };
       Connector.mousemove!(state);
       expect(connectors[0].anchors[1].ref).toEqual({ item: 'nodeB' });
 
@@ -342,6 +346,33 @@ describe('UI interaction bugfixes', () => {
       expect(connectors[0].anchors[0].ref).toEqual({ item: 'nodeA' });
       expect(connectors[0].anchors[1].ref).toEqual({ item: 'nodeB' });
       expect((uiState.mode as any).id).toBeNull();
+    });
+
+    test('exact base tile click is not stolen by a nearby node behind or beside it', () => {
+      const serverTile = { x: 2, y: 2 };
+      const customIconTile = { x: 3, y: 2 };
+      const { state } = createMockState({
+        items: [
+          { id: 'server', tile: serverTile },
+          { id: 'customIcon', tile: customIconTile }
+        ]
+      });
+
+      const serverBase = getTilePosition({ tile: serverTile, origin: 'CENTER' });
+      const hit = getNodeAtPosition({
+        tile: serverTile,
+        screen: {
+          x: state.rendererSize.width * 0.5 + serverBase.x,
+          y: state.rendererSize.height * 0.5 + serverBase.y
+        },
+        scene: state.scene,
+        rendererRef: state.rendererRef,
+        rendererSize: state.rendererSize,
+        zoom: 1,
+        scroll: state.uiState.scroll
+      });
+
+      expect(hit).toEqual({ type: 'ITEM', id: 'server' });
     });
 
     test('supports click-source then click-target workflow', () => {

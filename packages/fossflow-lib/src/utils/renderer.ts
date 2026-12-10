@@ -593,17 +593,37 @@ export const getNodeAtPosition = ({
 
     const defaultIconWidth = PROJECTED_TILE_SIZE.width * 0.8;
     const defaultIconHeight = defaultIconWidth;
+    const exactTileNode = candidates.find((item) => {
+      return CoordsUtils.isEqual(item.tile, tile);
+    });
+    const exactTileOrder = exactTileNode
+      ? -exactTileNode.tile.x - exactTileNode.tile.y
+      : -Infinity;
 
     for (let i = 0; i < candidates.length; i += 1) {
       const node = candidates[i];
+      const nodeOrder = -node.tile.x - node.tile.y;
+
+      // If the cursor is directly on a node's base tile, only allow a strictly
+      // front-occluding node's trimmed icon core to take precedence over it.
+      if (exactTileNode && node.id !== exactTileNode.id && nodeOrder <= exactTileOrder) {
+        continue;
+      }
+
       const rect = domRects.get(node.id);
 
       if (rect) {
+        // Inset DOM bounding box slightly to ignore transparent padding on
+        // imported 128x128 square PNG icons so they don't steal nearby tile clicks.
+        const insetX = rect.width * 0.16;
+        const insetTop = rect.height * 0.14;
+        const insetBottom = rect.height * 0.05;
+
         if (
-          clientX >= rect.left &&
-          clientX <= rect.right &&
-          clientY >= rect.top &&
-          clientY <= rect.bottom
+          clientX >= rect.left + insetX &&
+          clientX <= rect.right - insetX &&
+          clientY >= rect.top + insetTop &&
+          clientY <= rect.bottom - insetBottom
         ) {
           return {
             type: 'ITEM',
@@ -612,9 +632,9 @@ export const getNodeAtPosition = ({
         }
       } else if (scenePoint) {
         const base = getTilePosition({ tile: node.tile, origin: 'BOTTOM' });
-        const left = base.x - defaultIconWidth / 2;
-        const right = base.x + defaultIconWidth / 2;
-        const top = base.y - defaultIconHeight;
+        const left = base.x - defaultIconWidth * 0.36;
+        const right = base.x + defaultIconWidth * 0.36;
+        const top = base.y - defaultIconHeight * 0.86;
         const bottom = base.y;
 
         if (
