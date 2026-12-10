@@ -28,11 +28,24 @@ const SVG_FORBIDDEN_ATTRS = [
   'oninput'
 ];
 
+/**
+ * Extended icon pack metadata supporting license URLs, upstream source attribution,
+ * no-derivatives enforcement (`CC BY-ND 4.0`), and bundled README notices.
+ */
+export interface RegisteredIconPack extends IconPack {
+  licenseUrl?: string;
+  sourceUrl?: string;
+  noDerivatives?: boolean;
+  readme?: string;
+  description?: string;
+}
+
 /** Built-in MIT-licensed core icon pack derived from `@fossflow/core`. */
-export const CORE_ICON_PACK: IconPack = {
+export const CORE_ICON_PACK: RegisteredIconPack = {
   id: 'core',
   name: 'FossFLOW Core',
   license: 'MIT',
+  licenseUrl: 'https://opensource.org/licenses/MIT',
   icons: CORE_ICONS.map((icon) => ({
     id: icon.id,
     name: icon.name,
@@ -45,7 +58,39 @@ export const CORE_ICON_PACK: IconPack = {
   }))
 };
 
-const iconPackRegistry = new Map<string, IconPack>([[CORE_ICON_PACK.id, CORE_ICON_PACK]]);
+const iconPackRegistry = new Map<string, RegisteredIconPack>([[CORE_ICON_PACK.id, CORE_ICON_PACK]]);
+
+type IconPackListener = () => void;
+const iconPackListeners = new Set<IconPackListener>();
+let iconPacksVersion = 0;
+
+const notifyIconPackListeners = (): void => {
+  iconPacksVersion += 1;
+  for (const listener of iconPackListeners) {
+    listener();
+  }
+};
+
+/**
+ * Subscribes to icon pack registry changes (registrations and removals).
+ * Compatible with React `useSyncExternalStore`.
+ *
+ * @param listener - Callback invoked whenever the registered packs change.
+ * @returns Unsubscribe function.
+ */
+export const subscribeIconPacks = (listener: IconPackListener): (() => void) => {
+  iconPackListeners.add(listener);
+  return () => {
+    iconPackListeners.delete(listener);
+  };
+};
+
+/**
+ * Returns the current monotonic version counter for the icon pack registry.
+ */
+export const getIconPacksVersion = (): number => {
+  return iconPacksVersion;
+};
 
 /**
  * Registers or replaces an icon pack in the client catalog registry.
@@ -53,12 +98,13 @@ const iconPackRegistry = new Map<string, IconPack>([[CORE_ICON_PACK.id, CORE_ICO
  * @param pack - Pluggable icon pack definition.
  * @throws {Error} When `pack.id` is empty.
  */
-export const registerIconPack = (pack: IconPack): void => {
+export const registerIconPack = (pack: RegisteredIconPack): void => {
   const id = pack.id.trim();
   if (!id) {
     throw new Error('Icon pack ID must not be empty.');
   }
   iconPackRegistry.set(id, { ...pack, id });
+  notifyIconPackListeners();
 };
 
 /**
@@ -72,15 +118,19 @@ export const unregisterIconPack = (packId: string): boolean => {
   if (packId === CORE_ICON_PACK.id) {
     return false;
   }
-  return iconPackRegistry.delete(packId);
+  const removed = iconPackRegistry.delete(packId);
+  if (removed) {
+    notifyIconPackListeners();
+  }
+  return removed;
 };
 
 /**
  * Returns all currently registered icon packs in registration order.
  *
- * @returns Read-only array of registered `IconPack` entries.
+ * @returns Read-only array of registered `RegisteredIconPack` entries.
  */
-export const getAllIconPacks = (): readonly IconPack[] => {
+export const getAllIconPacks = (): readonly RegisteredIconPack[] => {
   return Array.from(iconPackRegistry.values());
 };
 

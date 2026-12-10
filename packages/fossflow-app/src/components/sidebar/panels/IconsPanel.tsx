@@ -1,15 +1,74 @@
-import { Search, Upload } from 'lucide-react';
+import {
+  AlertCircle,
+  CheckCircle2,
+  ExternalLink,
+  Globe,
+  Grid,
+  Loader2,
+  Package,
+  Search,
+  ShieldCheck,
+  Trash2,
+  Upload
+} from 'lucide-react';
 import type React from 'react';
-import { useMemo, useRef, useState } from 'react';
-import { Badge, Input, Separator } from '@/components/ui/primitives';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { Badge, Button, Input, Separator } from '@/components/ui/primitives';
 import { cn } from '@/lib/cn';
-import { getAllIconPacks, importCustomIconFile, searchCatalogIcons } from '@/services/iconPacks';
+import {
+  getAllIconPacks,
+  getIconPacksVersion,
+  importCustomIconFile,
+  type RegisteredIconPack,
+  searchCatalogIcons,
+  subscribeIconPacks
+} from '@/services/iconPacks';
+import {
+  CURATED_PACK_CATALOG,
+  type CuratedPackDefinition,
+  fetchIconifyIconAsCustomIcon,
+  hydrateInstalledPacks,
+  type IconifySearchResult,
+  installPack,
+  type OpenIconifyPrefix,
+  searchOpenIconifyIcons,
+  uninstallPack
+} from '@/services/packInstaller';
 import { useEditorStore } from '@/store/editorStore';
+import type { IconCatalogEntry } from '@/types/editor';
 
-/**
- * Icon library, category filter, custom PNG/SVG uploader, and pack license browser.
- */
-export const IconsPanel = () => {
+type IconsTab = 'library' | 'packs' | 'online';
+
+interface PrefixFilterOption {
+  id: OpenIconifyPrefix | 'all';
+  label: string;
+}
+
+const ONLINE_PREFIX_FILTERS: readonly PrefixFilterOption[] = [
+  { id: 'all', label: 'All Open' },
+  { id: 'simple-icons', label: 'Simple Icons (CC0)' },
+  { id: 'logos', label: 'Logos (CC0)' },
+  { id: 'devicon', label: 'Devicon (MIT)' },
+  { id: 'carbon', label: 'Carbon (Apache-2.0)' },
+  { id: 'tabler', label: 'Tabler (MIT)' },
+  { id: 'lucide', label: 'Lucide (ISC)' }
+];
+
+const ONLINE_SEARCH_DEBOUNCE_MS = 280;
+
+const formatDisplayName = (slug: string): string => {
+  return slug
+    .split(/[-_]+/)
+    .filter((part) => part.length > 0)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(' ');
+};
+
+interface LibraryTabProps {
+  packs: readonly RegisteredIconPack[];
+}
+
+const LibraryTab = ({ packs }: LibraryTabProps) => {
   const customIcons = useEditorStore((s) => s.document.customIcons);
   const activeIconId = useEditorStore((s) => s.activeIconId);
   const tool = useEditorStore((s) => s.tool);
@@ -18,7 +77,7 @@ export const IconsPanel = () => {
   const addCustomIcon = useEditorStore((s) => s.addCustomIcon);
 
   const [query, setQuery] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState<string>('all');
+  const [selectedPackFilter, setSelectedPackFilter] = useState<string>('all');
   const [isDragging, setIsDragging] = useState(false);
   const [uploadStatus, setUploadStatus] = useState<{
     type: 'success' | 'error';
@@ -26,24 +85,55 @@ export const IconsPanel = () => {
   } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const packs = useMemo(() => getAllIconPacks(), []);
-  const searchedIcons = useMemo(() => searchCatalogIcons(query, customIcons), [query, customIcons]);
+  const searchedIcons = useMemo(() => {
+    void packs;
+    return searchCatalogIcons(query, customIcons);
+  }, [query, customIcons, packs]);
 
-  const categories = useMemo(() => {
-    const allForCategories = searchCatalogIcons('', customIcons);
-    const set = new Set<string>(['all']);
-    for (const icon of allForCategories) {
-      set.add(icon.category);
+  const optionalPacks = useMemo(() => packs.filter((pack) => pack.id !== 'core'), [packs]);
+  const registeredPackIds = useMemo(() => new Set(packs.map((pack) => pack.id)), [packs]);
+
+  const filterPills = useMemo(() => {
+    const pills: Array<{ id: string; label: string }> = [
+      { id: 'all', label: 'All' },
+      { id: 'core', label: 'Core' }
+    ];
+    for (const pack of optionalPacks) {
+      pills.push({ id: pack.id, label: pack.name });
     }
-    return Array.from(set);
-  }, [customIcons]);
+    pills.push({ id: 'custom', label: 'Custom' });
+    return pills;
+  }, [optionalPacks]);
+
+  const activeFilter = filterPills.some((pill) => pill.id === selectedPackFilter)
+    ? selectedPackFilter
+    : 'all';
 
   const filteredIcons = useMemo(() => {
-    if (selectedCategory === 'all') {
+    if (activeFilter === 'all') {
       return searchedIcons;
     }
-    return searchedIcons.filter((icon) => icon.category === selectedCategory);
-  }, [searchedIcons, selectedCategory]);
+    if (activeFilter === 'custom') {
+      return searchedIcons.filter(
+        (icon) => icon.packId === 'custom' || !registeredPackIds.has(icon.packId)
+      );
+    }
+    return searchedIcons.filter((icon) => icon.packId === activeFilter);
+  }, [searchedIcons, activeFilter, registeredPackIds]);
+
+  const handleSelectIcon = (icon: IconCatalogEntry) => {
+    if (icon.url && !customIcons.some((existing) => existing.id === icon.id)) {
+      addCustomIcon({
+        id: icon.id,
+        name: icon.name,
+        url: icon.url,
+        collection: icon.packId,
+        isIsometric: icon.isIsometric ?? true
+      });
+    }
+    setActiveIconId(icon.id);
+    setTool('node');
+  };
 
   const handleFiles = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
@@ -81,27 +171,27 @@ export const IconsPanel = () => {
         />
       </div>
 
-      {/* Category filter pills */}
-      <div className="flex flex-wrap gap-1">
-        {categories.map((category) => {
-          const active = selectedCategory === category;
+      {/* Pack & custom filter pills */}
+      <fieldset className="m-0 flex flex-wrap gap-1 border-0 p-0" aria-label="Filter icons by pack">
+        {filterPills.map((pill) => {
+          const active = activeFilter === pill.id;
           return (
             <button
-              key={category}
+              key={pill.id}
               type="button"
-              onClick={() => setSelectedCategory(category)}
+              onClick={() => setSelectedPackFilter(pill.id)}
               className={cn(
-                'rounded-lg px-2 py-1 text-[11px] font-medium capitalize transition-colors cursor-pointer',
+                'max-w-full truncate rounded-lg px-2 py-1 text-[11px] font-medium transition-colors cursor-pointer',
                 active
                   ? 'bg-[var(--accent)] text-[var(--accent-foreground)]'
                   : 'bg-[var(--surface-subtle)] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]'
               )}
             >
-              {category}
+              {pill.label}
             </button>
           );
         })}
-      </div>
+      </fieldset>
 
       {/* Custom PNG/SVG dropzone */}
       <section
@@ -113,7 +203,7 @@ export const IconsPanel = () => {
         onDragLeave={() => setIsDragging(false)}
         onDrop={handleDrop}
         className={cn(
-          'flex flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed p-3 text-center transition-colors',
+          'flex flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed p-2.5 text-center transition-colors',
           isDragging
             ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
             : 'border-[var(--border-strong)] bg-[var(--surface-subtle)]'
@@ -160,11 +250,9 @@ export const IconsPanel = () => {
             <button
               key={icon.id}
               type="button"
-              onClick={() => {
-                setActiveIconId(icon.id);
-                setTool('node');
-              }}
+              onClick={() => handleSelectIcon(icon)}
               aria-pressed={isSelected && tool === 'node'}
+              title={icon.name}
               className={cn(
                 'flex flex-col items-center gap-1.5 rounded-xl border p-2 text-center transition-colors cursor-pointer',
                 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]',
@@ -195,29 +283,512 @@ export const IconsPanel = () => {
 
       {filteredIcons.length === 0 && (
         <p className="py-3 text-center text-xs text-[var(--text-muted)]">
-          No icons match &ldquo;{query}&rdquo;.
+          {query.trim()
+            ? `No icons match "${query.trim()}".`
+            : 'No icons available in this filter yet.'}
         </p>
       )}
 
       <Separator />
 
-      {/* Registered icon packs & licenses */}
+      {/* Compact installed-pack attribution footer */}
       <div className="flex flex-col gap-1.5">
         <span className="text-[11px] font-medium text-[var(--text-muted)]">
-          Registered Icon Packs
+          Active Packs &amp; Licenses
         </span>
         {packs.map((pack) => (
           <div
             key={pack.id}
-            className="flex items-center justify-between rounded-lg bg-[var(--surface-subtle)] px-2.5 py-1.5 text-[11px]"
+            className="flex items-center justify-between gap-2 rounded-lg bg-[var(--surface-subtle)] px-2.5 py-1.5 text-[11px]"
           >
-            <span className="truncate font-medium text-[var(--text-primary)]">{pack.name}</span>
-            <Badge variant="neutral" className="text-[10px]">
-              {pack.license}
-            </Badge>
+            <div className="min-w-0 flex-1">
+              <p className="truncate font-medium text-[var(--text-primary)]">{pack.name}</p>
+              {pack.attribution && (
+                <p className="truncate text-[10px] text-[var(--text-muted)]">{pack.attribution}</p>
+              )}
+            </div>
+            {pack.licenseUrl ? (
+              <a
+                href={pack.licenseUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="shrink-0 hover:opacity-85"
+                title={`View ${pack.license} license`}
+              >
+                <Badge variant="neutral" className="text-[10px]">
+                  {pack.license}
+                </Badge>
+              </a>
+            ) : (
+              <Badge variant="neutral" className="shrink-0 text-[10px]">
+                {pack.license}
+              </Badge>
+            )}
           </div>
         ))}
       </div>
+    </div>
+  );
+};
+
+interface PacksTabProps {
+  packs: readonly RegisteredIconPack[];
+  serverAvailable: boolean;
+  hydrationError: string | null;
+}
+
+const PacksTab = ({ packs, serverAvailable, hydrationError }: PacksTabProps) => {
+  const [busyPackId, setBusyPackId] = useState<string | null>(null);
+  const [packError, setPackError] = useState<{ packId: string; message: string } | null>(null);
+
+  const installedById = useMemo(() => {
+    const map = new Map<string, RegisteredIconPack>();
+    for (const pack of packs) {
+      map.set(pack.id, pack);
+    }
+    return map;
+  }, [packs]);
+
+  const handleInstall = async (packDef: CuratedPackDefinition) => {
+    setBusyPackId(packDef.id);
+    setPackError(null);
+    try {
+      await installPack(packDef.id, { serverAvailable });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Failed to install pack.';
+      setPackError({ packId: packDef.id, message });
+    } finally {
+      setBusyPackId(null);
+    }
+  };
+
+  const handleUninstall = async (packDef: CuratedPackDefinition) => {
+    setBusyPackId(packDef.id);
+    setPackError(null);
+    try {
+      await uninstallPack(packDef.id, { serverAvailable });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Failed to remove pack.';
+      setPackError({ packId: packDef.id, message });
+    } finally {
+      setBusyPackId(null);
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-2.5">
+      <div className="flex items-center justify-between text-[11px] text-[var(--text-muted)]">
+        <span>Optional Icon Packs</span>
+        <span>{serverAvailable ? 'Server storage' : 'Browser local'}</span>
+      </div>
+
+      {hydrationError && (
+        <div
+          role="alert"
+          className="flex items-start gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 p-2.5 text-[11px] text-rose-300"
+        >
+          <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          <span>{hydrationError}</span>
+        </div>
+      )}
+
+      {CURATED_PACK_CATALOG.map((packDef) => {
+        const installed = installedById.get(packDef.id);
+        const isBusy = busyPackId === packDef.id;
+        const cardError = packError?.packId === packDef.id ? packError.message : null;
+
+        return (
+          <article
+            key={packDef.id}
+            className="flex flex-col gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-subtle)] p-2.5"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0 flex-1">
+                <h3 className="truncate text-xs font-semibold text-[var(--text-primary)]">
+                  {packDef.name}
+                </h3>
+                <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                  <a
+                    href={packDef.licenseUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 hover:opacity-85"
+                    title={`License: ${packDef.license}`}
+                  >
+                    <Badge
+                      variant={packDef.noDerivatives ? 'accent' : 'success'}
+                      className="text-[10px]"
+                    >
+                      {packDef.license}
+                    </Badge>
+                  </a>
+                  {installed && (
+                    <span className="inline-flex items-center gap-1 text-[10px] font-medium text-emerald-400">
+                      <CheckCircle2 className="h-3 w-3" />
+                      {installed.icons.length} icons
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {installed ? (
+                <Button
+                  size="sm"
+                  variant="danger"
+                  disabled={busyPackId !== null}
+                  onClick={() => void handleUninstall(packDef)}
+                  aria-label={`Remove ${packDef.name}`}
+                >
+                  {isBusy ? (
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                  ) : (
+                    <Trash2 className="h-3 w-3" />
+                  )}
+                  <span>Remove</span>
+                </Button>
+              ) : (
+                <Button
+                  size="sm"
+                  variant="default"
+                  disabled={busyPackId !== null}
+                  onClick={() => void handleInstall(packDef)}
+                  aria-label={`Install ${packDef.name}`}
+                >
+                  {isBusy ? <Loader2 className="h-3 w-3 animate-spin" /> : null}
+                  <span>{isBusy ? 'Installing...' : 'Install'}</span>
+                </Button>
+              )}
+            </div>
+
+            <p className="text-[11px] leading-relaxed text-[var(--text-secondary)]">
+              {packDef.description}
+            </p>
+
+            <div className="flex items-center justify-between gap-2 text-[10px] text-[var(--text-muted)]">
+              <span className="truncate">By {packDef.attribution}</span>
+              <a
+                href={packDef.sourceUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex shrink-0 items-center gap-1 font-medium text-[var(--accent)] hover:underline"
+              >
+                <span>Source</span>
+                <ExternalLink className="h-2.5 w-2.5" />
+              </a>
+            </div>
+
+            {cardError && (
+              <p role="alert" className="text-[11px] text-rose-400">
+                {cardError}
+              </p>
+            )}
+          </article>
+        );
+      })}
+
+      <div className="flex items-start gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-subtle)] p-2.5 text-[10px] leading-relaxed text-[var(--text-muted)]">
+        <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--text-secondary)]" />
+        <p>
+          Non-redistributable sources (such as Flaticon) are excluded from automated packs. Use the{' '}
+          <strong className="font-medium text-[var(--text-secondary)]">Library</strong> uploader for
+          personal licensed SVG/PNG files.
+        </p>
+      </div>
+    </div>
+  );
+};
+
+const OnlineSearchTab = () => {
+  const activeIconId = useEditorStore((s) => s.activeIconId);
+  const tool = useEditorStore((s) => s.tool);
+  const setActiveIconId = useEditorStore((s) => s.setActiveIconId);
+  const setTool = useEditorStore((s) => s.setTool);
+  const addCustomIcon = useEditorStore((s) => s.addCustomIcon);
+
+  const [query, setQuery] = useState('');
+  const [prefixFilter, setPrefixFilter] = useState<OpenIconifyPrefix | 'all'>('all');
+  const [results, setResults] = useState<IconifySearchResult[]>([]);
+  const [isSearching, setIsSearching] = useState(false);
+  const [importingId, setImportingId] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    const trimmed = query.trim();
+    if (!trimmed) {
+      setResults([]);
+      setErrorMsg(null);
+      setIsSearching(false);
+      return;
+    }
+
+    let cancelled = false;
+    setIsSearching(true);
+    setErrorMsg(null);
+
+    const timer = setTimeout(() => {
+      void searchOpenIconifyIcons(trimmed, prefixFilter)
+        .then((hits) => {
+          if (!cancelled) {
+            setResults(hits);
+            setIsSearching(false);
+          }
+        })
+        .catch((error) => {
+          if (!cancelled) {
+            setResults([]);
+            setErrorMsg(error instanceof Error ? error.message : 'Iconify search failed.');
+            setIsSearching(false);
+          }
+        });
+    }, ONLINE_SEARCH_DEBOUNCE_MS);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [query, prefixFilter]);
+
+  const handleImportResult = async (result: IconifySearchResult) => {
+    setImportingId(result.fullId);
+    setErrorMsg(null);
+    try {
+      const customIcon = await fetchIconifyIconAsCustomIcon(result);
+      addCustomIcon(customIcon);
+      setActiveIconId(customIcon.id);
+      setTool('node');
+    } catch (error) {
+      setErrorMsg(error instanceof Error ? error.message : 'Failed to import online icon.');
+    } finally {
+      setImportingId(null);
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="relative">
+        <Search className="pointer-events-none absolute left-2.5 top-2 h-4 w-4 text-[var(--text-muted)]" />
+        <Input
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder="Search 10,000+ open icons (e.g. postgres, kafka, aws, server)..."
+          aria-label="Search open Iconify icons"
+          className="pl-8"
+        />
+      </div>
+
+      {/* Prefix allowlist filter pills */}
+      <fieldset
+        className="m-0 flex flex-wrap gap-1 border-0 p-0"
+        aria-label="Filter open icon collections"
+      >
+        {ONLINE_PREFIX_FILTERS.map((option) => {
+          const active = prefixFilter === option.id;
+          return (
+            <button
+              key={option.id}
+              type="button"
+              onClick={() => setPrefixFilter(option.id)}
+              className={cn(
+                'rounded-lg px-2 py-1 text-[10px] font-medium transition-colors cursor-pointer',
+                active
+                  ? 'bg-[var(--accent)] text-[var(--accent-foreground)]'
+                  : 'bg-[var(--surface-subtle)] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]'
+              )}
+            >
+              {option.label}
+            </button>
+          );
+        })}
+      </fieldset>
+
+      {errorMsg && (
+        <div
+          role="alert"
+          className="flex items-start gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 p-2 text-[11px] text-rose-300"
+        >
+          <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          <span>{errorMsg}</span>
+        </div>
+      )}
+
+      {!query.trim() && (
+        <p className="py-4 text-center text-[11px] leading-relaxed text-[var(--text-muted)]">
+          Search verified open-license Iconify sets (CC0-1.0, MIT, Apache-2.0, ISC). Click any icon
+          to sanitize and stamp it onto your diagram.
+        </p>
+      )}
+
+      {isSearching && (
+        <div className="flex items-center justify-center gap-2 py-6 text-xs text-[var(--text-secondary)]">
+          <Loader2 className="h-4 w-4 animate-spin" />
+          <span>Searching open Iconify collections...</span>
+        </div>
+      )}
+
+      {!isSearching && query.trim() && results.length === 0 && !errorMsg && (
+        <p className="py-4 text-center text-xs text-[var(--text-muted)]">
+          No open-license icons found for &ldquo;{query.trim()}&rdquo;.
+        </p>
+      )}
+
+      {!isSearching && results.length > 0 && (
+        <div className="grid grid-cols-3 gap-2">
+          {results.map((result) => {
+            const targetId = `iconify:${result.fullId}`;
+            const isSelected = activeIconId === targetId;
+            const isImporting = importingId === result.fullId;
+            const displayLabel = formatDisplayName(result.name);
+
+            return (
+              <button
+                key={result.fullId}
+                type="button"
+                disabled={importingId !== null}
+                onClick={() => void handleImportResult(result)}
+                aria-pressed={isSelected && tool === 'node'}
+                title={`${displayLabel} (${result.setName} · ${result.license})`}
+                className={cn(
+                  'flex flex-col items-center gap-1 rounded-xl border p-2 text-center transition-colors cursor-pointer',
+                  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]',
+                  'disabled:opacity-60',
+                  isSelected
+                    ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)]'
+                    : 'border-[var(--border-subtle)] bg-[var(--surface-subtle)] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]'
+                )}
+              >
+                <div className="flex h-7 w-7 items-center justify-center">
+                  {isImporting ? (
+                    <Loader2 className="h-4 w-4 animate-spin text-[var(--accent)]" />
+                  ) : (
+                    <img
+                      src={result.previewUrl}
+                      alt={displayLabel}
+                      loading="lazy"
+                      className="h-6 w-6 object-contain"
+                    />
+                  )}
+                </div>
+                <span className="w-full truncate text-[10px] font-medium">{displayLabel}</span>
+                <Badge variant="neutral" className="px-1 py-0 text-[9px] font-normal">
+                  {result.license}
+                </Badge>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+};
+
+/**
+ * Icon library, optional pack manager, custom PNG/SVG uploader, and open-license Iconify browser.
+ */
+export const IconsPanel = () => {
+  const serverAvailable = useEditorStore((s) => s.serverAvailable);
+  const packsVersion = useSyncExternalStore(
+    subscribeIconPacks,
+    getIconPacksVersion,
+    getIconPacksVersion
+  );
+  const packs = useMemo(() => {
+    void packsVersion;
+    return getAllIconPacks();
+  }, [packsVersion]);
+
+  const [activeTab, setActiveTab] = useState<IconsTab>('library');
+  const [hydrationError, setHydrationError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    hydrateInstalledPacks({ serverAvailable })
+      .then(() => {
+        if (!cancelled) {
+          setHydrationError(null);
+        }
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          setHydrationError(
+            error instanceof Error ? error.message : 'Failed to hydrate installed icon packs.'
+          );
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [serverAvailable]);
+
+  const installedOptionalCount = packs.filter((pack) => pack.id !== 'core').length;
+
+  return (
+    <div className="flex flex-col gap-3">
+      {/* 3-tab switcher: Library | Packs | Online */}
+      <div
+        role="tablist"
+        aria-label="Icon browser modes"
+        className="grid grid-cols-3 gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-subtle)] p-1"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'library'}
+          onClick={() => setActiveTab('library')}
+          className={cn(
+            'flex items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-medium transition-colors cursor-pointer',
+            activeTab === 'library'
+              ? 'bg-[var(--surface-elevated)] text-[var(--text-primary)] shadow-sm'
+              : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+          )}
+        >
+          <Grid className="h-3.5 w-3.5 shrink-0" />
+          <span>Library</span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'packs'}
+          onClick={() => setActiveTab('packs')}
+          className={cn(
+            'flex items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-medium transition-colors cursor-pointer',
+            activeTab === 'packs'
+              ? 'bg-[var(--surface-elevated)] text-[var(--text-primary)] shadow-sm'
+              : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+          )}
+        >
+          <Package className="h-3.5 w-3.5 shrink-0" />
+          <span>Packs</span>
+          {installedOptionalCount > 0 && (
+            <span className="rounded bg-[var(--accent-soft)] px-1 text-[9px] font-semibold text-[var(--accent)]">
+              {installedOptionalCount}
+            </span>
+          )}
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'online'}
+          onClick={() => setActiveTab('online')}
+          className={cn(
+            'flex items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-medium transition-colors cursor-pointer',
+            activeTab === 'online'
+              ? 'bg-[var(--surface-elevated)] text-[var(--text-primary)] shadow-sm'
+              : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+          )}
+        >
+          <Globe className="h-3.5 w-3.5 shrink-0" />
+          <span>Online</span>
+        </button>
+      </div>
+
+      {activeTab === 'library' && <LibraryTab packs={packs} />}
+      {activeTab === 'packs' && (
+        <PacksTab packs={packs} serverAvailable={serverAvailable} hydrationError={hydrationError} />
+      )}
+      {activeTab === 'online' && <OnlineSearchTab />}
     </div>
   );
 };

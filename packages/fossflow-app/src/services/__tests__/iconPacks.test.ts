@@ -1,14 +1,16 @@
 import type { CustomIcon } from '@fossflow/core';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   CORE_ICON_PACK,
   getAllCatalogIcons,
   getAllIconPacks,
+  getIconPacksVersion,
   importCustomIconFile,
   registerIconPack,
   sanitizeSvgDataUrl,
   sanitizeSvgMarkup,
   searchCatalogIcons,
+  subscribeIconPacks,
   unregisterIconPack
 } from '@/services/iconPacks';
 
@@ -131,5 +133,41 @@ describe('iconPacks service', () => {
     const importedPng = await importCustomIconFile(pngFile);
     expect(importedPng.name).toBe('badge');
     expect(importedPng.url.startsWith('data:image/png')).toBe(true);
+  });
+
+  it('notifies subscribers and increments version on pack register and unregister', () => {
+    const initialVersion = getIconPacksVersion();
+    const listener = vi.fn();
+    const unsubscribe = subscribeIconPacks(listener);
+
+    registerIconPack({
+      id: 'sub-test-pack',
+      name: 'Sub Test',
+      license: 'MIT',
+      licenseUrl: 'https://opensource.org/licenses/MIT',
+      icons: []
+    });
+    registeredPacks.push('sub-test-pack');
+
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(getIconPacksVersion()).toBe(initialVersion + 1);
+
+    // Core pack unregistration should not notify.
+    expect(unregisterIconPack('core')).toBe(false);
+    expect(listener).toHaveBeenCalledTimes(1);
+
+    expect(unregisterIconPack('sub-test-pack')).toBe(true);
+    expect(listener).toHaveBeenCalledTimes(2);
+    expect(getIconPacksVersion()).toBe(initialVersion + 2);
+
+    unsubscribe();
+    registerIconPack({
+      id: 'sub-test-pack-2',
+      name: 'Sub Test 2',
+      license: 'MIT',
+      icons: []
+    });
+    registeredPacks.push('sub-test-pack-2');
+    expect(listener).toHaveBeenCalledTimes(2);
   });
 });
