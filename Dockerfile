@@ -1,55 +1,58 @@
-# Use the official Node.js runtime as the base image
-FROM node:22 AS build
+# Multi-stage production Dockerfile for FossFLOW (non-root Node 22)
+FROM node:22-alpine AS build
 
-# Set the working directory in the container
 WORKDIR /app
 
-# Copy package files for the monorepo
-COPY package*.json ./
-COPY packages/fossflow-lib/package*.json ./packages/fossflow-lib/
-COPY packages/fossflow-app/package*.json ./packages/fossflow-app/
+# Copy workspace manifests first for deterministic layer caching
+COPY package.json package-lock.json tsconfig.base.json ./
+COPY packages/fossflow-core/package.json ./packages/fossflow-core/
+COPY packages/fossflow-lib/package.json ./packages/fossflow-lib/
+COPY packages/fossflow-app/package.json ./packages/fossflow-app/
+COPY packages/fossflow-server/package.json ./packages/fossflow-server/
+COPY packages/fossflow-mcp/package.json ./packages/fossflow-mcp/
+COPY packages/fossflow-backend/package.json ./packages/fossflow-backend/
 
-#Update NPM
-RUN npm install -g npm@11.5.2
+RUN npm ci
 
-# Install dependencies for the entire workspace
-RUN npm install
+# Copy monorepo sources and build core, renderer lib, web app, and server
+COPY packages ./packages
 
-# Copy the entire monorepo code
-COPY . .
+RUN npm run build --workspace=packages/fossflow-core \
+  && npm run build --workspace=packages/fossflow-lib \
+  && npm run build --workspace=packages/fossflow-app \
+  && npm run build --workspace=packages/fossflow-mcp \
+  && npm run build --workspace=packages/fossflow-server \
+  && npm prune --omit=dev
 
-# Build the library first, then the app
-RUN npm run build:lib && npm run build:app
+# Runtime image
+FROM node:22-alpine AS runtime
 
-# Use Node with nginx for production
-FROM node:22-alpine
+WORKDIR /app
 
-# Install nginx
-RUN apk add --no-cache nginx
+ENV NODE_ENV=production \
+  PORT=3000 \
+  HOST=0.0.0.0 \
+  DATA_DIR=/data \
+  STATIC_DIR=/app/public \
+  LOG_LEVEL=info
 
-# Copy backend code
-COPY --from=build /app/packages/fossflow-backend /app/packages/fossflow-backend
+COPY --from=build /app/package.json ./package.json
+COPY --from=build /app/node_modules ./node_modules
+COPY --from=build /app/packages/fossflow-core/package.json ./packages/fossflow-core/package.json
+COPY --from=build /app/packages/fossflow-core/dist ./packages/fossflow-core/dist
+COPY --from=build /app/packages/fossflow-mcp/package.json ./packages/fossflow-mcp/package.json
+COPY --from=build /app/packages/fossflow-mcp/dist ./packages/fossflow-mcp/dist
+COPY --from=build /app/packages/fossflow-server/package.json ./packages/fossflow-server/package.json
+COPY --from=build /app/packages/fossflow-server/dist ./packages/fossflow-server/dist
+COPY --from=build /app/packages/fossflow-app/build ./public
 
-# Copy the built React app to Nginx's web server directory
-COPY --from=build /app/packages/fossflow-app/build /usr/share/nginx/html
+RUN mkdir -p /data && chown -R node:node /app /data
 
-# Copy nginx configuration
-COPY nginx.conf /etc/nginx/http.d/default.conf
+USER node
 
-# Copy and set up entrypoint script
-COPY docker-entrypoint.sh /docker-entrypoint.sh
-RUN chmod +x /docker-entrypoint.sh
+EXPOSE 3000
 
-# Create data directory for persistent storage
-RUN mkdir -p /data/diagrams
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:3000/healthz').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
 
-# Expose ports
-EXPOSE 80 3001
-
-# Environment variables with defaults
-ENV ENABLE_SERVER_STORAGE=true
-ENV STORAGE_PATH=/data/diagrams
-ENV BACKEND_PORT=3001
-
-# Start services
-ENTRYPOINT ["/docker-entrypoint.sh"]
+CMD ["node", "packages/fossflow-server/dist/main.js"]

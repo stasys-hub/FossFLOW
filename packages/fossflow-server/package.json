@@ -23,6 +23,7 @@
   },
   "dependencies": {
     "@fossflow/core": "*",
+    "@fossflow/mcp": "*",
     "@hono/node-server": "^2.1.3",
     "hono": "^4.7.0",
     "ws": "^8.18.0",

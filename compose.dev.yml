@@ -1,13 +1,22 @@
 services:
   fossflow:
-    build: .
+    build:
+      context: .
+      dockerfile: Dockerfile
     ports:
-      - "3000:80"
-      - "3001:3001"
+      - "${PORT:-3000}:3000"
     environment:
-      - NODE_ENV=development
-      - ENABLE_SERVER_STORAGE=true
-      - STORAGE_PATH=/data/diagrams
-      - ENABLE_GIT_BACKUP=false
+      NODE_ENV: development
+      PORT: 3000
+      HOST: 0.0.0.0
+      DATA_DIR: /data
+      STATIC_DIR: /app/public
+      AUTH_TOKEN: ${AUTH_TOKEN:-}
+      CORS_ORIGINS: ${CORS_ORIGINS:-*}
+      MAX_BODY_BYTES: ${MAX_BODY_BYTES:-5242880}
+      BASE_PATH: ${BASE_PATH:-}
+      LOG_LEVEL: ${LOG_LEVEL:-debug}
     volumes:
-      - ./diagrams:/data/diagrams
+      - ./data:/data
+    security_opt:
+      - no-new-privileges:true
