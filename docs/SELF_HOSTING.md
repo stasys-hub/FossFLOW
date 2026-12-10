@@ -37,7 +37,7 @@ docker compose -f compose.dev.yml up --build
 | --- | --- | --- |
 | `PORT` | `3000` | TCP port the server listens on. |
 | `HOST` | `0.0.0.0` | Network interface to bind. |
-| `DATA_DIR` | `./data` (`/data` in Docker) | Directory where `diagrams/` and `icons/` JSON files are stored. |
+| `DATA_DIR` | `./data` (`/data` in Docker) | Directory where `diagrams/`, `icons/`, and optional `packs/` JSON files are stored. |
 | `STATIC_DIR` | unset (`/app/public` in Docker) | Optional path to the built `packages/fossflow-app/build` SPA directory. |
 | `AUTH_TOKEN` | unset | Optional Bearer token protecting `/api/*`, `/mcp`, and `/ws/diagrams/*`. |
 | `CORS_ORIGINS` | unset | Comma-separated list of allowed CORS origins, or `*`. |
@@ -116,9 +116,23 @@ server {
 }
 ```
 
+## Optional Icon Packs (`INSTALL_ICON_PACKS`)
+
+By default, FossFLOW ships with 18 built-in MIT isometric core icons and zero third-party icon bundles. You can install optional curated packs (`cloud-native-isometric`, `simple-icons-infra`, `open-tech-logos`) at runtime from **Icons & Assets → Packs**, via CLI, or baked into your Docker image at build time:
+
+```bash
+# Pre-install into a Docker image build
+docker build --build-arg INSTALL_ICON_PACKS="cloud-native-isometric,simple-icons-infra" -t fossflow:local .
+
+# Or install locally into DATA_DIR/packs/
+DATA_DIR=./data npm run icons:install -- cloud-native-isometric simple-icons-infra open-tech-logos
+```
+
+Installed packs are stored atomically under `DATA_DIR/packs/<id>.json` with their upstream license metadata, creator attribution, and (for CC BY-ND 4.0 packs) unmodified SVGs plus upstream `README.md`.
+
 ## Backups
 
-All persisted state lives inside `DATA_DIR` (`/data/diagrams/*.json` and `/data/icons/*.json`). Every save uses an atomic temp-file write and rename, so files on disk are always valid JSON.
+All persisted state lives inside `DATA_DIR` (`/data/diagrams/*.json`, `/data/icons/*.json`, and `/data/packs/*.json`). Every save uses an atomic temp-file write and rename, so files on disk are always valid JSON.
 
 Back up the named Docker volume with a one-off archive command:
 

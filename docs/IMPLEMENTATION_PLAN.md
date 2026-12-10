@@ -31,9 +31,9 @@ Every phase is gated on approval of its corresponding ADR(s) in [docs/adr/README
 
 - [x] Clean v2 Zod v4 diagram schema + `exportDiagramJsonSchema()` + legacy v1 importer.
 - [x] Pure zero-DOM isometric geometry, 8-directional A* pathfinder with obstacles, batch `applyCommand`/`applyCommands`, and referential/collision validation.
-- [x] Built-in MIT `CORE_ICONS` catalog (`18` core icons).
+- [x] Built-in MIT `CORE_ICONS` catalog (`18` hand-crafted 2:1 isometric SVG illustrations in `@fossflow/core`).
 - [x] Semantic layout engine (`placeInZone`, `placeRelativeTo`, `autoLayout` with `layered`, `grid`, and `zone-grouped` strategies).
-- [x] Deterministic headless isometric vector SVG exporter (`exportDiagramToSvg`) matching live canvas styling.
+- [x] Deterministic headless isometric vector SVG exporter (`exportDiagramToSvg`) matching live canvas styling, including optional 2.5D isometric tile projection (`projectFlatIcons`) for flat 2D logos.
 
 ---
 
@@ -53,20 +53,20 @@ Every phase is gated on approval of its corresponding ADR(s) in [docs/adr/README
 
 ---
 
-## Phase 5 - Canvas Remap and Full UI/UX Overhaul (`ADR-0004` — Implemented on `feat/ui-revamp`)
+## Phase 5 - Canvas Remap and Full UI/UX Overhaul (`ADR-0004` — Completed on `main`)
 
 - [x] Single Zustand document store executing `@fossflow/core` commands with 100-step undo/redo, drag transactions, multi-select, copy/paste/duplicate, arrow-key nudging, zoom-to-cursor, zoom-to-fit, and live WebSocket sync client.
-- [x] Native vector SVG + 2x offscreen canvas PNG export (removing `dom-to-image` from app).
+- [x] Native vector SVG + 2x offscreen canvas PNG export (removing `dom-to-image` from app) with optional 2.5D isometric tile projection for flat 2D logos.
 - [x] Replace MUI v5 + Emotion + `@isoflow/isopacks` with Tailwind CSS v4 + Radix UI + Lucide + self-hosted Roboto/Roboto Mono (`92%` JS bundle reduction, `0` license exceptions).
-- [x] Floating collapsible left sidebar (`248px` <-> `60px`), workspace drawers (Diagrams, Icons & Assets, Layers, Auto-Layout & AI, Import/Export, Validation, Settings), bottom-center tool dock, contextual right inspector, bottom-right zoom pill, `Cmd/Ctrl+K` command palette, whole-zone dragging (`Ctrl`/`Alt` isolated zone drag), and dark/light themes.
+- [x] Floating collapsible left sidebar (`248px` <-> `60px`), workspace drawers (Diagrams, Icons & Assets, Layers, Auto-Layout & AI, Import/Export, Validation, Settings), bottom-center tool dock, contextual right inspector (including per-icon `2.5D Tile` / `Upright` rendering toggle), bottom-right zoom pill, `Cmd/Ctrl+K` command palette, whole-zone dragging (`Ctrl`/`Alt` isolated zone drag), and dark/light themes.
 - [x] Evict legacy cache-first PWA service worker so browsers always serve fresh builds.
 
 ---
 
-## Phase 6 - Optional Icon Pack Manager (`ADR-0006` — Implemented on `feat/ui-revamp`)
+## Phase 6 - Optional Icon Pack Manager (`ADR-0006` — Completed on `main`)
 
-- [x] Curated optional icon pack registry (`cloud-native-isometric` [CC BY-ND 4.0 unmodified + attribution + README], `simple-icons-infra` [CC0-1.0], `open-tech-logos` [CC0-1.0]) plus live Iconify search filtered strictly to `{MIT, Apache-2.0, ISC, CC0-1.0}`.
-- [x] Server pack endpoints (`/api/packs`, `POST /api/packs/:id/install`, `DELETE /api/packs/:id`) storing packs safely in `DATA_DIR/packs/`, plus local browser `localStorage` pack support for local-only mode.
+- [x] Curated optional icon pack registry (`cloud-native-isometric` [CC BY-ND 4.0 unmodified + attribution + README], `simple-icons-infra` [CC0-1.0], `open-tech-logos` [CC0-1.0]) plus live Iconify search filtered strictly to `{MIT, Apache-2.0, ISC, CC0-1.0}` with batched JSON preview hydration, `AbortController`, and official mirror fallback (`api.iconify.design`, `api.simplesvg.com`, `api.unisvg.com`).
+- [x] Server pack endpoints (`/api/packs`, `POST /api/packs/:id/install`, `DELETE /api/packs/:id`) storing packs safely in `DATA_DIR/packs/`, plus IndexedDB browser pack storage (with automatic legacy `localStorage` migration) for local-only mode.
 - [x] Build/CLI optional extras installer (`npm run icons:install <pack...>` and Docker `INSTALL_ICON_PACKS` build arg).
-- [x] In-app 3-tab Pack Manager UI (`Library` | `Packs` | `Online`) inside `Icons & Assets` displaying exact license tags, creator attribution links, and one-click Install / Remove + live Iconify search.
-- [x] Unit and integration tests verifying pack manifest validation, unmodified SVG + attribution preservation, path-traversal protection, and pack search/filtering.
+- [x] In-app 3-tab Pack Manager UI (`Library` | `Packs` | `Online`) inside `Icons & Assets` displaying exact license tags, creator attribution links, one-click Install / Remove, and deletion of uploaded/online-imported icons (`removeCustomIcon`).
+- [x] Unit and integration tests verifying pack manifest validation, unmodified SVG + attribution preservation, path-traversal protection, batched Iconify fallback, custom icon removal, and isometric/2.5D export parity.
