@@ -29,9 +29,6 @@ export const ToolMenu = () => {
   const uiStateStoreActions = useUiStateStore((state) => {
     return state.actions;
   });
-  const mousePosition = useUiStateStore((state) => {
-    return state.mouse.position.tile;
-  });
   const hotkeyProfile = useUiStateStore((state) => {
     return state.hotkeyProfile;
   });
@@ -48,11 +45,12 @@ export const ToolMenu = () => {
 
   const createTextBoxProxy = useCallback(() => {
     const textBoxId = generateId();
+    const mouseTile = uiStateStoreActions.get().mouse.position.tile;
 
     createTextBox({
       ...TEXTBOX_DEFAULTS,
       id: textBoxId,
-      tile: mousePosition
+      tile: mouseTile
     });
 
     uiStateStoreActions.setMode({
@@ -60,7 +58,7 @@ export const ToolMenu = () => {
       showCursor: false,
       id: textBoxId
     });
-  }, [uiStateStoreActions, createTextBox, mousePosition]);
+  }, [uiStateStoreActions, createTextBox]);
 
   return (
     <UiElement>

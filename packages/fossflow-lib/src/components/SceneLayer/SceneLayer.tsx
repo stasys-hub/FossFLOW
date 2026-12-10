@@ -1,5 +1,4 @@
-import React, { useRef, useEffect, useState } from 'react';
-import gsap from 'gsap';
+import React, { useRef, useLayoutEffect } from 'react';
 import { Box, SxProps } from '@mui/material';
 import { useUiStateStore } from 'src/stores/uiStateStore';
 
@@ -10,13 +9,7 @@ interface Props {
   disableAnimation?: boolean;
 }
 
-export const SceneLayer = ({
-  children,
-  order = 0,
-  sx,
-  disableAnimation
-}: Props) => {
-  const [isFirstRender, setIsFirstRender] = useState(true);
+export const SceneLayer = ({ children, order = 0, sx }: Props) => {
   const elementRef = useRef<HTMLDivElement>(null);
 
   const scroll = useUiStateStore((state) => {
@@ -26,20 +19,13 @@ export const SceneLayer = ({
     return state.zoom;
   });
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!elementRef.current) return;
 
-    gsap.to(elementRef.current, {
-      duration: disableAnimation || isFirstRender ? 0 : 0.25,
-      translateX: scroll.position.x,
-      translateY: scroll.position.y,
-      scale: zoom
-    });
-
-    if (isFirstRender) {
-      setIsFirstRender(false);
-    }
-  }, [zoom, scroll, disableAnimation, isFirstRender]);
+    // Apply transform synchronously on the GPU with zero GSAP tween lag so
+    // panning, zooming, cursor, and hitboxes stay 1:1 locked in sync.
+    elementRef.current.style.transform = `translate3d(${scroll.position.x}px, ${scroll.position.y}px, 0) scale(${zoom})`;
+  }, [zoom, scroll]);
 
   return (
     <Box
@@ -52,6 +38,7 @@ export const SceneLayer = ({
         width: 0,
         height: 0,
         userSelect: 'none',
+        willChange: 'transform',
         ...sx
       }}
     >
