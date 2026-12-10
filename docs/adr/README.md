@@ -1,0 +1,23 @@
+# Architecture Decision Log
+
+This directory tracks all significant architectural, tooling, licensing, UI, and AI-integration decisions for this repository.
+
+## Governance Rules
+
+1. Every significant design or architecture decision starts as a `Proposed` ADR in this folder.
+2. Implementation does not begin until the maintainer reviews and approves the ADR (`Status: Accepted`).
+3. Decisions are immutable once accepted. To revise a decision, add a new ADR that supersedes the old one and update the status column below.
+
+## Decision Index
+
+| ID | Title | Status | Date |
+|---|---|---|---|
+| [ADR-0001](./0001-tooling-and-quality-gates.md) | Tooling, Testing, and CI/CD Quality Gates | Proposed | 2026-12-10 |
+| [ADR-0002](./0002-licensing-dependencies-and-security.md) | Licensing, Dependency Pruning, and Security Hygiene | Proposed | 2026-12-10 |
+| [ADR-0003](./0003-monorepo-architecture-and-self-hosting.md) | Monorepo Layering, Runtime Language, and Self-Hosting | Proposed | 2026-12-10 |
+| [ADR-0004](./0004-ui-ux-and-canvas-remap.md) | UI/UX Overhaul, Canvas Controls, and Native SVG Export | Proposed | 2026-12-10 |
+| [ADR-0005](./0005-ai-native-core-and-mcp-server.md) | AI-Native Core Model and Native MCP Server | Proposed | 2026-12-10 |
+
+## Creating a New ADR
+
+Copy [template.md](./template.md) to `docs/adr/NNNN-short-kebab-title.md`, fill in the sections concisely, and add a row to the table above.
