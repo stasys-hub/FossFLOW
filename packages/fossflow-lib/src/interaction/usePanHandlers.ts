@@ -1,101 +1,108 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { useUiStateStore } from 'src/stores/uiStateStore';
-import { CoordsUtils, getItemAtTile } from 'src/utils';
-import { useScene } from 'src/hooks/useScene';
-import { SlimMouseEvent } from 'src/types';
+import { CoordsUtils, setWindowCursor } from 'src/utils';
+import { Mode, SlimMouseEvent } from 'src/types';
 
 export const usePanHandlers = () => {
-  const uiState = useUiStateStore((state) => state);
-  const scene = useScene();
+  const uiStateActions = useUiStateStore((state) => state.actions);
   const isPanningRef = useRef(false);
   const panMethodRef = useRef<string | null>(null);
+  const previousModeRef = useRef<Mode | null>(null);
 
-  // Helper to start panning
-  const startPan = useCallback((method: string) => {
-    if (uiState.mode.type !== 'PAN') {
-      isPanningRef.current = true;
-      panMethodRef.current = method;
-      uiState.actions.setMode({
-        type: 'PAN',
-        showCursor: false
-      });
-    }
-  }, [uiState.mode.type, uiState.actions]);
+  // Helper to start temporary panning (middle/right/modifier click)
+  const startPan = useCallback(
+    (method: string) => {
+      const currentUiState = uiStateActions.get();
+      if (currentUiState.mode.type !== 'PAN') {
+        previousModeRef.current = currentUiState.mode;
+        isPanningRef.current = true;
+        panMethodRef.current = method;
+        uiStateActions.setMode({
+          type: 'PAN',
+          showCursor: false,
+          previousMode: currentUiState.mode
+        });
+        setWindowCursor('grabbing');
+      }
+    },
+    [uiStateActions]
+  );
 
-  // Helper to end panning
+  // Helper to end temporary panning and restore previous mode
   const endPan = useCallback(() => {
     if (isPanningRef.current) {
       isPanningRef.current = false;
       panMethodRef.current = null;
-      uiState.actions.setMode({
-        type: 'CURSOR',
-        showCursor: true,
-        mousedownItem: null
-      });
-    }
-  }, [uiState.actions]);
+      const prevMode = previousModeRef.current;
+      previousModeRef.current = null;
 
-  // Check if click is on empty area
-  const isEmptyArea = useCallback((e: SlimMouseEvent): boolean => {
-    if (!uiState.rendererEl || e.target !== uiState.rendererEl) return false;
-    
-    const itemAtTile = getItemAtTile({
-      tile: uiState.mouse.position.tile,
-      scene
-    });
-    
-    return !itemAtTile;
-  }, [uiState.rendererEl, uiState.mouse.position.tile, scene]);
+      setWindowCursor('default');
 
-  // Enhanced mouse down handler
-  const handleMouseDown = useCallback((e: SlimMouseEvent): boolean => {
-    const panSettings = uiState.panSettings;
-    
-    // Check for the specific button that was pressed and only handle that one
-    // This fixes the issue where enabling both middle and right click causes neither to work
-    
-    // Middle click pan (button 1)
-    if (e.button === 1 && panSettings.middleClickPan) {
-      e.preventDefault();
-      startPan('middle');
-      return true;
+      if (prevMode) {
+        uiStateActions.setMode(
+          prevMode.type === 'CURSOR'
+            ? { ...prevMode, mousedownItem: null }
+            : prevMode
+        );
+      } else {
+        uiStateActions.setMode({
+          type: 'CURSOR',
+          showCursor: true,
+          mousedownItem: null
+        });
+      }
     }
-    
-    // Right click pan (button 2)
-    if (e.button === 2 && panSettings.rightClickPan) {
-      e.preventDefault();
-      startPan('right');
-      return true;
-    }
-    
-    // Left button (0) with modifiers or empty area
-    if (e.button === 0) {
-      // Ctrl + click pan
-      if (panSettings.ctrlClickPan && e.ctrlKey) {
+  }, [uiStateActions]);
+
+  // Enhanced mouse down handler (runs after mouse state is updated)
+  const handleMouseDown = useCallback(
+    (e: SlimMouseEvent, isRendererInteraction: boolean): boolean => {
+      if (!isRendererInteraction) return false;
+
+      const currentUiState = uiStateActions.get();
+      const { panSettings } = currentUiState;
+
+      // Middle click pan (button 1)
+      if (e.button === 1 && panSettings.middleClickPan) {
         e.preventDefault();
-        startPan('ctrl');
+        startPan('middle');
         return true;
       }
-      
-      // Alt + click pan
-      if (panSettings.altClickPan && e.altKey) {
+
+      // Right click pan (button 2)
+      if (e.button === 2 && panSettings.rightClickPan) {
         e.preventDefault();
-        startPan('alt');
+        startPan('right');
         return true;
       }
-      
-      // Empty area click pan
-      if (panSettings.emptyAreaClickPan && isEmptyArea(e)) {
-        startPan('empty');
-        return true;
+
+      // Left button (0) with modifier keys
+      // Note: emptyAreaClickPan is intentionally handled in Cursor.mousemove
+      // only when dragging empty space in CURSOR mode so it never hijacks
+      // other tools (RECTANGLE.DRAW, CONNECTOR, PLACE_ICON, etc.) or simple deselection clicks.
+      if (e.button === 0) {
+        // Ctrl + click pan
+        if (panSettings.ctrlClickPan && e.ctrlKey) {
+          e.preventDefault();
+          startPan('ctrl');
+          return true;
+        }
+
+        // Alt + click pan
+        if (panSettings.altClickPan && e.altKey) {
+          e.preventDefault();
+          startPan('alt');
+          return true;
+        }
       }
-    }
-    
-    return false;
-  }, [uiState.panSettings, startPan, isEmptyArea]);
+
+      return false;
+    },
+    [uiStateActions, startPan]
+  );
 
   // Enhanced mouse up handler
-  const handleMouseUp = useCallback((e: SlimMouseEvent): boolean => {
+  const handleMouseUp = useCallback((): boolean => {
     if (isPanningRef.current) {
       endPan();
       return true;
@@ -103,7 +110,7 @@ export const usePanHandlers = () => {
     return false;
   }, [endPan]);
 
-  // Keyboard pan handler
+  // Keyboard pan handler (bound once; reads latest state via uiStateActions.get())
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       // Don't handle if typing in input fields
@@ -117,7 +124,8 @@ export const usePanHandlers = () => {
         return;
       }
 
-      const panSettings = uiState.panSettings;
+      const currentUiState = uiStateActions.get();
+      const { panSettings, scroll } = currentUiState;
       const speed = panSettings.keyboardPanSpeed;
       let dx = 0;
       let dy = 0;
@@ -177,20 +185,17 @@ export const usePanHandlers = () => {
 
       // Apply pan if any movement
       if (dx !== 0 || dy !== 0) {
-        const newPosition = CoordsUtils.add(
-          uiState.scroll.position,
-          { x: dx, y: dy }
-        );
-        uiState.actions.setScroll({
+        const newPosition = CoordsUtils.add(scroll.position, { x: dx, y: dy });
+        uiStateActions.setScroll({
           position: newPosition,
-          offset: uiState.scroll.offset
+          offset: scroll.offset
         });
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [uiState.panSettings, uiState.scroll, uiState.actions]);
+  }, [uiStateActions]);
 
   return {
     handleMouseDown,

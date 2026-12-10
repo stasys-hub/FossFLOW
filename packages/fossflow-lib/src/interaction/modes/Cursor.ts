@@ -8,7 +8,7 @@ import {
   View
 } from 'src/types';
 import {
-  getItemAtTile,
+  getItemAtPosition,
   hasMovedTile,
   getAnchorAtTile,
   getItemByIdOrThrow,
@@ -77,16 +77,24 @@ const getAnchor = (
 const mousedown: ModeActionsAction = ({
   uiState,
   scene,
+  rendererRef,
+  rendererSize,
   isRendererInteraction
 }) => {
   if (uiState.mode.type !== 'CURSOR' || !isRendererInteraction) return;
 
-  const itemAtTile = getItemAtTile({
+  const itemAtTile = getItemAtPosition({
     tile: uiState.mouse.position.tile,
-    scene
+    screen: uiState.mouse.position.screen,
+    scene,
+    rendererRef,
+    rendererSize,
+    zoom: uiState.zoom,
+    scroll: uiState.scroll
   });
 
   if (itemAtTile) {
+    uiState.actions.setContextMenu(null);
     uiState.actions.setMode(
       produce(uiState.mode, (draft) => {
         draft.mousedownItem = itemAtTile;
@@ -100,12 +108,7 @@ const mousedown: ModeActionsAction = ({
     );
 
     uiState.actions.setItemControls(null);
-
-    // Show context menu for empty space on left click
-    uiState.actions.setContextMenu({
-      type: 'EMPTY',
-      tile: uiState.mouse.position.tile
-    });
+    uiState.actions.setContextMenu(null);
   }
 };
 
@@ -120,9 +123,39 @@ export const Cursor: ModeActions = {
     }
   },
   mousemove: ({ scene, uiState }) => {
-    if (uiState.mode.type !== 'CURSOR' || !hasMovedTile(uiState.mouse)) return;
+    if (uiState.mode.type !== 'CURSOR') return;
 
     let item = uiState.mode.mousedownItem;
+
+    // If dragging from empty space (no mousedownItem) and emptyAreaClickPan is enabled,
+    // enter temporary PAN mode once pointer moves past a small click threshold.
+    if (!item && uiState.mouse.mousedown && uiState.panSettings.emptyAreaClickPan) {
+      const dx = uiState.mouse.position.screen.x - uiState.mouse.mousedown.screen.x;
+      const dy = uiState.mouse.position.screen.y - uiState.mouse.mousedown.screen.y;
+      if (Math.hypot(dx, dy) > 4) {
+        if (uiState.mouse.delta?.screen) {
+          uiState.actions.setScroll({
+            position: CoordsUtils.add(
+              uiState.scroll.position,
+              uiState.mouse.delta.screen
+            ),
+            offset: uiState.scroll.offset
+          });
+        }
+        uiState.actions.setMode({
+          type: 'PAN',
+          showCursor: false,
+          previousMode: {
+            type: 'CURSOR',
+            showCursor: true,
+            mousedownItem: null
+          }
+        });
+      }
+      return;
+    }
+
+    if (!hasMovedTile(uiState.mouse)) return;
 
     if (item?.type === 'CONNECTOR' && uiState.mouse.mousedown) {
       const anchor = getAnchor(item.id, uiState.mouse.mousedown.tile, scene);
@@ -140,15 +173,6 @@ export const Cursor: ModeActions = {
         items: [item],
         isInitialMovement: true
       });
-    } else {
-      // If no item is being dragged and the mouse has moved, switch to PAN mode
-      // Only do this if the drag started on empty space
-      if (uiState.mouse.mousedown) {
-        uiState.actions.setMode({
-          type: 'PAN',
-          showCursor: false
-        });
-      }
     }
   },
   mousedown,

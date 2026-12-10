@@ -3,7 +3,13 @@ import { useModelStore } from 'src/stores/modelStore';
 import { useUiStateStore } from 'src/stores/uiStateStore';
 import { ModeActions, State, SlimMouseEvent } from 'src/types';
 import { DialogTypeEnum } from 'src/types/ui';
-import { getMouse, getItemAtTile, generateId } from 'src/utils';
+import {
+  getMouse,
+  getItemAtPosition,
+  getNodeAtPosition,
+  getItemById,
+  generateId
+} from 'src/utils';
 import { useResizeObserver } from 'src/hooks/useResizeObserver';
 import { useScene } from 'src/hooks/useScene';
 import { useHistory } from 'src/hooks/useHistory';
@@ -58,157 +64,261 @@ export const useInteractionManager = () => {
   const { createTextBox } = scene;
   const { handleMouseDown: handlePanMouseDown, handleMouseUp: handlePanMouseUp } = usePanHandlers();
 
-  // Keyboard shortcuts for undo/redo
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      // Don't handle shortcuts when typing in input fields
-      const target = e.target as HTMLElement;
+  const keyDownHandlerRef = useRef<(e: KeyboardEvent) => void>();
+  keyDownHandlerRef.current = (e: KeyboardEvent) => {
+    // Don't handle shortcuts when typing in input fields
+    const target = e.target as HTMLElement;
+    if (
+      target.tagName === 'INPUT' ||
+      target.tagName === 'TEXTAREA' ||
+      target.contentEditable === 'true' ||
+      target.closest('.ql-editor') // Quill editor
+    ) {
+      return;
+    }
+
+    const latestUiState = uiState.actions.get();
+    const isCtrlOrCmd = e.ctrlKey || e.metaKey;
+
+    if (isCtrlOrCmd && e.key.toLowerCase() === 'z' && !e.shiftKey) {
+      e.preventDefault();
+      if (canUndo) {
+        undo();
+      }
+    }
+
+    if (
+      isCtrlOrCmd &&
+      (e.key.toLowerCase() === 'y' ||
+        (e.key.toLowerCase() === 'z' && e.shiftKey))
+    ) {
+      e.preventDefault();
+      if (canRedo) {
+        redo();
+      }
+    }
+
+    // Escape cancels in-progress connector / rectangle draw / context menu
+    if (e.key === 'Escape') {
+      if (latestUiState.contextMenu) {
+        latestUiState.actions.setContextMenu(null);
+      }
       if (
-        target.tagName === 'INPUT' ||
-        target.tagName === 'TEXTAREA' ||
-        target.contentEditable === 'true' ||
-        target.closest('.ql-editor') // Quill editor
+        latestUiState.mode.type === 'CONNECTOR' &&
+        latestUiState.mode.id
       ) {
+        scene.deleteConnector(latestUiState.mode.id);
+        scene.endTransaction();
+        latestUiState.actions.setMode({
+          type: 'CONNECTOR',
+          showCursor: true,
+          id: null,
+          isClickPending: false
+        });
         return;
       }
-
-      const isCtrlOrCmd = e.ctrlKey || e.metaKey;
-
-      if (isCtrlOrCmd && e.key.toLowerCase() === 'z' && !e.shiftKey) {
-        e.preventDefault();
-        if (canUndo) {
-          undo();
-        }
-      }
-
       if (
-        isCtrlOrCmd &&
-        (e.key.toLowerCase() === 'y' ||
-          (e.key.toLowerCase() === 'z' && e.shiftKey))
+        latestUiState.mode.type === 'RECTANGLE.DRAW' &&
+        latestUiState.mode.id
       ) {
-        e.preventDefault();
-        if (canRedo) {
-          redo();
-        }
-      }
-
-      // Help dialog shortcut
-      if (e.key === 'F1') {
-        e.preventDefault();
-        uiState.actions.setDialog(DialogTypeEnum.HELP);
-      }
-
-      // Tool hotkeys
-      const hotkeyMapping = HOTKEY_PROFILES[uiState.hotkeyProfile];
-      const key = e.key.toLowerCase();
-
-      // Quick icon selection for selected node (when ItemControls is an ItemReference with type 'ITEM')
-      if (key === 'i' && uiState.itemControls && 'id' in uiState.itemControls && uiState.itemControls.type === 'ITEM') {
-        e.preventDefault();
-        // Trigger icon change mode
-        const event = new CustomEvent('quickIconChange');
-        window.dispatchEvent(event);
-      }
-
-      // Check if key matches any hotkey
-      if (hotkeyMapping.select && key === hotkeyMapping.select) {
-        e.preventDefault();
-        uiState.actions.setMode({
-          type: 'CURSOR',
-          showCursor: true,
-          mousedownItem: null
-        });
-      } else if (hotkeyMapping.pan && key === hotkeyMapping.pan) {
-        e.preventDefault();
-        uiState.actions.setMode({
-          type: 'PAN',
-          showCursor: false
-        });
-        uiState.actions.setItemControls(null);
-      } else if (hotkeyMapping.addItem && key === hotkeyMapping.addItem) {
-        e.preventDefault();
-        uiState.actions.setItemControls({
-          type: 'ADD_ITEM'
-        });
-        uiState.actions.setMode({
-          type: 'PLACE_ICON',
-          showCursor: true,
-          id: null
-        });
-      } else if (hotkeyMapping.rectangle && key === hotkeyMapping.rectangle) {
-        e.preventDefault();
-        uiState.actions.setMode({
+        scene.deleteRectangle(latestUiState.mode.id);
+        scene.endTransaction();
+        latestUiState.actions.setMode({
           type: 'RECTANGLE.DRAW',
           showCursor: true,
           id: null
         });
-      } else if (hotkeyMapping.connector && key === hotkeyMapping.connector) {
-        e.preventDefault();
-        uiState.actions.setMode({
-          type: 'CONNECTOR',
-          id: null,
-          showCursor: true
-        });
-      } else if (hotkeyMapping.text && key === hotkeyMapping.text) {
-        e.preventDefault();
-        const textBoxId = generateId();
-        createTextBox({
-          ...TEXTBOX_DEFAULTS,
-          id: textBoxId,
-          tile: uiState.mouse.position.tile
-        });
-        uiState.actions.setMode({
-          type: 'TEXTBOX',
-          showCursor: false,
-          id: textBoxId
-        });
+        return;
       }
+      if (latestUiState.mode.type !== 'CURSOR') {
+        latestUiState.actions.setMode({
+          type: 'CURSOR',
+          showCursor: true,
+          mousedownItem: null
+        });
+        return;
+      }
+    }
+
+    // Help dialog shortcut
+    if (e.key === 'F1') {
+      e.preventDefault();
+      latestUiState.actions.setDialog(DialogTypeEnum.HELP);
+    }
+
+    // Tool hotkeys
+    const hotkeyMapping = HOTKEY_PROFILES[latestUiState.hotkeyProfile];
+    const key = e.key.toLowerCase();
+
+    // Quick icon selection for selected node (when ItemControls is an ItemReference with type 'ITEM')
+    if (
+      key === 'i' &&
+      latestUiState.itemControls &&
+      'id' in latestUiState.itemControls &&
+      latestUiState.itemControls.type === 'ITEM'
+    ) {
+      e.preventDefault();
+      // Trigger icon change mode
+      const event = new CustomEvent('quickIconChange');
+      window.dispatchEvent(event);
+    }
+
+    // Check if key matches any hotkey
+    if (hotkeyMapping.select && key === hotkeyMapping.select) {
+      e.preventDefault();
+      latestUiState.actions.setMode({
+        type: 'CURSOR',
+        showCursor: true,
+        mousedownItem: null
+      });
+    } else if (hotkeyMapping.pan && key === hotkeyMapping.pan) {
+      e.preventDefault();
+      latestUiState.actions.setMode({
+        type: 'PAN',
+        showCursor: false
+      });
+      latestUiState.actions.setItemControls(null);
+    } else if (hotkeyMapping.addItem && key === hotkeyMapping.addItem) {
+      e.preventDefault();
+      latestUiState.actions.setItemControls({
+        type: 'ADD_ITEM'
+      });
+      latestUiState.actions.setMode({
+        type: 'PLACE_ICON',
+        showCursor: true,
+        id: null
+      });
+    } else if (hotkeyMapping.rectangle && key === hotkeyMapping.rectangle) {
+      e.preventDefault();
+      latestUiState.actions.setMode({
+        type: 'RECTANGLE.DRAW',
+        showCursor: true,
+        id: null
+      });
+    } else if (hotkeyMapping.connector && key === hotkeyMapping.connector) {
+      e.preventDefault();
+      latestUiState.actions.setMode({
+        type: 'CONNECTOR',
+        id: null,
+        showCursor: true
+      });
+    } else if (hotkeyMapping.text && key === hotkeyMapping.text) {
+      e.preventDefault();
+      const textBoxId = generateId();
+      createTextBox({
+        ...TEXTBOX_DEFAULTS,
+        id: textBoxId,
+        tile: latestUiState.mouse.position.tile
+      });
+      latestUiState.actions.setMode({
+        type: 'TEXTBOX',
+        showCursor: false,
+        id: textBoxId
+      });
+    }
+  };
+
+  // Keyboard shortcuts for undo/redo & tool hotkeys (bound once)
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      keyDownHandlerRef.current?.(e);
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => {
-      return window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [undo, redo, canUndo, canRedo, uiState.hotkeyProfile, uiState.actions, createTextBox, uiState.mouse.position.tile]);
+  }, []);
 
   const onMouseEvent = useCallback(
     (e: SlimMouseEvent) => {
       if (!rendererRef.current) return;
 
-      // Check pan handlers first
-      if (e.type === 'mousedown' && handlePanMouseDown(e)) {
-        return;
-      }
-      if (e.type === 'mouseup' && handlePanMouseUp(e)) {
-        return;
-      }
+      const currentUiState = uiState.actions.get();
+      const isRendererInteraction = rendererRef.current === e.target;
 
-      const mode = modes[uiState.mode.type];
-      const modeFunction = getModeFunction(mode, e);
-
-      if (!modeFunction) return;
-
+      // Always compute and commit nextMouse BEFORE pan handling or mode dispatch
+      // so every handler sees the current event's position, delta, and mousedown.
       const nextMouse = getMouse({
         interactiveElement: rendererRef.current,
-        zoom: uiState.zoom,
-        scroll: uiState.scroll,
-        lastMouse: uiState.mouse,
+        zoom: currentUiState.zoom,
+        scroll: currentUiState.scroll,
+        lastMouse: currentUiState.mouse,
         mouseEvent: e,
         rendererSize
       });
 
-      uiState.actions.setMouse(nextMouse);
+      currentUiState.actions.setMouse(nextMouse);
+
+      // Check pan handlers (middle/right/modifier clicks) with updated mouse state
+      if (e.type === 'mousedown' && handlePanMouseDown(e, isRendererInteraction)) {
+        return;
+      }
+      if (e.type === 'mouseup' && handlePanMouseUp()) {
+        return;
+      }
+
+      // Read latest store state (includes nextMouse and any synchronous mode changes)
+      const latestUiState = currentUiState.actions.get();
+
+      // Update hovered node highlight in CURSOR and CONNECTOR modes
+      if (e.type === 'mousemove') {
+        let nextHoveredNodeId: string | null = null;
+        if (
+          isRendererInteraction &&
+          (latestUiState.mode.type === 'CURSOR' ||
+            latestUiState.mode.type === 'CONNECTOR')
+        ) {
+          let excludeNodeId: string | undefined;
+          let snapRadius = 0;
+
+          if (
+            latestUiState.mode.type === 'CONNECTOR' &&
+            latestUiState.mode.id
+          ) {
+            const activeConnector = getItemById(
+              scene.currentView.connectors ?? [],
+              latestUiState.mode.id
+            );
+            excludeNodeId = activeConnector?.value.anchors[0]?.ref.item;
+            snapRadius = 1;
+          }
+
+          const hoveredNode = getNodeAtPosition({
+            tile: nextMouse.position.tile,
+            screen: nextMouse.position.screen,
+            scene,
+            rendererRef: rendererRef.current,
+            rendererSize,
+            zoom: latestUiState.zoom,
+            scroll: latestUiState.scroll,
+            excludeNodeId,
+            snapRadius
+          });
+          nextHoveredNodeId = hoveredNode?.id ?? null;
+        }
+
+        if (nextHoveredNodeId !== latestUiState.hoveredNodeId) {
+          latestUiState.actions.setHoveredNodeId(nextHoveredNodeId);
+        }
+      }
+
+      const mode = modes[latestUiState.mode.type];
+      if (!mode) return;
+
+      const modeFunction = getModeFunction(mode, e);
+      if (!modeFunction) return;
 
       const baseState: State = {
         model,
         scene,
-        uiState,
+        uiState: latestUiState,
         rendererRef: rendererRef.current,
         rendererSize,
-        isRendererInteraction: rendererRef.current === e.target
+        isRendererInteraction
       };
 
-      if (reducerTypeRef.current !== uiState.mode.type) {
+      if (reducerTypeRef.current !== latestUiState.mode.type) {
         const prevReducer = reducerTypeRef.current
           ? modes[reducerTypeRef.current]
           : null;
@@ -223,48 +333,100 @@ export const useInteractionManager = () => {
       }
 
       modeFunction(baseState);
-      reducerTypeRef.current = uiState.mode.type;
+      reducerTypeRef.current = latestUiState.mode.type;
     },
-    [model, scene, uiState, rendererSize, handlePanMouseDown, handlePanMouseUp]
+    [model, scene, uiState.actions, rendererSize, handlePanMouseDown, handlePanMouseUp]
   );
 
   const onContextMenu = useCallback(
     (e: SlimMouseEvent) => {
+      if (!rendererRef.current || rendererRef.current !== e.target) return;
+
       e.preventDefault();
 
+      const currentUiState = uiState.actions.get();
+
       // Don't show context menu if right-click pan is enabled
-      if (uiState.panSettings.rightClickPan) {
+      if (currentUiState.panSettings.rightClickPan) {
         return;
       }
 
-      const itemAtTile = getItemAtTile({
-        tile: uiState.mouse.position.tile,
-        scene
+      // Right-click cancels an in-progress connector
+      if (
+        currentUiState.mode.type === 'CONNECTOR' &&
+        currentUiState.mode.id
+      ) {
+        scene.deleteConnector(currentUiState.mode.id);
+        scene.endTransaction();
+        currentUiState.actions.setMode({
+          type: 'CONNECTOR',
+          showCursor: true,
+          id: null,
+          isClickPending: false
+        });
+        return;
+      }
+
+      const nextMouse = getMouse({
+        interactiveElement: rendererRef.current,
+        zoom: currentUiState.zoom,
+        scroll: currentUiState.scroll,
+        lastMouse: currentUiState.mouse,
+        mouseEvent: e,
+        rendererSize
+      });
+      currentUiState.actions.setMouse(nextMouse);
+
+      const itemAtTile = getItemAtPosition({
+        tile: nextMouse.position.tile,
+        screen: nextMouse.position.screen,
+        scene,
+        rendererRef: rendererRef.current,
+        rendererSize,
+        zoom: currentUiState.zoom,
+        scroll: currentUiState.scroll
       });
 
       if (itemAtTile) {
-        uiState.actions.setContextMenu({
+        currentUiState.actions.setContextMenu({
           type: 'ITEM',
           item: itemAtTile,
-          tile: uiState.mouse.position.tile
+          tile: nextMouse.position.tile
         });
       } else {
-        uiState.actions.setContextMenu({
+        currentUiState.actions.setContextMenu({
           type: 'EMPTY',
-          tile: uiState.mouse.position.tile
+          tile: nextMouse.position.tile
         });
       }
     },
-    [uiState.mouse, scene, uiState.actions, uiState.panSettings]
+    [scene, uiState.actions, rendererSize]
   );
 
+  const onMouseEventRef = useRef(onMouseEvent);
+  onMouseEventRef.current = onMouseEvent;
+
+  const onContextMenuRef = useRef(onContextMenu);
+  onContextMenuRef.current = onContextMenu;
+
+  const isInteractionsDisabled = uiState.mode.type === 'INTERACTIONS_DISABLED';
+
   useEffect(() => {
-    if (uiState.mode.type === 'INTERACTIONS_DISABLED') return;
+    if (isInteractionsDisabled) return;
 
     const el = window;
 
+    const handleMouse = (e: MouseEvent) => {
+      onMouseEventRef.current(e);
+    };
+
+    const handleContextMenu = (e: MouseEvent) => {
+      onContextMenuRef.current(e);
+    };
+
     const onTouchStart = (e: TouchEvent) => {
-      onMouseEvent({
+      if (!e.touches[0]) return;
+      onMouseEventRef.current({
         ...e,
         clientX: Math.floor(e.touches[0].clientX),
         clientY: Math.floor(e.touches[0].clientY),
@@ -274,7 +436,8 @@ export const useInteractionManager = () => {
     };
 
     const onTouchMove = (e: TouchEvent) => {
-      onMouseEvent({
+      if (!e.touches[0]) return;
+      onMouseEventRef.current({
         ...e,
         clientX: Math.floor(e.touches[0].clientX),
         clientY: Math.floor(e.touches[0].clientY),
@@ -284,7 +447,7 @@ export const useInteractionManager = () => {
     };
 
     const onTouchEnd = (e: TouchEvent) => {
-      onMouseEvent({
+      onMouseEventRef.current({
         ...e,
         clientX: 0,
         clientY: 0,
@@ -301,20 +464,20 @@ export const useInteractionManager = () => {
       }
     };
 
-    el.addEventListener('mousemove', onMouseEvent);
-    el.addEventListener('mousedown', onMouseEvent);
-    el.addEventListener('mouseup', onMouseEvent);
-    el.addEventListener('contextmenu', onContextMenu);
+    el.addEventListener('mousemove', handleMouse);
+    el.addEventListener('mousedown', handleMouse);
+    el.addEventListener('mouseup', handleMouse);
+    el.addEventListener('contextmenu', handleContextMenu);
     el.addEventListener('touchstart', onTouchStart);
     el.addEventListener('touchmove', onTouchMove);
     el.addEventListener('touchend', onTouchEnd);
     uiState.rendererEl?.addEventListener('wheel', onScroll);
 
     return () => {
-      el.removeEventListener('mousemove', onMouseEvent);
-      el.removeEventListener('mousedown', onMouseEvent);
-      el.removeEventListener('mouseup', onMouseEvent);
-      el.removeEventListener('contextmenu', onContextMenu);
+      el.removeEventListener('mousemove', handleMouse);
+      el.removeEventListener('mousedown', handleMouse);
+      el.removeEventListener('mouseup', handleMouse);
+      el.removeEventListener('contextmenu', handleContextMenu);
       el.removeEventListener('touchstart', onTouchStart);
       el.removeEventListener('touchmove', onTouchMove);
       el.removeEventListener('touchend', onTouchEnd);
@@ -322,9 +485,7 @@ export const useInteractionManager = () => {
     };
   }, [
     uiState.editorMode,
-    onMouseEvent,
-    uiState.mode.type,
-    onContextMenu,
+    isInteractionsDisabled,
     uiState.actions,
     uiState.rendererEl
   ]);

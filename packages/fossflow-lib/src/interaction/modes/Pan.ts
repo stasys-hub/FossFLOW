@@ -3,8 +3,8 @@ import { CoordsUtils, setWindowCursor } from 'src/utils';
 import { ModeActions } from 'src/types';
 
 export const Pan: ModeActions = {
-  entry: () => {
-    setWindowCursor('grab');
+  entry: ({ uiState }) => {
+    setWindowCursor(uiState.mouse.mousedown !== null ? 'grabbing' : 'grab');
   },
   exit: () => {
     setWindowCursor('default');
@@ -29,7 +29,15 @@ export const Pan: ModeActions = {
   },
   mouseup: ({ uiState }) => {
     if (uiState.mode.type !== 'PAN') return;
-    setWindowCursor('grab');
-    // Note: Mode switching is now handled by usePanHandlers
+
+    if (uiState.mode.previousMode) {
+      const prev = uiState.mode.previousMode;
+      setWindowCursor('default');
+      uiState.actions.setMode(
+        prev.type === 'CURSOR' ? { ...prev, mousedownItem: null } : prev
+      );
+    } else {
+      setWindowCursor('grab');
+    }
   }
 };
