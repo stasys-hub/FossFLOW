@@ -9,6 +9,7 @@ import { getTilePosition } from 'src/utils';
 import { useIcon } from 'src/hooks/useIcon';
 import { ViewItem } from 'src/types';
 import { useModelItem } from 'src/hooks/useModelItem';
+import { useUiStateStore } from 'src/stores/uiStateStore';
 import { ExpandableLabel } from 'src/components/Label/ExpandableLabel';
 import { MarkdownEditor } from 'src/components/MarkdownEditor/MarkdownEditor';
 
@@ -20,6 +21,9 @@ interface Props {
 export const Node = ({ node, order }: Props) => {
   const modelItem = useModelItem(node.id);
   const { iconComponent } = useIcon(modelItem?.icon);
+  const isHovered = useUiStateStore((state) => {
+    return state.hoveredNodeId === node.id;
+  });
 
   const position = useMemo(() => {
     return getTilePosition({
@@ -82,9 +86,14 @@ export const Node = ({ node, order }: Props) => {
         )}
         {iconComponent && (
           <Box
+            data-fossflow-node-icon={node.id}
             sx={{
               position: 'absolute',
-              pointerEvents: 'none'
+              pointerEvents: 'none',
+              filter: isHovered
+                ? 'drop-shadow(0 0 6px rgba(25, 118, 210, 0.9)) brightness(1.06)'
+                : 'none',
+              transition: 'filter 0.1s ease-out'
             }}
           >
             {iconComponent}

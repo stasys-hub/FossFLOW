@@ -1,48 +1,112 @@
 import { produce } from 'immer';
 import {
+  CoordsUtils,
   generateId,
-  getItemAtTile,
+  getItemById,
   getItemByIdOrThrow,
-  hasMovedTile,
+  getNodeAtPosition,
   setWindowCursor
 } from 'src/utils';
-import { ModeActions, Connector as ConnectorI } from 'src/types';
+import { ModeActions, Connector as ConnectorI, State } from 'src/types';
+
+let activePendingConnectorId: string | null = null;
+
+const getTargetNode = (
+  state: State,
+  options?: { excludeNodeId?: string; snapRadius?: number }
+) => {
+  const { uiState, scene, rendererRef, rendererSize } = state;
+
+  return getNodeAtPosition({
+    tile: uiState.mouse.position.tile,
+    screen: uiState.mouse.position.screen,
+    scene,
+    rendererRef,
+    rendererSize,
+    zoom: uiState.zoom,
+    scroll: uiState.scroll,
+    excludeNodeId: options?.excludeNodeId,
+    snapRadius: options?.snapRadius ?? 0
+  });
+};
 
 export const Connector: ModeActions = {
   entry: () => {
     setWindowCursor('crosshair');
   },
-  exit: () => {
+  exit: ({ uiState, scene }) => {
+    // Clean up any unfinished pending connector when leaving CONNECTOR mode
+    const pendingId =
+      (uiState.mode.type === 'CONNECTOR' ? uiState.mode.id : null) ??
+      activePendingConnectorId;
+    activePendingConnectorId = null;
+
+    if (pendingId) {
+      const existing = getItemById(
+        scene.currentView.connectors ?? [],
+        pendingId
+      );
+      if (existing) {
+        const firstAnchor = existing.value.anchors[0];
+        const lastAnchor =
+          existing.value.anchors[existing.value.anchors.length - 1];
+        if (
+          !firstAnchor?.ref.item ||
+          !lastAnchor?.ref.item ||
+          firstAnchor.ref.item === lastAnchor.ref.item
+        ) {
+          scene.deleteConnector(pendingId);
+        }
+      }
+    }
+    scene.endTransaction();
+    uiState.actions.setHoveredNodeId(null);
     setWindowCursor('default');
   },
-  mousemove: ({ uiState, scene }) => {
-    if (
-      uiState.mode.type !== 'CONNECTOR' ||
-      !uiState.mode.id ||
-      !hasMovedTile(uiState.mouse)
-    )
-      return;
+  mousemove: (state) => {
+    const { uiState, scene } = state;
 
-    const connector = getItemByIdOrThrow(
+    if (uiState.mode.type !== 'CONNECTOR' || !uiState.mode.id) return;
+
+    const connectorEntry = getItemById(
       scene.currentView.connectors ?? [],
       uiState.mode.id
     );
+    if (!connectorEntry) return;
 
-    const itemAtTile = getItemAtTile({
-      tile: uiState.mouse.position.tile,
-      scene
+    const sourceItemId = connectorEntry.value.anchors[0]?.ref.item;
+    const targetNode = getTargetNode(state, {
+      excludeNodeId: sourceItemId,
+      snapRadius: 1
     });
 
-    if (itemAtTile?.type === 'ITEM') {
-      const newConnector = produce(connector.value, (draft) => {
-        draft.anchors[1] = { id: generateId(), ref: { item: itemAtTile.id } };
+    const currentEndAnchor = connectorEntry.value.anchors[1];
+
+    if (targetNode) {
+      if (currentEndAnchor?.ref.item === targetNode.id) return;
+
+      const newConnector = produce(connectorEntry.value, (draft) => {
+        draft.anchors[1] = {
+          id: draft.anchors[1]?.id ?? generateId(),
+          ref: { item: targetNode.id }
+        };
       });
 
       scene.updateConnector(uiState.mode.id, newConnector);
     } else {
-      const newConnector = produce(connector.value, (draft) => {
+      if (
+        currentEndAnchor?.ref.tile &&
+        CoordsUtils.isEqual(
+          currentEndAnchor.ref.tile,
+          uiState.mouse.position.tile
+        )
+      ) {
+        return;
+      }
+
+      const newConnector = produce(connectorEntry.value, (draft) => {
         draft.anchors[1] = {
-          id: generateId(),
+          id: draft.anchors[1]?.id ?? generateId(),
           ref: { tile: uiState.mouse.position.tile }
         };
       });
@@ -50,59 +114,172 @@ export const Connector: ModeActions = {
       scene.updateConnector(uiState.mode.id, newConnector);
     }
   },
-  mousedown: ({ uiState, scene, isRendererInteraction }) => {
+  mousedown: (state) => {
+    const { uiState, scene, isRendererInteraction } = state;
+
     if (uiState.mode.type !== 'CONNECTOR' || !isRendererInteraction) return;
+
+    // Second click in click-source -> click-target flow
+    if (uiState.mode.id && uiState.mode.isClickPending) {
+      const connectorEntry = getItemById(
+        scene.currentView.connectors ?? [],
+        uiState.mode.id
+      );
+
+      if (!connectorEntry) {
+        scene.endTransaction();
+        uiState.actions.setMode({
+          type: 'CONNECTOR',
+          showCursor: true,
+          id: null,
+          isClickPending: false
+        });
+        return;
+      }
+
+      const sourceItemId = connectorEntry.value.anchors[0]?.ref.item;
+      const targetNode = getTargetNode(state, {
+        excludeNodeId: sourceItemId,
+        snapRadius: 1
+      });
+
+      if (targetNode && targetNode.id !== sourceItemId) {
+        const finalizedConnector = produce(connectorEntry.value, (draft) => {
+          draft.anchors[1] = {
+            id: draft.anchors[1]?.id ?? generateId(),
+            ref: { item: targetNode.id }
+          };
+        });
+        scene.updateConnector(uiState.mode.id, finalizedConnector);
+      } else {
+        scene.deleteConnector(uiState.mode.id);
+      }
+
+      scene.endTransaction();
+      activePendingConnectorId = null;
+      uiState.actions.setMode({
+        type: 'CONNECTOR',
+        showCursor: true,
+        id: null,
+        isClickPending: false
+      });
+      return;
+    }
+
+    // Starting a new connector: require a source node (via 3D icon hitbox or base tile)
+    const sourceNode = getTargetNode(state, { snapRadius: 0 });
+    if (!sourceNode) return;
 
     const newConnector: ConnectorI = {
       id: generateId(),
       color: scene.colors[0].id,
-      anchors: []
+      anchors: [
+        { id: generateId(), ref: { item: sourceNode.id } },
+        { id: generateId(), ref: { item: sourceNode.id } }
+      ]
     };
 
-    const itemAtTile = getItemAtTile({
-      tile: uiState.mouse.position.tile,
-      scene
-    });
-
-    if (itemAtTile && itemAtTile.type === 'ITEM') {
-      newConnector.anchors = [
-        { id: generateId(), ref: { item: itemAtTile.id } },
-        { id: generateId(), ref: { item: itemAtTile.id } }
-      ];
-    } else {
-      newConnector.anchors = [
-        { id: generateId(), ref: { tile: uiState.mouse.position.tile } },
-        { id: generateId(), ref: { tile: uiState.mouse.position.tile } }
-      ];
-    }
-
+    scene.beginTransaction(true);
     scene.createConnector(newConnector);
+    activePendingConnectorId = newConnector.id;
 
     uiState.actions.setMode({
       type: 'CONNECTOR',
       showCursor: true,
-      id: newConnector.id
+      id: newConnector.id,
+      isClickPending: false
     });
   },
-  mouseup: ({ uiState, scene }) => {
-    if (uiState.mode.type !== 'CONNECTOR' || !uiState.mode.id) return;
-
-    const connector = getItemByIdOrThrow(scene.connectors, uiState.mode.id);
-    const firstAnchor = connector.value.anchors[0];
-    const lastAnchor =
-      connector.value.anchors[connector.value.anchors.length - 1];
+  mouseup: (state) => {
+    const { uiState, scene } = state;
 
     if (
-      connector.value.path.tiles.length < 2 ||
-      !(firstAnchor.ref.item && lastAnchor.ref.item)
-    ) {
-      scene.deleteConnector(uiState.mode.id);
+      uiState.mode.type !== 'CONNECTOR' ||
+      !uiState.mode.id ||
+      uiState.mode.isClickPending
+    )
+      return;
+
+    const connectorEntry = getItemById(scene.connectors, uiState.mode.id);
+    if (!connectorEntry) {
+      scene.endTransaction();
+      uiState.actions.setMode({
+        type: 'CONNECTOR',
+        showCursor: true,
+        id: null,
+        isClickPending: false
+      });
+      return;
     }
 
+    const firstAnchor = connectorEntry.value.anchors[0];
+    const sourceItemId = firstAnchor?.ref.item;
+
+    // Check if mouseup landed on (or snapped to) a distinct target node
+    const targetNode = getTargetNode(state, {
+      excludeNodeId: sourceItemId,
+      snapRadius: 1
+    });
+
+    if (sourceItemId && targetNode && targetNode.id !== sourceItemId) {
+      const viewConnector = getItemByIdOrThrow(
+        scene.currentView.connectors ?? [],
+        uiState.mode.id
+      ).value;
+
+      if (viewConnector.anchors[1]?.ref.item !== targetNode.id) {
+        const finalized = produce(viewConnector, (draft) => {
+          draft.anchors[1] = {
+            id: draft.anchors[1]?.id ?? generateId(),
+            ref: { item: targetNode.id }
+          };
+        });
+        scene.updateConnector(uiState.mode.id, finalized);
+      }
+
+      scene.endTransaction();
+      activePendingConnectorId = null;
+      uiState.actions.setMode({
+        type: 'CONNECTOR',
+        showCursor: true,
+        id: null,
+        isClickPending: false
+      });
+      return;
+    }
+
+    // If user clicked and released on the source node (without dragging to another node),
+    // keep the connector pending so they can click a target node next.
+    const nodeAtCursor = getTargetNode(state, { snapRadius: 0 });
+    const sourceViewItem = sourceItemId
+      ? getItemById(scene.items, sourceItemId)?.value
+      : null;
+    const isStillOnSource =
+      (sourceItemId && nodeAtCursor?.id === sourceItemId) ||
+      Boolean(
+        sourceViewItem &&
+          CoordsUtils.isEqual(uiState.mouse.position.tile, sourceViewItem.tile)
+      );
+
+    if (sourceItemId && isStillOnSource) {
+      uiState.actions.setMode({
+        type: 'CONNECTOR',
+        showCursor: true,
+        id: uiState.mode.id,
+        isClickPending: true
+      });
+      return;
+    }
+
+    // Dragged into empty space far from any target node -> cancel cleanly
+    scene.deleteConnector(uiState.mode.id);
+    scene.endTransaction();
+    activePendingConnectorId = null;
     uiState.actions.setMode({
       type: 'CONNECTOR',
       showCursor: true,
-      id: null
+      id: null,
+      isClickPending: false
     });
   }
 };
