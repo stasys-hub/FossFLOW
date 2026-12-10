@@ -1,1 +1,18 @@
 export { SCHEMA_VERSION } from '@fossflow/core';
+export {
+  type CreateDiagramInput,
+  type DiagramBackend,
+  LocalDirectoryBackend,
+  RemoteBackendError,
+  RemoteServerBackend,
+  type RemoteServerBackendOptions
+} from './backend.js';
+export {
+  type CreateMcpHttpHandlerOptions,
+  createMcpHttpHandler,
+  type McpHttpHandler
+} from './httpHandler.js';
+export {
+  type CreateFossflowMcpServerOptions,
+  createFossflowMcpServer
+} from './server.js';
