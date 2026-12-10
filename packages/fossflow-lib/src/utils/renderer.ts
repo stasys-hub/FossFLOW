@@ -516,6 +516,179 @@ export const getItemAtTile = ({
   return null;
 };
 
+export interface GetNodeAtPosition {
+  tile: Coords;
+  screen?: Coords;
+  scene: ReturnType<typeof useScene>;
+  rendererRef?: HTMLElement | null;
+  rendererSize?: Size;
+  zoom?: number;
+  scroll?: Scroll;
+  excludeNodeId?: string;
+  snapRadius?: number;
+}
+
+export const getNodeAtPosition = ({
+  tile,
+  screen,
+  scene,
+  rendererRef,
+  rendererSize,
+  zoom,
+  scroll,
+  excludeNodeId,
+  snapRadius = 0
+}: GetNodeAtPosition): ItemReference | null => {
+  const candidates = scene.items
+    .filter((item) => {
+      return !excludeNodeId || item.id !== excludeNodeId;
+    })
+    // Front-to-back z-order matches Nodes.tsx (`order = -tile.x - tile.y`)
+    .sort((a, b) => {
+      return -b.tile.x - b.tile.y - (-a.tile.x - a.tile.y);
+    });
+
+  if (candidates.length === 0) return null;
+
+  // 1. Visual 3D icon hit-testing (DOM bounding boxes first, scene-space geometric fallback)
+  if (screen) {
+    const domRects = new Map<string, DOMRect>();
+    let clientX = 0;
+    let clientY = 0;
+
+    if (rendererRef && rendererRef.parentElement) {
+      const rendererRect = rendererRef.getBoundingClientRect();
+      clientX = rendererRect.left + screen.x;
+      clientY = rendererRect.top + screen.y;
+
+      const iconContainers = rendererRef.parentElement.querySelectorAll(
+        '[data-fossflow-node-icon]'
+      );
+
+      iconContainers.forEach((container) => {
+        const nodeId = container.getAttribute('data-fossflow-node-icon');
+        if (!nodeId) return;
+
+        const targetEl = container.querySelector('img') ?? container;
+        const rect = targetEl.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          domRects.set(nodeId, rect);
+        }
+      });
+    }
+
+    const hasSceneSpaceParams = Boolean(
+      rendererSize && zoom && zoom > 0 && scroll
+    );
+    const scenePoint = hasSceneSpaceParams
+      ? {
+          x:
+            (screen.x - rendererSize!.width * 0.5 - scroll!.position.x) /
+            zoom!,
+          y:
+            (screen.y - rendererSize!.height * 0.5 - scroll!.position.y) /
+            zoom!
+        }
+      : null;
+
+    const defaultIconWidth = PROJECTED_TILE_SIZE.width * 0.8;
+    const defaultIconHeight = defaultIconWidth;
+
+    for (let i = 0; i < candidates.length; i += 1) {
+      const node = candidates[i];
+      const rect = domRects.get(node.id);
+
+      if (rect) {
+        if (
+          clientX >= rect.left &&
+          clientX <= rect.right &&
+          clientY >= rect.top &&
+          clientY <= rect.bottom
+        ) {
+          return {
+            type: 'ITEM',
+            id: node.id
+          };
+        }
+      } else if (scenePoint) {
+        const base = getTilePosition({ tile: node.tile, origin: 'BOTTOM' });
+        const left = base.x - defaultIconWidth / 2;
+        const right = base.x + defaultIconWidth / 2;
+        const top = base.y - defaultIconHeight;
+        const bottom = base.y;
+
+        if (
+          scenePoint.x >= left &&
+          scenePoint.x <= right &&
+          scenePoint.y >= top &&
+          scenePoint.y <= bottom
+        ) {
+          return {
+            type: 'ITEM',
+            id: node.id
+          };
+        }
+      }
+    }
+  }
+
+  // 2. Exact base tile hit
+  const exactNode = candidates.find((item) => {
+    return CoordsUtils.isEqual(item.tile, tile);
+  });
+
+  if (exactNode) {
+    return {
+      type: 'ITEM',
+      id: exactNode.id
+    };
+  }
+
+  // 3. Optional proximity snap (used for connector target snapping)
+  if (snapRadius > 0) {
+    let closestNode: (typeof candidates)[number] | null = null;
+    let closestDistSq = Infinity;
+
+    for (let i = 0; i < candidates.length; i += 1) {
+      const node = candidates[i];
+      const dx = node.tile.x - tile.x;
+      const dy = node.tile.y - tile.y;
+      if (Math.max(Math.abs(dx), Math.abs(dy)) <= snapRadius) {
+        const distSq = dx * dx + dy * dy;
+        if (distSq < closestDistSq) {
+          closestDistSq = distSq;
+          closestNode = node;
+        }
+      }
+    }
+
+    if (closestNode) {
+      return {
+        type: 'ITEM',
+        id: closestNode.id
+      };
+    }
+  }
+
+  return null;
+};
+
+export interface GetItemAtPosition extends GetNodeAtPosition {}
+
+export const getItemAtPosition = (
+  params: GetItemAtPosition
+): ItemReference | null => {
+  const nodeHit = getNodeAtPosition(params);
+  if (nodeHit) {
+    return nodeHit;
+  }
+
+  return getItemAtTile({
+    tile: params.tile,
+    scene: params.scene
+  });
+};
+
 interface FontProps {
   fontWeight: number | string;
   fontSize: number;

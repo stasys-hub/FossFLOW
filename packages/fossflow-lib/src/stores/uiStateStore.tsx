@@ -34,7 +34,9 @@ const initialState = () => {
       enableDebugTools: false,
       hotkeyProfile: DEFAULT_HOTKEY_PROFILE,
       panSettings: DEFAULT_PAN_SETTINGS,
+      hoveredNodeId: null,
       actions: {
+        get,
         setView: (view) => {
           set({ view });
         },
@@ -55,6 +57,7 @@ const initialState = () => {
               offset: CoordsUtils.zero()
             },
             itemControls: null,
+            hoveredNodeId: null,
             zoom: 1
           });
         },
@@ -101,6 +104,9 @@ const initialState = () => {
         },
         setPanSettings: (panSettings) => {
           set({ panSettings });
+        },
+        setHoveredNodeId: (hoveredNodeId) => {
+          set({ hoveredNodeId });
         }
       }
     };

@@ -47,6 +47,7 @@ export interface DragItemsMode {
 export interface PanMode {
   type: 'PAN';
   showCursor: boolean;
+  previousMode?: Mode;
 }
 
 export interface PlaceIconMode {
@@ -59,6 +60,7 @@ export interface ConnectorMode {
   type: 'CONNECTOR';
   showCursor: boolean;
   id: string | null;
+  isClickPending?: boolean;
 }
 
 export interface DrawRectangleMode {
@@ -81,6 +83,7 @@ export interface TransformRectangleMode {
   showCursor: boolean;
   id: string;
   selectedAnchor: AnchorPosition | null;
+  fixedCorner?: Coords | null;
 }
 
 export interface TextBoxMode {
@@ -153,9 +156,11 @@ export interface UiState {
   enableDebugTools: boolean;
   hotkeyProfile: HotkeyProfile;
   panSettings: PanSettings;
+  hoveredNodeId: string | null;
 }
 
 export interface UiStateActions {
+  get: () => UiStateStore;
   setView: (view: string) => void;
   setMainMenuOptions: (options: MainMenuOptions) => void;
   setEditorMode: (mode: keyof typeof EditorModeEnum) => void;
@@ -175,6 +180,7 @@ export interface UiStateActions {
   setEnableDebugTools: (enabled: boolean) => void;
   setHotkeyProfile: (profile: HotkeyProfile) => void;
   setPanSettings: (settings: PanSettings) => void;
+  setHoveredNodeId: (nodeId: string | null) => void;
 }
 
 export type UiStateStore = UiState & {
