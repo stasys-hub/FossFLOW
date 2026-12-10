@@ -1,5 +1,15 @@
 # FossFLOW - Isometric Diagramming Tool
 
+## About This Fork
+
+This repository is a personal fork of FossFLOW created for my own diagramming work. I forked it out of frustration with the upstream canvas interactions, including lagging drags, broken rectangle resizing, finicky connector placement, and outdated dependencies. It is not meant to be a polished or actively supported public project.
+
+I am a professional software developer and AI engineer, and I used AI coding tools to help diagnose and patch these issues faster since this is private side work. The canvas interactions are still not completely smooth, though they are much more usable than before.
+
+Key changes in this fork include fixing the model reload loop on edits, cleaning up stale mouse state and pan hijacking, stabilizing rectangle resizing, improving 3D icon hitboxes and connector placement, fixing the Jest config, and updating dependencies.
+
+---
+
 FossFLOW is a powerful, open-source Progressive Web App (PWA) for creating beautiful isometric diagrams. Built with React and the Isoflow (Now forked and published to NPM as fossflow) library, it runs entirely in your browser with offline support.
 
 ![Screenshot_20250630_160954](https://github.com/user-attachments/assets/e7f254ad-625f-4b8a-8efc-5293b5be9d55)
