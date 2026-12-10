@@ -181,4 +181,52 @@ describe('commands (applyCommand & applyCommands)', () => {
     expect(afterRemove.previous.customIcons).toHaveLength(1);
     expect(afterRemove.previous.items[0]?.icon).toBe('iconify:lucide:server');
   });
+
+  it('prevents placing or moving nodes onto occupied tiles while allowing atomic swaps and group shifts', () => {
+    const base = createEmptyDiagram('Collision Guard');
+    const { document } = applyCommands(base, [
+      { type: 'upsertNode', id: 'n1', name: 'Node 1', tile: { x: 1, y: 1 } },
+      { type: 'upsertNode', id: 'n2', name: 'Node 2', tile: { x: 2, y: 1 } }
+    ]);
+
+    // Placing a new node on an occupied tile throws without mutating input.
+    expect(() =>
+      applyCommand(document, {
+        type: 'upsertNode',
+        id: 'n3',
+        name: 'Overlap',
+        tile: { x: 1, y: 1 }
+      })
+    ).toThrow(/already occupied by node "n1"/);
+
+    // Updating an existing node at its own tile is permitted.
+    const updatedSelf = applyCommand(document, {
+      type: 'upsertNode',
+      id: 'n1',
+      name: 'Node 1 Renamed',
+      tile: { x: 1, y: 1 }
+    });
+    expect(updatedSelf.document.items[0]?.name).toBe('Node 1 Renamed');
+
+    // Moving a single node onto another node's tile throws.
+    expect(() =>
+      applyCommand(document, {
+        type: 'moveNodes',
+        moves: [{ id: 'n1', tile: { x: 2, y: 1 } }]
+      })
+    ).toThrow(/already occupied by node "n2"/);
+
+    // Shifting a contiguous group together by +1 in X succeeds atomically.
+    const shifted = applyCommand(document, {
+      type: 'moveNodes',
+      moves: [
+        { id: 'n1', tile: { x: 2, y: 1 } },
+        { id: 'n2', tile: { x: 3, y: 1 } }
+      ]
+    });
+    expect(shifted.document.views[0]?.items.map((i) => [i.id, i.tile])).toEqual([
+      ['n1', { x: 2, y: 1 }],
+      ['n2', { x: 3, y: 1 }]
+    ]);
+  });
 });

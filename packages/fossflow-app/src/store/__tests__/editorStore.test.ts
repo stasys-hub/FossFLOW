@@ -392,17 +392,17 @@ describe('useEditorStore', () => {
       const store = useEditorStore.getState();
       store.executeCommands([
         { type: 'upsertNode', id: 'n1', name: 'N1', tile: { x: 5, y: 5 } },
-        { type: 'upsertNode', id: 'n2', name: 'N2', tile: { x: 5, y: 5 } }
+        { type: 'upsertNode', id: 'n2', name: 'N2', tile: { x: 5, y: 6 } }
       ]);
 
       store.runAutoLayout('grid');
       const view = useEditorStore.getState().document.views[0];
-      expect(view?.items[0]?.tile).not.toEqual(view?.items[1]?.tile);
+      expect(view?.items[0]?.tile).not.toEqual({ x: 5, y: 5 });
 
       useEditorStore.getState().undo();
       const restored = useEditorStore.getState().document.views[0];
       expect(restored?.items[0]?.tile).toEqual({ x: 5, y: 5 });
-      expect(restored?.items[1]?.tile).toEqual({ x: 5, y: 5 });
+      expect(restored?.items[1]?.tile).toEqual({ x: 5, y: 6 });
     });
 
     it('applies remote sync updates without touching viewport or ignoring newer revisions', () => {
@@ -464,6 +464,28 @@ describe('useEditorStore', () => {
       expect(after.document.customIcons).toHaveLength(0);
       expect(after.activeIconId).toBe('core:server');
       expect(after.document.items.find((i) => i.id === 'srv-online')?.icon).toBe('core:server');
+    });
+
+    it('prevents nudging or pasting nodes onto already occupied tiles', () => {
+      const store = useEditorStore.getState();
+      store.executeCommands([
+        { type: 'upsertNode', id: 'a', name: 'A', tile: { x: 1, y: 1 } },
+        { type: 'upsertNode', id: 'b', name: 'B', tile: { x: 2, y: 1 } },
+        { type: 'upsertNode', id: 'c', name: 'C', tile: { x: 2, y: 2 } }
+      ]);
+
+      // Nudging 'a' right (+1, 0) into 'b' at (2, 1) must be blocked.
+      store.setSelection({ nodeIds: ['a'], zoneIds: [], connectorIds: [], textBoxIds: [] });
+      store.nudgeSelection(1, 0);
+      const afterNudge = useEditorStore.getState().document.views[0]?.items;
+      expect(afterNudge?.find((i) => i.id === 'a')?.tile).toEqual({ x: 1, y: 1 });
+
+      // Duplicating 'a' (default offset +1,+1 -> (2,2) occupied by 'c') must step to free tile (3,3).
+      store.duplicateSelection();
+      const itemsAfterDup = useEditorStore.getState().document.views[0]?.items ?? [];
+      const uniqueTiles = new Set(itemsAfterDup.map((i) => `${i.tile.x},${i.tile.y}`));
+      expect(itemsAfterDup).toHaveLength(4);
+      expect(uniqueTiles.size).toBe(4);
     });
   });
 });

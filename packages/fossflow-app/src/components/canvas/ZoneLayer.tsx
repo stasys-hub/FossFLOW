@@ -174,6 +174,27 @@ export function ZoneLayer({
         return;
       }
 
+      if (active.moveContainedNodes && active.containedNodes.length > 0) {
+        const currentView =
+          currentStore.document.views.find((v) => v.id === viewId) ??
+          currentStore.document.views[0];
+        if (currentView) {
+          const movingIds = new Set(active.containedNodes.map((n) => n.id));
+          const externalOccupied = new Set<string>();
+          for (const existing of currentView.items) {
+            if (!movingIds.has(existing.id)) {
+              externalOccupied.add(`${existing.tile.x},${existing.tile.y}`);
+            }
+          }
+          const wouldCollide = active.containedNodes.some((node) =>
+            externalOccupied.has(`${node.tile.x + dx},${node.tile.y + dy}`)
+          );
+          if (wouldCollide) {
+            return;
+          }
+        }
+      }
+
       if (!active.didMove) {
         active.didMove = true;
         currentStore.beginTransaction();

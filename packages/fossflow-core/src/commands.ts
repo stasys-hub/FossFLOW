@@ -65,6 +65,15 @@ const applyCommandMutable = (next: DiagramDocument, command: DiagramCommand): vo
       assertNonEmpty(command.name, 'Node name');
       const tile = cloneIntegerCoords(command.tile, 'Node tile');
 
+      const occupant = view.items.find(
+        (vi) => vi.id !== command.id && vi.tile.x === tile.x && vi.tile.y === tile.y
+      );
+      if (occupant) {
+        throw new Error(
+          `Tile (${tile.x}, ${tile.y}) is already occupied by node "${occupant.id}".`
+        );
+      }
+
       const itemIdx = next.items.findIndex((item) => item.id === command.id);
       const existingItem = itemIdx >= 0 ? next.items[itemIdx] : undefined;
       const nextItem = {
@@ -89,11 +98,44 @@ const applyCommandMutable = (next: DiagramDocument, command: DiagramCommand): vo
     }
     case 'moveNodes': {
       const view = resolveView(next, command.viewId);
+      const nextTilesById = new Map<string, Coords>();
+      for (const node of view.items) {
+        nextTilesById.set(node.id, { x: node.tile.x, y: node.tile.y });
+      }
+
+      const validatedMoves: Array<{ id: string; tile: Coords }> = [];
       for (const move of command.moves) {
         const tile = cloneIntegerCoords(move.tile, `Move tile for "${move.id}"`);
+        if (nextTilesById.has(move.id)) {
+          nextTilesById.set(move.id, tile);
+          validatedMoves.push({ id: move.id, tile });
+        }
+      }
+
+      // Enforce zero node tile collisions across the resulting view state atomically.
+      // Check stationary nodes first so error messages report the existing occupant accurately.
+      const movedIds = new Set(validatedMoves.map((move) => move.id));
+      const seenTiles = new Map<string, string>();
+      for (const [nodeId, pos] of nextTilesById.entries()) {
+        if (!movedIds.has(nodeId)) {
+          seenTiles.set(`${pos.x},${pos.y}`, nodeId);
+        }
+      }
+      for (const move of validatedMoves) {
+        const key = `${move.tile.x},${move.tile.y}`;
+        const existingId = seenTiles.get(key);
+        if (existingId && existingId !== move.id) {
+          throw new Error(
+            `Tile (${move.tile.x}, ${move.tile.y}) is already occupied by node "${existingId}".`
+          );
+        }
+        seenTiles.set(key, move.id);
+      }
+
+      for (const move of validatedMoves) {
         const node = view.items.find((vi) => vi.id === move.id);
         if (node) {
-          node.tile = tile;
+          node.tile = move.tile;
         }
       }
       break;

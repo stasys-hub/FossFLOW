@@ -29,6 +29,8 @@ export interface SvgExportOptions {
   theme?: 'light' | 'dark';
   /** When true (default), flat 2D icons (`isIsometric: false`) are projected onto 2.5D isometric tiles. */
   projectFlatIcons?: boolean;
+  /** When true (default), node descriptions are rendered beneath node title pills. */
+  showNodeDescriptions?: boolean;
 }
 
 export type DiagramCommand =

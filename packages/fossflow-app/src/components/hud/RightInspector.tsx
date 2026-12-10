@@ -237,6 +237,17 @@ const NodeInspector = ({ viewId, nodeItem, viewNode }: NodeInspectorProps) => {
       return;
     }
     if (nextX !== viewNode.tile.x || nextY !== viewNode.tile.y) {
+      const currentDoc = useEditorStore.getState().document;
+      const activeView = currentDoc.views.find((v) => v.id === viewId) ?? currentDoc.views[0];
+      const occupied = activeView?.items.some(
+        (existing) =>
+          existing.id !== viewNode.id && existing.tile.x === nextX && existing.tile.y === nextY
+      );
+      if (occupied) {
+        setTileXDraft(String(viewNode.tile.x));
+        setTileYDraft(String(viewNode.tile.y));
+        return;
+      }
       executeCommand({
         type: 'moveNodes',
         viewId,

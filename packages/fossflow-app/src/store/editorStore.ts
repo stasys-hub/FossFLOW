@@ -65,6 +65,7 @@ const DEFAULT_SETTINGS: EditorSettings = {
   theme: 'dark',
   showGrid: true,
   projectFlatIcons: true,
+  showNodeDescriptions: true,
   emptyDragBehavior: 'marquee',
   sidebarCollapsed: false
 };
@@ -231,6 +232,8 @@ const loadStoredSettings = (): EditorSettings => {
       showGrid: typeof parsed.showGrid === 'boolean' ? parsed.showGrid : true,
       projectFlatIcons:
         typeof parsed.projectFlatIcons === 'boolean' ? parsed.projectFlatIcons : true,
+      showNodeDescriptions:
+        typeof parsed.showNodeDescriptions === 'boolean' ? parsed.showNodeDescriptions : true,
       emptyDragBehavior: parsed.emptyDragBehavior === 'pan' ? 'pan' : 'marquee',
       sidebarCollapsed:
         typeof parsed.sidebarCollapsed === 'boolean' ? parsed.sidebarCollapsed : false
@@ -802,10 +805,29 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
       const newConnectorIds: string[] = [];
       const newTextBoxIds: string[] = [];
 
+      // Choose the smallest positive paste offset that avoids colliding with any existing node tile.
+      const occupiedTiles = new Set(view.items.map((vi) => `${vi.tile.x},${vi.tile.y}`));
+      let pasteOffset = PASTE_TILE_OFFSET;
+      if (state.clipboard.viewNodes.length > 0) {
+        while (
+          state.clipboard.viewNodes.some((vn) =>
+            occupiedTiles.has(`${vn.tile.x + pasteOffset},${vn.tile.y + pasteOffset}`)
+          )
+        ) {
+          pasteOffset += 1;
+        }
+      }
+
       for (const viewNode of state.clipboard.viewNodes) {
         const newId = makeUniqueId(viewNode.id, existingNodeIds);
         nodeIdMap.set(viewNode.id, newId);
         newNodeIds.push(newId);
+
+        const targetTile = {
+          x: viewNode.tile.x + pasteOffset,
+          y: viewNode.tile.y + pasteOffset
+        };
+        occupiedTiles.add(`${targetTile.x},${targetTile.y}`);
 
         const sourceItem = itemById.get(viewNode.id);
         commands.push({
@@ -816,10 +838,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
           icon: sourceItem?.icon ?? 'core:server',
           ...(sourceItem?.description !== undefined ? { description: sourceItem.description } : {}),
           ...(sourceItem?.tags !== undefined ? { tags: [...sourceItem.tags] } : {}),
-          tile: {
-            x: viewNode.tile.x + PASTE_TILE_OFFSET,
-            y: viewNode.tile.y + PASTE_TILE_OFFSET
-          },
+          tile: targetTile,
           ...(viewNode.labelHeight !== undefined ? { labelHeight: viewNode.labelHeight } : {})
         });
       }
@@ -832,12 +851,12 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
           viewId: state.activeViewId,
           id: newId,
           from: {
-            x: zone.from.x + PASTE_TILE_OFFSET,
-            y: zone.from.y + PASTE_TILE_OFFSET
+            x: zone.from.x + pasteOffset,
+            y: zone.from.y + pasteOffset
           },
           to: {
-            x: zone.to.x + PASTE_TILE_OFFSET,
-            y: zone.to.y + PASTE_TILE_OFFSET
+            x: zone.to.x + pasteOffset,
+            y: zone.to.y + pasteOffset
           },
           ...(zone.color !== undefined ? { color: zone.color } : {}),
           ...(zone.label !== undefined ? { label: zone.label } : {})
@@ -852,8 +871,8 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
           viewId: state.activeViewId,
           id: newId,
           tile: {
-            x: tb.tile.x + PASTE_TILE_OFFSET,
-            y: tb.tile.y + PASTE_TILE_OFFSET
+            x: tb.tile.x + pasteOffset,
+            y: tb.tile.y + pasteOffset
           },
           content: tb.content,
           fontSize: tb.fontSize,
@@ -878,8 +897,8 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
           .map((anchor) => anchor.ref.tile)
           .filter((tile): tile is { x: number; y: number } => Boolean(tile))
           .map((tile) => ({
-            x: tile.x + PASTE_TILE_OFFSET,
-            y: tile.y + PASTE_TILE_OFFSET
+            x: tile.x + pasteOffset,
+            y: tile.y + pasteOffset
           }));
 
         const newId = makeUniqueId(conn.id, existingConnectorIds);
@@ -937,11 +956,21 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
           tile: { x: vi.tile.x + stepX, y: vi.tile.y + stepY }
         }));
       if (moves.length > 0) {
-        commands.push({
-          type: 'moveNodes',
-          viewId: state.activeViewId,
-          moves
-        });
+        const stationaryOccupied = new Set(
+          view.items
+            .filter((vi) => !selectedNodes.has(vi.id))
+            .map((vi) => `${vi.tile.x},${vi.tile.y}`)
+        );
+        const wouldCollide = moves.some((move) =>
+          stationaryOccupied.has(`${move.tile.x},${move.tile.y}`)
+        );
+        if (!wouldCollide) {
+          commands.push({
+            type: 'moveNodes',
+            viewId: state.activeViewId,
+            moves
+          });
+        }
       }
 
       for (const zone of view.zones) {

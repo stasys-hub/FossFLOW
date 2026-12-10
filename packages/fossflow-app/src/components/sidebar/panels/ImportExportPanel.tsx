@@ -19,6 +19,7 @@ export const ImportExportPanel = () => {
   const theme = useEditorStore((s) => s.settings.theme);
   const showGrid = useEditorStore((s) => s.settings.showGrid);
   const projectFlatIcons = useEditorStore((s) => s.settings.projectFlatIcons);
+  const showNodeDescriptions = useEditorStore((s) => s.settings.showNodeDescriptions);
   const importJsonText = useEditorStore((s) => s.importJsonText);
 
   const [jsonInput, setJsonInput] = useState('');
@@ -71,6 +72,7 @@ export const ImportExportPanel = () => {
         theme,
         showGrid,
         projectFlatIcons,
+        showNodeDescriptions,
         scale: 2
       });
       setFeedback({ type: 'success', message: 'Exported 2x PNG image.' });
@@ -95,7 +97,8 @@ export const ImportExportPanel = () => {
               viewId: activeViewId,
               theme,
               showGrid,
-              projectFlatIcons
+              projectFlatIcons,
+              showNodeDescriptions
             })
           }
         >

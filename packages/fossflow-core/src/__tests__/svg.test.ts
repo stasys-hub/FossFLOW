@@ -3,7 +3,7 @@ import { getCoreIconDataUrl, getCoreIconSvg } from '../catalog/coreIconSvgs.js';
 import { CORE_ICONS } from '../catalog/defaultIcons.js';
 import { applyCommands } from '../commands.js';
 import { createEmptyDiagram } from '../schema/diagram.js';
-import { exportDiagramToSvg } from '../svg.js';
+import { exportDiagramToSvg, formatNodeDescriptionLines } from '../svg.js';
 
 describe('exportDiagramToSvg', () => {
   it('renders an empty diagram into valid deterministic SVG', () => {
@@ -196,5 +196,33 @@ describe('exportDiagramToSvg', () => {
     const uprightSvg = exportDiagramToSvg(document, { theme: 'dark', projectFlatIcons: false });
     expect(uprightSvg).not.toContain('matrix(0.5, 0.25, -0.5, 0.25, 0, 0)');
     expect(uprightSvg).toContain('data-core-icon="core:server"');
+  });
+
+  it('renders formatted node descriptions beneath titles when enabled and hides them when disabled', () => {
+    expect(formatNodeDescriptionLines('**Primary** `Postgres 16` cluster')).toEqual([
+      'Primary Postgres 16 cluster'
+    ]);
+    expect(formatNodeDescriptionLines('   ')).toEqual([]);
+
+    const { document } = applyCommands(createEmptyDiagram('Descriptions'), [
+      {
+        type: 'upsertNode',
+        id: 'db',
+        name: 'Database',
+        description: '**Primary** `Postgres 16` cluster',
+        tile: { x: 0, y: 0 }
+      }
+    ]);
+
+    const withDesc = exportDiagramToSvg(document, { theme: 'dark', showNodeDescriptions: true });
+    expect(withDesc).toContain('class="node-description"');
+    expect(withDesc).toContain('Primary Postgres 16 cluster');
+
+    const withoutDesc = exportDiagramToSvg(document, {
+      theme: 'dark',
+      showNodeDescriptions: false
+    });
+    expect(withoutDesc).not.toContain('class="node-description"');
+    expect(withoutDesc).not.toContain('Primary Postgres 16 cluster');
   });
 });

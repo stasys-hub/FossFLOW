@@ -2,6 +2,7 @@ import {
   type Coords,
   type CustomIcon,
   DEFAULT_TILE_SIZE,
+  formatNodeDescriptionLines,
   getCoreIcon,
   getCoreIconDataUrl,
   isoToScreen,
@@ -44,6 +45,8 @@ export interface NodeLayerProps {
   tileSize?: number;
   /** When true (default), flat 2D icons (`isIsometric: false`) are projected onto 2.5D isometric tiles. */
   projectFlatIcons?: boolean;
+  /** When true (default), node descriptions render beneath node title pills. */
+  showNodeDescriptions?: boolean;
 }
 
 interface ActiveNodeDrag {
@@ -84,7 +87,8 @@ export function NodeLayer({
   onConnectorNodePointerDown,
   onConnectorNodePointerUp,
   tileSize = DEFAULT_TILE_SIZE,
-  projectFlatIcons = true
+  projectFlatIcons = true,
+  showNodeDescriptions = true
 }: NodeLayerProps) {
   const dragRef = useRef<ActiveNodeDrag | null>(null);
   const cleanupRef = useRef<(() => void) | null>(null);
@@ -219,15 +223,6 @@ export function NodeLayer({
         return;
       }
 
-      // Open the undo transaction lazily on the first actual tile change so clicks don't add history entries.
-      if (!active.didMove) {
-        active.didMove = true;
-        currentStore.beginTransaction();
-      }
-
-      active.lastDeltaX = dx;
-      active.lastDeltaY = dy;
-
       const moves: Array<{ id: string; tile: Coords }> = [];
       for (const [id, startTile] of active.initialPositions.entries()) {
         moves.push({
@@ -235,6 +230,33 @@ export function NodeLayer({
           tile: { x: startTile.x + dx, y: startTile.y + dy }
         });
       }
+
+      // Prevent dropping or sliding nodes onto tiles occupied by other stationary nodes.
+      const currentView =
+        currentStore.document.views.find((v) => v.id === viewId) ?? currentStore.document.views[0];
+      if (currentView) {
+        const stationaryOccupied = new Set<string>();
+        for (const existing of currentView.items) {
+          if (!active.initialPositions.has(existing.id)) {
+            stationaryOccupied.add(`${existing.tile.x},${existing.tile.y}`);
+          }
+        }
+        const wouldCollide = moves.some((move) =>
+          stationaryOccupied.has(`${move.tile.x},${move.tile.y}`)
+        );
+        if (wouldCollide) {
+          return;
+        }
+      }
+
+      // Open the undo transaction lazily on the first actual valid tile change so clicks don't add history entries.
+      if (!active.didMove) {
+        active.didMove = true;
+        currentStore.beginTransaction();
+      }
+
+      active.lastDeltaX = dx;
+      active.lastDeltaY = dy;
 
       currentStore.executeCommand({
         type: 'moveNodes',
@@ -342,6 +364,17 @@ export function NodeLayer({
         const labelOffsetY = viewNode.labelHeight ?? 15;
         const labelY = c.y + activeHalfH + labelOffsetY;
         const pillWidth = Math.max(46, label.length * 6.9 + 16);
+        const descLines = showNodeDescriptions ? formatNodeDescriptionLines(item?.description) : [];
+        const descLineHeight = 11.5;
+        const descTop = labelY + 9;
+        const descHeight = descLines.length > 0 ? descLines.length * descLineHeight + 6 : 0;
+        const descWidth =
+          descLines.length > 0
+            ? Math.max(
+                pillWidth,
+                Math.min(184, Math.max(...descLines.map((line) => line.length)) * 5.6 + 14)
+              )
+            : 0;
 
         return (
           <g
@@ -534,6 +567,50 @@ export function NodeLayer({
               >
                 {label}
               </text>
+              {descLines.length > 0 && (
+                <g className="fossflow-node-description" pointerEvents="none">
+                  <rect
+                    x={c.x - descWidth / 2}
+                    y={descTop}
+                    width={descWidth}
+                    height={descHeight}
+                    rx={4}
+                    fill="var(--surface-elevated)"
+                    fillOpacity={0.86}
+                    stroke="var(--border-subtle)"
+                    strokeWidth={0.8}
+                    pointerEvents="none"
+                  />
+                  {descLines[0] && (
+                    <text
+                      x={c.x}
+                      y={descTop + 11.5}
+                      textAnchor="middle"
+                      fontSize={9.5}
+                      fontWeight={400}
+                      fill="var(--text-secondary)"
+                      pointerEvents="none"
+                      style={{ userSelect: 'none' }}
+                    >
+                      {descLines[0]}
+                    </text>
+                  )}
+                  {descLines[1] && (
+                    <text
+                      x={c.x}
+                      y={descTop + 11.5 + descLineHeight}
+                      textAnchor="middle"
+                      fontSize={9.5}
+                      fontWeight={400}
+                      fill="var(--text-secondary)"
+                      pointerEvents="none"
+                      style={{ userSelect: 'none' }}
+                    >
+                      {descLines[1]}
+                    </text>
+                  )}
+                </g>
+              )}
             </g>
           </g>
         );

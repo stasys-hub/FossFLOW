@@ -333,6 +333,13 @@ export function IsometricCanvas() {
         store.viewport,
         DEFAULT_TILE_SIZE
       );
+      const isOccupied = activeView.items.some(
+        (existing) => existing.tile.x === tile.x && existing.tile.y === tile.y
+      );
+      if (isOccupied) {
+        return;
+      }
+
       const id = createElementId('node');
       const coreIcon = getCoreIcon(activeIconId);
       const customIcon = document.customIcons.find((icon) => icon.id === activeIconId);
@@ -587,13 +594,21 @@ export function IsometricCanvas() {
   const cx = canvasSize.width / 2;
   const cy = canvasSize.height / 2;
 
+  const isHoverTileOccupied = Boolean(
+    hoverTile &&
+      tool === 'node' &&
+      activeView?.items.some((vi) => vi.tile.x === hoverTile.x && vi.tile.y === hoverTile.y)
+  );
+
   const cursorClass = isPanning
     ? 'cursor-grabbing'
     : isSpacePanning || tool === 'pan'
       ? 'cursor-grab'
-      : tool === 'node' || tool === 'zone' || tool === 'connector' || tool === 'text'
-        ? 'cursor-crosshair'
-        : 'cursor-default';
+      : isHoverTileOccupied
+        ? 'cursor-not-allowed'
+        : tool === 'node' || tool === 'zone' || tool === 'connector' || tool === 'text'
+          ? 'cursor-crosshair'
+          : 'cursor-default';
 
   const normalizedMarquee = marqueeRect ? normalizeMarqueeRect(marqueeRect) : null;
   const hoverDiamondPoints = hoverTile
@@ -684,14 +699,27 @@ export function IsometricCanvas() {
               (tool === 'node' || tool === 'zone' || tool === 'text') && (
                 <polygon
                   points={hoverDiamondPoints}
-                  fill={tool === 'node' ? ghostIconAccent : 'var(--accent)'}
-                  fillOpacity={0.18}
-                  stroke={tool === 'node' ? ghostIconAccent : 'var(--accent)'}
+                  fill={
+                    isHoverTileOccupied
+                      ? '#ef4444'
+                      : tool === 'node'
+                        ? ghostIconAccent
+                        : 'var(--accent)'
+                  }
+                  fillOpacity={isHoverTileOccupied ? 0.24 : 0.18}
+                  stroke={
+                    isHoverTileOccupied
+                      ? '#ef4444'
+                      : tool === 'node'
+                        ? ghostIconAccent
+                        : 'var(--accent)'
+                  }
                   strokeWidth={1.75}
                   strokeDasharray="4 3"
                   strokeLinejoin="round"
                   pointerEvents="none"
                   data-hover-tile="true"
+                  data-occupied={isHoverTileOccupied ? 'true' : undefined}
                 />
               )}
 
@@ -710,6 +738,7 @@ export function IsometricCanvas() {
               onConnectorNodePointerUp={handleConnectorNodePointerUp}
               tileSize={DEFAULT_TILE_SIZE}
               projectFlatIcons={settings.projectFlatIcons}
+              showNodeDescriptions={settings.showNodeDescriptions}
             />
 
             <TextBoxLayer

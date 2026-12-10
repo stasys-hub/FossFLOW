@@ -74,6 +74,7 @@ describe('Wave 3 UI Shell', () => {
         theme: 'dark',
         showGrid: true,
         projectFlatIcons: true,
+        showNodeDescriptions: true,
         emptyDragBehavior: 'marquee',
         sidebarCollapsed: false
       }

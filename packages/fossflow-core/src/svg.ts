@@ -311,6 +311,116 @@ const deriveFallbackGlyph = (name: string): string => {
   return (cleaned.slice(0, 3) || 'ICO').padEnd(1, ' ');
 };
 
+/**
+ * Strips basic Markdown syntax from a node description and wraps it into compact
+ * display lines suitable for rendering beneath node title pills on the canvas
+ * and in headless SVG exports.
+ *
+ * @param description - Raw optional node description (may contain Markdown).
+ * @param maxCharsPerLine - Maximum characters per rendered line (default `28`).
+ * @param maxLines - Maximum lines to display before truncating with an ellipsis (default `2`).
+ * @returns Array of wrapped plain-text lines (empty when description is blank).
+ */
+export const formatNodeDescriptionLines = (
+  description?: string,
+  maxCharsPerLine = 28,
+  maxLines = 2
+): string[] => {
+  if (!description?.trim()) {
+    return [];
+  }
+
+  const rawLines = description
+    .replace(/\r\n/g, '\n')
+    .split('\n')
+    .map((line) =>
+      line
+        .replace(/^\s*(?:#{1,6}\s+|>\s+|[-*+]\s+|\d+\.\s+)/, '')
+        .replace(/!\[([^\]]*)\]\([^)]+\)/g, '$1')
+        .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+        .replace(/`([^`]+)`/g, '$1')
+        .replace(/\*\*([^*]+)\*\*/g, '$1')
+        .replace(/__([^_]+)__/g, '$1')
+        .replace(/\*([^*]+)\*/g, '$1')
+        .replace(/_([^_]+)_/g, '$1')
+        .replace(/\s+/g, ' ')
+        .trim()
+    )
+    .filter((line) => line.length > 0);
+
+  if (rawLines.length === 0) {
+    return [];
+  }
+
+  const wrapped: string[] = [];
+  let truncated = false;
+
+  for (let lineIdx = 0; lineIdx < rawLines.length; lineIdx += 1) {
+    const words = (rawLines[lineIdx] ?? '').split(' ');
+    let current = '';
+
+    for (let wordIdx = 0; wordIdx < words.length; wordIdx += 1) {
+      const word = words[wordIdx] ?? '';
+      if (!word) continue;
+
+      const candidate = current ? `${current} ${word}` : word;
+      if (candidate.length <= maxCharsPerLine) {
+        current = candidate;
+      } else {
+        if (current) {
+          wrapped.push(current);
+          if (wrapped.length >= maxLines) {
+            truncated = true;
+            break;
+          }
+        }
+        if (word.length > maxCharsPerLine) {
+          current = `${word.slice(0, Math.max(1, maxCharsPerLine - 1))}…`;
+          wrapped.push(current);
+          current = '';
+          if (wrapped.length >= maxLines) {
+            truncated = wordIdx < words.length - 1 || lineIdx < rawLines.length - 1;
+            break;
+          }
+        } else {
+          current = word;
+        }
+      }
+    }
+
+    if (wrapped.length >= maxLines) {
+      if (lineIdx < rawLines.length - 1) {
+        truncated = true;
+      }
+      break;
+    }
+
+    if (current) {
+      wrapped.push(current);
+      if (wrapped.length >= maxLines) {
+        if (lineIdx < rawLines.length - 1) {
+          truncated = true;
+        }
+        break;
+      }
+    }
+  }
+
+  if (truncated && wrapped.length > 0) {
+    const lastIdx = wrapped.length - 1;
+    const lastLine = wrapped[lastIdx] ?? '';
+    if (!lastLine.endsWith('…')) {
+      const trimmed =
+        lastLine.length >= maxCharsPerLine
+          ? lastLine.slice(0, Math.max(1, maxCharsPerLine - 1)).trimEnd()
+          : lastLine.trimEnd();
+      wrapped[lastIdx] = `${trimmed}…`;
+    }
+  }
+
+  return wrapped;
+};
+
 const renderGridLayer = (view: DiagramView, tileSize: number, gridStroke: string): string => {
   const bounds = getDiagramBounds(view);
   const minX = (bounds?.minX ?? -4) - 2;
@@ -362,6 +472,7 @@ export const exportDiagramToSvg = (
   const halfH = tileSize / 4;
   const showGrid = options.showGrid ?? false;
   const projectFlatIcons = options.projectFlatIcons ?? true;
+  const showNodeDescriptions = options.showNodeDescriptions ?? true;
   const title = escapeXml(document.title);
 
   const colorMap = new Map<string, string>(document.colors.map((c) => [c.id, c.value]));
@@ -614,6 +725,31 @@ export const exportDiagramToSvg = (
     includePoint(acc, c.x - pillWidth / 2, labelY - 12);
     includePoint(acc, c.x + pillWidth / 2, labelY + 10);
 
+    const descLines = showNodeDescriptions ? formatNodeDescriptionLines(item?.description) : [];
+    let descSvg = '';
+    if (descLines.length > 0) {
+      const descLineHeight = 11.5;
+      const descTop = labelY + 9;
+      const descHeight = descLines.length * descLineHeight + 6;
+      const maxDescChars = Math.max(...descLines.map((line) => line.length));
+      const descWidth = Math.max(pillWidth, Math.min(184, maxDescChars * 5.6 + 14));
+      includePoint(acc, c.x - descWidth / 2, descTop);
+      includePoint(acc, c.x + descWidth / 2, descTop + descHeight);
+
+      const descTexts = descLines
+        .map(
+          (line, idx) =>
+            `<text x="${fmt(c.x)}" y="${fmt(descTop + 11.5 + idx * descLineHeight)}" text-anchor="middle" font-family="Roboto, system-ui, -apple-system, sans-serif" font-size="9.5" font-weight="400" fill="${escapeXml(palette.textSecondary)}">${escapeXml(line)}</text>`
+        )
+        .join('');
+
+      descSvg =
+        `<g class="node-description">` +
+        `<rect x="${fmt(c.x - descWidth / 2)}" y="${fmt(descTop)}" width="${fmt(descWidth)}" height="${fmt(descHeight)}" rx="4" fill="${escapeXml(palette.labelBg)}" fill-opacity="0.86" stroke="${escapeXml(palette.labelBorder)}" stroke-opacity="0.7" stroke-width="0.8" />` +
+        descTexts +
+        '</g>';
+    }
+
     const coreMetaAttrs = coreIcon
       ? ` data-core-icon="${escapeXml(coreIcon.id)}" data-icon-glyph="${escapeXml(coreIcon.glyph)}"`
       : '';
@@ -623,6 +759,7 @@ export const exportDiagramToSvg = (
         bodySvg +
         `<rect x="${fmt(c.x - pillWidth / 2)}" y="${fmt(labelY - 11)}" width="${fmt(pillWidth)}" height="18" rx="5" fill="${escapeXml(palette.labelBg)}" fill-opacity="0.94" stroke="${escapeXml(palette.labelBorder)}" stroke-width="1" />` +
         `<text x="${fmt(c.x)}" y="${fmt(labelY + 2)}" text-anchor="middle" font-family="Roboto, system-ui, -apple-system, sans-serif" font-size="11" font-weight="600" fill="${escapeXml(palette.textPrimary)}">${escapeXml(label)}</text>` +
+        descSvg +
         '</g>'
     );
   }

@@ -48,6 +48,7 @@ export interface EditorSettings {
   theme: ThemeMode;
   showGrid: boolean;
   projectFlatIcons: boolean;
+  showNodeDescriptions: boolean;
   emptyDragBehavior: EmptyDragBehavior;
   sidebarCollapsed: boolean;
 }

@@ -73,9 +73,9 @@ describe('layout engine', () => {
   it('autoLayout layered places topological layers left-to-right and breaks cycles gracefully', () => {
     const { document } = applyCommands(createEmptyDiagram('Layered'), [
       { type: 'upsertNode', id: 'client', name: 'Client', tile: { x: 0, y: 0 } },
-      { type: 'upsertNode', id: 'api', name: 'API', tile: { x: 0, y: 0 } },
-      { type: 'upsertNode', id: 'worker', name: 'Worker', tile: { x: 0, y: 0 } },
-      { type: 'upsertNode', id: 'db', name: 'DB', tile: { x: 0, y: 0 } },
+      { type: 'upsertNode', id: 'api', name: 'API', tile: { x: 0, y: 1 } },
+      { type: 'upsertNode', id: 'worker', name: 'Worker', tile: { x: 0, y: 2 } },
+      { type: 'upsertNode', id: 'db', name: 'DB', tile: { x: 0, y: 3 } },
       { type: 'connectNodes', id: 'c1', sourceItemId: 'client', targetItemId: 'api' },
       { type: 'connectNodes', id: 'c2', sourceItemId: 'api', targetItemId: 'db' },
       { type: 'connectNodes', id: 'c3', sourceItemId: 'api', targetItemId: 'worker' },
@@ -100,10 +100,10 @@ describe('layout engine', () => {
   it('autoLayout grid produces compact collision-free packing', () => {
     const { document } = applyCommands(createEmptyDiagram('Grid'), [
       { type: 'upsertNode', id: 'n1', name: '1', tile: { x: 10, y: 10 } },
-      { type: 'upsertNode', id: 'n2', name: '2', tile: { x: 10, y: 10 } },
-      { type: 'upsertNode', id: 'n3', name: '3', tile: { x: 10, y: 10 } },
-      { type: 'upsertNode', id: 'n4', name: '4', tile: { x: 10, y: 10 } },
-      { type: 'upsertNode', id: 'n5', name: '5', tile: { x: 10, y: 10 } }
+      { type: 'upsertNode', id: 'n2', name: '2', tile: { x: 11, y: 10 } },
+      { type: 'upsertNode', id: 'n3', name: '3', tile: { x: 12, y: 10 } },
+      { type: 'upsertNode', id: 'n4', name: '4', tile: { x: 13, y: 10 } },
+      { type: 'upsertNode', id: 'n5', name: '5', tile: { x: 14, y: 10 } }
     ]);
 
     const laidOut = autoLayout(document, undefined, 'grid');

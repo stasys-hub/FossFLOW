@@ -4,6 +4,7 @@ import {
   FileCode2,
   FileImage,
   FileJson,
+  FileText,
   FolderPlus,
   Grid3x3,
   HelpCircle,
@@ -124,7 +125,8 @@ export const CommandPalette = () => {
             viewId: activeViewId,
             theme: settings.theme,
             showGrid: settings.showGrid,
-            projectFlatIcons: settings.projectFlatIcons
+            projectFlatIcons: settings.projectFlatIcons,
+            showNodeDescriptions: settings.showNodeDescriptions
           })
       },
       {
@@ -139,6 +141,7 @@ export const CommandPalette = () => {
             theme: settings.theme,
             showGrid: settings.showGrid,
             projectFlatIcons: settings.projectFlatIcons,
+            showNodeDescriptions: settings.showNodeDescriptions,
             scale: 2
           })
       },
@@ -173,6 +176,14 @@ export const CommandPalette = () => {
         subtitle: 'Toggle isometric tile projection for 2D logos',
         icon: Boxes,
         run: () => updateSettings({ projectFlatIcons: !settings.projectFlatIcons })
+      },
+      {
+        id: 'action:toggle-node-descriptions',
+        category: 'Action',
+        label: `${settings.showNodeDescriptions ? 'Hide' : 'Show'} Node Descriptions`,
+        subtitle: 'Toggle descriptions under node titles',
+        icon: FileText,
+        run: () => updateSettings({ showNodeDescriptions: !settings.showNodeDescriptions })
       },
       {
         id: 'action:shortcuts',
@@ -241,6 +252,7 @@ export const CommandPalette = () => {
     settings.theme,
     settings.showGrid,
     settings.projectFlatIcons,
+    settings.showNodeDescriptions,
     createNewDiagram,
     saveCurrentDiagram,
     runAutoLayout,
