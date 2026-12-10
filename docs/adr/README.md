@@ -17,6 +17,7 @@ This directory tracks all significant architectural, tooling, licensing, UI, and
 | [ADR-0003](./0003-monorepo-architecture-and-self-hosting.md) | Monorepo Layering, Runtime Language, and Self-Hosting | Accepted | 2026-12-10 |
 | [ADR-0004](./0004-ui-ux-and-canvas-remap.md) | UI/UX Overhaul, Canvas Controls, and Native SVG Export | Accepted | 2026-12-10 |
 | [ADR-0005](./0005-ai-native-core-and-mcp-server.md) | AI-Native Core Model and Native MCP Server | Accepted | 2026-12-10 |
+| [ADR-0006](./0006-optional-icon-packs-and-typography.md) | Optional Icon Pack Architecture and Self-Hosted Typography | Proposed | 2026-12-10 |
 
 ## Creating a New ADR
 
