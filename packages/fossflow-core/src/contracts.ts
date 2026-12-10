@@ -1,0 +1,143 @@
+import type {
+  ConnectorDirection,
+  ConnectorStyle,
+  Coords,
+  CustomIcon,
+  DiagramDocument
+} from './schema/diagram.js';
+
+export type ValidationSeverity = 'error' | 'warning';
+
+export interface ValidationIssue {
+  code: string;
+  severity: ValidationSeverity;
+  message: string;
+  path?: string;
+  elementId?: string;
+}
+
+export type RelativeDirection = 'north' | 'south' | 'east' | 'west';
+
+export type LayoutStrategy = 'layered' | 'grid' | 'zone-grouped';
+
+export interface SvgExportOptions {
+  viewId?: string;
+  padding?: number;
+  background?: string;
+  showGrid?: boolean;
+  tileSize?: number;
+  theme?: 'light' | 'dark';
+}
+
+export type DiagramCommand =
+  | {
+      type: 'setTitle';
+      title: string;
+      description?: string;
+    }
+  | {
+      type: 'upsertCustomIcon';
+      icon: CustomIcon;
+    }
+  | {
+      type: 'upsertNode';
+      viewId?: string;
+      id: string;
+      name: string;
+      icon?: string;
+      description?: string;
+      tags?: string[];
+      tile: Coords;
+      labelHeight?: number;
+    }
+  | {
+      type: 'moveNodes';
+      viewId?: string;
+      moves: Array<{ id: string; tile: Coords }>;
+    }
+  | {
+      type: 'upsertZone';
+      viewId?: string;
+      id: string;
+      from: Coords;
+      to: Coords;
+      color?: string;
+      label?: string;
+    }
+  | {
+      type: 'connectNodes';
+      viewId?: string;
+      id: string;
+      sourceItemId: string;
+      targetItemId: string;
+      waypoints?: Coords[];
+      color?: string;
+      width?: number;
+      style?: ConnectorStyle;
+      direction?: ConnectorDirection;
+      description?: string;
+    }
+  | {
+      type: 'upsertTextBox';
+      viewId?: string;
+      id: string;
+      tile: Coords;
+      content: string;
+      fontSize?: number;
+      orientation?: 'X' | 'Y';
+    }
+  | {
+      type: 'removeElements';
+      viewId?: string;
+      nodeIds?: string[];
+      zoneIds?: string[];
+      connectorIds?: string[];
+      textBoxIds?: string[];
+    };
+
+export interface CommandResult {
+  document: DiagramDocument;
+  previous: DiagramDocument;
+}
+
+/** Stored diagram metadata returned by `@fossflow/server` list and persistence APIs. */
+export interface DiagramMeta {
+  id: string;
+  title: string;
+  revision: number;
+  updatedAt: string;
+  sizeBytes: number;
+}
+
+/** Full persisted diagram envelope served over REST and WebSocket. */
+export interface DiagramRecord {
+  id: string;
+  revision: number;
+  updatedAt: string;
+  document: DiagramDocument;
+}
+
+/**
+ * WebSocket broadcast messages emitted by `@fossflow/server` on `/ws/diagrams/:id`
+ * whenever REST or MCP mutations persist a diagram.
+ */
+export type ServerWsEvent =
+  | {
+      type: 'diagram:sync';
+      diagramId: string;
+      revision: number;
+      updatedAt: string;
+      document: DiagramDocument;
+    }
+  | {
+      type: 'diagram:deleted';
+      diagramId: string;
+    }
+  | {
+      type: 'pong';
+      timestamp: string;
+    }
+  | {
+      type: 'error';
+      message: string;
+    };
