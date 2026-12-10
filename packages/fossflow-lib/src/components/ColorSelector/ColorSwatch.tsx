@@ -1,5 +1,5 @@
-import React from 'react';
 import { Box, Button } from '@mui/material';
+import type React from 'react';
 
 export type Props = {
   hex: string;

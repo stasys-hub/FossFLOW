@@ -6,8 +6,8 @@ module.exports = {
   mode: 'production',
   target: 'web',
   entry: {
-    'index': './src/index.ts',
-    'standaloneExports': './src/standaloneExports.ts',
+    index: './src/index.ts',
+    standaloneExports: './src/standaloneExports.ts'
   },
   output: {
     path: path.resolve(__dirname, '../dist'),
@@ -61,8 +61,8 @@ module.exports = {
   },
   plugins: [
     new webpack.DefinePlugin({
-      PACKAGE_VERSION: JSON.stringify(require("../package.json").version),
-      REPOSITORY_URL: JSON.stringify(require("../package.json").repository.url),
+      PACKAGE_VERSION: JSON.stringify(require('../package.json').version),
+      REPOSITORY_URL: JSON.stringify(require('../package.json').repository.url)
     })
   ],
   resolve: {

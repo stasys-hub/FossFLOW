@@ -1,8 +1,8 @@
 import React from 'react';
-import { useScene } from 'src/hooks/useScene';
 import { IsoTileArea } from 'src/components/IsoTileArea/IsoTileArea';
-import { getColorVariant } from 'src/utils';
 import { useColor } from 'src/hooks/useColor';
+import type { useScene } from 'src/hooks/useScene';
+import { getColorVariant } from 'src/utils';
 
 type Props = ReturnType<typeof useScene>['rectangles'][0];
 

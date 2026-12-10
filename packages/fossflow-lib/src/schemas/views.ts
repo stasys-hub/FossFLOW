@@ -1,7 +1,7 @@
 import { z } from 'zod';
-import { id, constrainedStrings, coords } from './common';
-import { rectangleSchema } from './rectangle';
+import { constrainedStrings, coords, id } from './common';
 import { connectorSchema } from './connector';
+import { rectangleSchema } from './rectangle';
 import { textBoxSchema } from './textBox';
 
 export const viewItemSchema = z.object({

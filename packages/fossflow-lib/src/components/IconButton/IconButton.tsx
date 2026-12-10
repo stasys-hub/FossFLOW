@@ -1,6 +1,7 @@
-import React, { useMemo } from 'react';
-import { Button, Box, useTheme } from '@mui/material';
-import Tooltip, { TooltipProps } from '@mui/material/Tooltip';
+import { Box, Button, useTheme } from '@mui/material';
+import Tooltip, { type TooltipProps } from '@mui/material/Tooltip';
+import type React from 'react';
+import { useMemo } from 'react';
 
 interface Props {
   name: string;

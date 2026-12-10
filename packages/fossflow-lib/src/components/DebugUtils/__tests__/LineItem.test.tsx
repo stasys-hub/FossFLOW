@@ -1,5 +1,5 @@
-import React from 'react';
 import { render, screen } from '@testing-library/react';
+import React from 'react';
 import { LineItem } from '../LineItem';
 
 describe('LineItem', () => {
@@ -10,9 +10,7 @@ describe('LineItem', () => {
   });
 
   it('matches snapshot', () => {
-    const { asFragment } = render(
-      <LineItem title="Snapshot Title" value="Snapshot Value" />
-    );
+    const { asFragment } = render(<LineItem title="Snapshot Title" value="Snapshot Value" />);
     expect(asFragment()).toMatchSnapshot();
   });
 });

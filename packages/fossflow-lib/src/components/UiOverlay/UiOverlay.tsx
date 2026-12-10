@@ -1,24 +1,24 @@
-import React, { useCallback, useMemo, useRef } from 'react';
-import { Box, useTheme, Typography, Stack } from '@mui/material';
 import { ChevronRight } from '@mui/icons-material';
-import { EditorModeEnum, DialogTypeEnum } from 'src/types';
+import { Box, Stack, Typography, useTheme } from '@mui/material';
 import { UiElement } from 'components/UiElement/UiElement';
-import { SceneLayer } from 'src/components/SceneLayer/SceneLayer';
+import React, { useCallback, useMemo, useRef } from 'react';
+import { ContextMenuManager } from 'src/components/ContextMenu/ContextMenuManager';
+import { DebugUtils } from 'src/components/DebugUtils/DebugUtils';
 import { DragAndDrop } from 'src/components/DragAndDrop/DragAndDrop';
 import { ItemControlsManager } from 'src/components/ItemControls/ItemControlsManager';
-import { ToolMenu } from 'src/components/ToolMenu/ToolMenu';
-import { useUiStateStore } from 'src/stores/uiStateStore';
 import { MainMenu } from 'src/components/MainMenu/MainMenu';
+import { SceneLayer } from 'src/components/SceneLayer/SceneLayer';
+import { ToolMenu } from 'src/components/ToolMenu/ToolMenu';
 import { ZoomControls } from 'src/components/ZoomControls/ZoomControls';
-import { DebugUtils } from 'src/components/DebugUtils/DebugUtils';
 import { useResizeObserver } from 'src/hooks/useResizeObserver';
-import { ContextMenuManager } from 'src/components/ContextMenu/ContextMenuManager';
 import { useScene } from 'src/hooks/useScene';
 import { useModelStore } from 'src/stores/modelStore';
+import { useUiStateStore } from 'src/stores/uiStateStore';
+import { DialogTypeEnum, EditorModeEnum } from 'src/types';
+import { ConnectorHintTooltip } from '../ConnectorHintTooltip/ConnectorHintTooltip';
 import { ExportImageDialog } from '../ExportImageDialog/ExportImageDialog';
 import { HelpDialog } from '../HelpDialog/HelpDialog';
 import { SettingsDialog } from '../SettingsDialog/SettingsDialog';
-import { ConnectorHintTooltip } from '../ConnectorHintTooltip/ConnectorHintTooltip';
 
 const ToolsEnum = {
   MAIN_MENU: 'MAIN_MENU',

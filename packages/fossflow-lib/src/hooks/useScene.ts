@@ -1,24 +1,20 @@
 import { useCallback, useMemo, useRef } from 'react';
-import {
-  ModelItem,
-  ViewItem,
-  Connector,
-  TextBox,
-  Rectangle,
-  ItemReference,
-  LayerOrderingAction
-} from 'src/types';
-import { useUiStateStore } from 'src/stores/uiStateStore';
-import { useModelStore, ModelStoreWithHistory } from 'src/stores/modelStore';
-import { useSceneStore, SceneStoreWithHistory } from 'src/stores/sceneStore';
+import { CONNECTOR_DEFAULTS, RECTANGLE_DEFAULTS, TEXTBOX_DEFAULTS } from 'src/config';
+import { type ModelStoreWithHistory, useModelStore } from 'src/stores/modelStore';
 import * as reducers from 'src/stores/reducers';
 import type { State } from 'src/stores/reducers/types';
+import { type SceneStoreWithHistory, useSceneStore } from 'src/stores/sceneStore';
+import { useUiStateStore } from 'src/stores/uiStateStore';
+import type {
+  Connector,
+  ItemReference,
+  LayerOrderingAction,
+  ModelItem,
+  Rectangle,
+  TextBox,
+  ViewItem
+} from 'src/types';
 import { getItemByIdOrThrow } from 'src/utils';
-import {
-  CONNECTOR_DEFAULTS,
-  RECTANGLE_DEFAULTS,
-  TEXTBOX_DEFAULTS
-} from 'src/config';
 
 const getViewFromModel = (
   views: ModelStoreWithHistory['views'] | undefined,
@@ -208,14 +204,7 @@ export const useSceneActions = () => {
       setState(newState);
       return newState;
     },
-    [
-      getState,
-      setState,
-      getViewId,
-      saveToHistoryBeforeChange,
-      modelActions,
-      sceneActions
-    ]
+    [getState, setState, getViewId, saveToHistoryBeforeChange, modelActions, sceneActions]
   );
 
   const updateViewItem = useCallback(
@@ -231,14 +220,7 @@ export const useSceneActions = () => {
       });
       setState(newState);
     },
-    [
-      getState,
-      setState,
-      getViewId,
-      saveToHistoryBeforeChange,
-      modelActions,
-      sceneActions
-    ]
+    [getState, setState, getViewId, saveToHistoryBeforeChange, modelActions, sceneActions]
   );
 
   const deleteViewItem = useCallback(
@@ -254,14 +236,7 @@ export const useSceneActions = () => {
       });
       setState(newState);
     },
-    [
-      getState,
-      setState,
-      getViewId,
-      saveToHistoryBeforeChange,
-      modelActions,
-      sceneActions
-    ]
+    [getState, setState, getViewId, saveToHistoryBeforeChange, modelActions, sceneActions]
   );
 
   const createConnector = useCallback(
@@ -277,14 +252,7 @@ export const useSceneActions = () => {
       });
       setState(newState);
     },
-    [
-      getState,
-      setState,
-      getViewId,
-      saveToHistoryBeforeChange,
-      modelActions,
-      sceneActions
-    ]
+    [getState, setState, getViewId, saveToHistoryBeforeChange, modelActions, sceneActions]
   );
 
   const updateConnector = useCallback(
@@ -300,14 +268,7 @@ export const useSceneActions = () => {
       });
       setState(newState);
     },
-    [
-      getState,
-      setState,
-      getViewId,
-      saveToHistoryBeforeChange,
-      modelActions,
-      sceneActions
-    ]
+    [getState, setState, getViewId, saveToHistoryBeforeChange, modelActions, sceneActions]
   );
 
   const deleteConnector = useCallback(
@@ -323,14 +284,7 @@ export const useSceneActions = () => {
       });
       setState(newState);
     },
-    [
-      getState,
-      setState,
-      getViewId,
-      saveToHistoryBeforeChange,
-      modelActions,
-      sceneActions
-    ]
+    [getState, setState, getViewId, saveToHistoryBeforeChange, modelActions, sceneActions]
   );
 
   const createTextBox = useCallback(
@@ -346,14 +300,7 @@ export const useSceneActions = () => {
       });
       setState(newState);
     },
-    [
-      getState,
-      setState,
-      getViewId,
-      saveToHistoryBeforeChange,
-      modelActions,
-      sceneActions
-    ]
+    [getState, setState, getViewId, saveToHistoryBeforeChange, modelActions, sceneActions]
   );
 
   const updateTextBox = useCallback(
@@ -369,14 +316,7 @@ export const useSceneActions = () => {
       });
       setState(newState);
     },
-    [
-      getState,
-      setState,
-      getViewId,
-      saveToHistoryBeforeChange,
-      modelActions,
-      sceneActions
-    ]
+    [getState, setState, getViewId, saveToHistoryBeforeChange, modelActions, sceneActions]
   );
 
   const deleteTextBox = useCallback(
@@ -392,14 +332,7 @@ export const useSceneActions = () => {
       });
       setState(newState);
     },
-    [
-      getState,
-      setState,
-      getViewId,
-      saveToHistoryBeforeChange,
-      modelActions,
-      sceneActions
-    ]
+    [getState, setState, getViewId, saveToHistoryBeforeChange, modelActions, sceneActions]
   );
 
   const createRectangle = useCallback(
@@ -415,14 +348,7 @@ export const useSceneActions = () => {
       });
       setState(newState);
     },
-    [
-      getState,
-      setState,
-      getViewId,
-      saveToHistoryBeforeChange,
-      modelActions,
-      sceneActions
-    ]
+    [getState, setState, getViewId, saveToHistoryBeforeChange, modelActions, sceneActions]
   );
 
   const updateRectangle = useCallback(
@@ -438,14 +364,7 @@ export const useSceneActions = () => {
       });
       setState(newState);
     },
-    [
-      getState,
-      setState,
-      getViewId,
-      saveToHistoryBeforeChange,
-      modelActions,
-      sceneActions
-    ]
+    [getState, setState, getViewId, saveToHistoryBeforeChange, modelActions, sceneActions]
   );
 
   const deleteRectangle = useCallback(
@@ -461,14 +380,7 @@ export const useSceneActions = () => {
       });
       setState(newState);
     },
-    [
-      getState,
-      setState,
-      getViewId,
-      saveToHistoryBeforeChange,
-      modelActions,
-      sceneActions
-    ]
+    [getState, setState, getViewId, saveToHistoryBeforeChange, modelActions, sceneActions]
   );
 
   const changeLayerOrder = useCallback(
@@ -484,14 +396,7 @@ export const useSceneActions = () => {
       });
       setState(newState);
     },
-    [
-      getState,
-      setState,
-      getViewId,
-      saveToHistoryBeforeChange,
-      modelActions,
-      sceneActions
-    ]
+    [getState, setState, getViewId, saveToHistoryBeforeChange, modelActions, sceneActions]
   );
 
   const beginTransaction = useCallback(
@@ -549,13 +454,7 @@ export const useSceneActions = () => {
         transactionInProgress.current = false;
       }
     },
-    [
-      createModelItem,
-      createViewItem,
-      saveToHistoryBeforeChange,
-      modelActions,
-      sceneActions
-    ]
+    [createModelItem, createViewItem, saveToHistoryBeforeChange, modelActions, sceneActions]
   );
 
   const actions = useMemo(() => {

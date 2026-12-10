@@ -1,5 +1,5 @@
 import PF from 'pathfinding';
-import { Size, Coords } from 'src/types';
+import type { Coords, Size } from 'src/types';
 
 interface Args {
   gridSize: Size;

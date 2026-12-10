@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { coords, id, constrainedStrings } from './common';
+import { constrainedStrings, coords, id } from './common';
 
 export const connectorStyleOptions = ['SOLID', 'DOTTED', 'DASHED'] as const;
 

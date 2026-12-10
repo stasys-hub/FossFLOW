@@ -1,18 +1,17 @@
 import { useMemo } from 'react';
-import { TextBox } from 'src/types';
 import {
-  UNPROJECTED_TILE_SIZE,
   DEFAULT_FONT_FAMILY,
   TEXTBOX_DEFAULTS,
   TEXTBOX_FONT_WEIGHT,
-  TEXTBOX_PADDING
+  TEXTBOX_PADDING,
+  UNPROJECTED_TILE_SIZE
 } from 'src/config';
+import type { TextBox } from 'src/types';
 
 export const useTextBoxProps = (textBox: TextBox) => {
   const fontProps = useMemo(() => {
     return {
-      fontSize:
-        UNPROJECTED_TILE_SIZE * (textBox.fontSize ?? TEXTBOX_DEFAULTS.fontSize),
+      fontSize: UNPROJECTED_TILE_SIZE * (textBox.fontSize ?? TEXTBOX_DEFAULTS.fontSize),
       fontFamily: DEFAULT_FONT_FAMILY,
       fontWeight: TEXTBOX_FONT_WEIGHT
     };

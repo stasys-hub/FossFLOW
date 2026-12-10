@@ -1,11 +1,11 @@
-import React, { useMemo } from 'react';
 import { Box } from '@mui/material';
-import { useUiStateStore } from 'src/stores/uiStateStore';
+import React, { useMemo } from 'react';
 import { IconSelectionControls } from 'src/components/ItemControls/IconSelectionControls/IconSelectionControls';
-import { NodeControls } from './NodeControls/NodeControls';
+import { useUiStateStore } from 'src/stores/uiStateStore';
 import { ConnectorControls } from './ConnectorControls/ConnectorControls';
-import { TextBoxControls } from './TextBoxControls/TextBoxControls';
+import { NodeControls } from './NodeControls/NodeControls';
 import { RectangleControls } from './RectangleControls/RectangleControls';
+import { TextBoxControls } from './TextBoxControls/TextBoxControls';
 
 export const ItemControlsManager = () => {
   const itemControls = useUiStateStore((state) => {

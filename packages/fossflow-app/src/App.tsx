@@ -1,14 +1,14 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
-import { Isoflow } from 'fossflow';
-import { flattenCollections } from '@isoflow/isopacks/dist/utils';
-import isoflowIsopack from '@isoflow/isopacks/dist/isoflow';
 import awsIsopack from '@isoflow/isopacks/dist/aws';
-import gcpIsopack from '@isoflow/isopacks/dist/gcp';
 import azureIsopack from '@isoflow/isopacks/dist/azure';
+import gcpIsopack from '@isoflow/isopacks/dist/gcp';
+import isoflowIsopack from '@isoflow/isopacks/dist/isoflow';
 import kubernetesIsopack from '@isoflow/isopacks/dist/kubernetes';
-import { DiagramData, mergeDiagramData, extractSavableData } from './diagramUtils';
-import { StorageManager } from './StorageManager';
+import { flattenCollections } from '@isoflow/isopacks/dist/utils';
+import { Isoflow } from 'fossflow';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { DiagramManager } from './components/DiagramManager';
+import { type DiagramData, extractSavableData, mergeDiagramData } from './diagramUtils';
+import { StorageManager } from './StorageManager';
 import { storageManager } from './services/storageService';
 import './App.css';
 
@@ -29,7 +29,6 @@ const DEFAULT_COLORS = [
   { id: 'black', value: '#000000' },
   { id: 'gray', value: '#666666' }
 ];
-
 
 interface SavedDiagram {
   id: string;
@@ -56,19 +55,20 @@ function App() {
   const [showStorageManager, setShowStorageManager] = useState(false);
   const [showDiagramManager, setShowDiagramManager] = useState(false);
   const [serverStorageAvailable, setServerStorageAvailable] = useState(false);
-  
+
   const defaultColors = DEFAULT_COLORS;
   const diagramNameRef = useRef(diagramName);
   diagramNameRef.current = diagramName;
-  
-  
+
   const [diagramData, setDiagramData] = useState<DiagramData>(() => {
     // Initialize with last opened data if available
     const lastOpenedData = localStorage.getItem('fossflow-last-opened-data');
     if (lastOpenedData) {
       try {
         const data = JSON.parse(lastOpenedData);
-        const importedIcons = (data.icons || []).filter((icon: any) => icon.collection === 'imported');
+        const importedIcons = (data.icons || []).filter(
+          (icon: any) => icon.collection === 'imported'
+        );
         const mergedIcons = [...icons, ...importedIcons];
         return {
           ...data,
@@ -80,7 +80,7 @@ function App() {
         console.error('Failed to load last opened data:', e);
       }
     }
-    
+
     // Default state if no saved data
     return {
       title: 'Untitled Diagram',
@@ -94,9 +94,12 @@ function App() {
 
   // Check for server storage availability
   useEffect(() => {
-    storageManager.initialize().then(() => {
-      setServerStorageAvailable(storageManager.isServerStorage());
-    }).catch(console.error);
+    storageManager
+      .initialize()
+      .then(() => {
+        setServerStorageAvailable(storageManager.isServerStorage());
+      })
+      .catch(console.error);
   }, []);
 
   // Load diagrams from localStorage on component mount
@@ -105,10 +108,10 @@ function App() {
     if (savedDiagrams) {
       setDiagrams(JSON.parse(savedDiagrams));
     }
-    
+
     // Load last opened diagram metadata (data is already loaded in state initialization)
     const lastOpenedId = localStorage.getItem('fossflow-last-opened');
-    
+
     if (lastOpenedId && savedDiagrams) {
       try {
         const allDiagrams = JSON.parse(savedDiagrams);
@@ -126,11 +129,11 @@ function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-    // Save diagrams to localStorage whenever they change
+  // Save diagrams to localStorage whenever they change
   useEffect(() => {
     try {
       // Store diagrams without the full icon data
-      const diagramsToStore = diagrams.map(d => ({
+      const diagramsToStore = diagrams.map((d) => ({
         ...d,
         data: {
           ...d.data,
@@ -153,10 +156,10 @@ function App() {
     }
 
     // Check if a diagram with this name already exists (excluding current)
-    const existingDiagram = diagrams.find(d => 
-      d.name === diagramName.trim() && d.id !== currentDiagram?.id
+    const existingDiagram = diagrams.find(
+      (d) => d.name === diagramName.trim() && d.id !== currentDiagram?.id
     );
-    
+
     if (existingDiagram) {
       const confirmOverwrite = window.confirm(
         `A diagram named "${diagramName}" already exists in this session. This will overwrite it. Are you sure you want to continue?`
@@ -167,9 +170,10 @@ function App() {
     }
 
     // Construct save data - include only imported icons
-    const importedIcons = (currentModel?.icons || diagramData.icons || [])
-      .filter(icon => icon.collection === 'imported');
-    
+    const importedIcons = (currentModel?.icons || diagramData.icons || []).filter(
+      (icon) => icon.collection === 'imported'
+    );
+
     const savedData = {
       title: diagramName,
       icons: importedIcons, // Save only imported icons with diagram
@@ -178,7 +182,6 @@ function App() {
       views: currentModel?.views || diagramData.views || [],
       fitToScreen: true
     };
-    
 
     const newDiagram: SavedDiagram = {
       id: currentDiagram?.id || Date.now().toString(),
@@ -190,10 +193,16 @@ function App() {
 
     if (currentDiagram) {
       // Update existing diagram
-      setDiagrams(diagrams.map(d => d.id === currentDiagram.id ? newDiagram : d));
+      setDiagrams(diagrams.map((d) => (d.id === currentDiagram.id ? newDiagram : d)));
     } else if (existingDiagram) {
       // Replace existing diagram with same name
-      setDiagrams(diagrams.map(d => d.id === existingDiagram.id ? { ...newDiagram, id: existingDiagram.id, createdAt: existingDiagram.createdAt } : d));
+      setDiagrams(
+        diagrams.map((d) =>
+          d.id === existingDiagram.id
+            ? { ...newDiagram, id: existingDiagram.id, createdAt: existingDiagram.createdAt }
+            : d
+        )
+      );
       newDiagram.id = existingDiagram.id;
       newDiagram.createdAt = existingDiagram.createdAt;
     } else {
@@ -205,7 +214,7 @@ function App() {
     setShowSaveDialog(false);
     setHasUnsavedChanges(false);
     setLastAutoSave(new Date());
-    
+
     // Save as last opened
     try {
       localStorage.setItem('fossflow-last-opened', newDiagram.id);
@@ -223,23 +232,25 @@ function App() {
     if (hasUnsavedChanges && !window.confirm('You have unsaved changes. Continue loading?')) {
       return;
     }
-    
+
     // Merge imported icons with default icon set
-    const importedIcons = (diagram.data.icons || []).filter((icon: any) => icon.collection === 'imported');
+    const importedIcons = (diagram.data.icons || []).filter(
+      (icon: any) => icon.collection === 'imported'
+    );
     const mergedIcons = [...icons, ...importedIcons];
     const dataWithIcons = {
       ...diagram.data,
       icons: mergedIcons
     };
-    
+
     setCurrentDiagram(diagram);
     setDiagramName(diagram.name);
     setDiagramData(dataWithIcons);
     setCurrentModel(dataWithIcons);
-    setFossflowKey(prev => prev + 1); // Force re-render of FossFLOW
+    setFossflowKey((prev) => prev + 1); // Force re-render of FossFLOW
     setShowLoadDialog(false);
     setHasUnsavedChanges(false);
-    
+
     // Save as last opened (without icons)
     try {
       localStorage.setItem('fossflow-last-opened', diagram.id);
@@ -251,7 +262,7 @@ function App() {
 
   const deleteDiagram = (id: string) => {
     if (window.confirm('Are you sure you want to delete this diagram?')) {
-      setDiagrams(diagrams.filter(d => d.id !== id));
+      setDiagrams(diagrams.filter((d) => d.id !== id));
       if (currentDiagram?.id === id) {
         setCurrentDiagram(null);
         setDiagramName('');
@@ -260,10 +271,10 @@ function App() {
   };
 
   const newDiagram = () => {
-    const message = hasUnsavedChanges 
+    const message = hasUnsavedChanges
       ? 'You have unsaved changes. Export your diagram first to save it. Continue?'
       : 'Create a new diagram?';
-      
+
     if (window.confirm(message)) {
       const emptyDiagram: DiagramData = {
         title: 'Untitled Diagram',
@@ -277,9 +288,9 @@ function App() {
       setDiagramName('');
       setDiagramData(emptyDiagram);
       setCurrentModel(emptyDiagram); // Reset current model too
-      setFossflowKey(prev => prev + 1); // Force re-render of FossFLOW
+      setFossflowKey((prev) => prev + 1); // Force re-render of FossFLOW
       setHasUnsavedChanges(false);
-      
+
       // Clear last opened
       localStorage.removeItem('fossflow-last-opened');
       localStorage.removeItem('fossflow-last-opened-data');
@@ -306,31 +317,33 @@ function App() {
   const exportDiagram = () => {
     // Use the most recent model data - prefer currentModel as it gets updated by handleModelUpdated
     const modelToExport = currentModel || diagramData;
-    
+
     // Get ALL icons from the current model (which includes both default and imported)
     const allModelIcons = modelToExport.icons || [];
-    
+
     // For safety, also check diagramData for any imported icons not in currentModel
-    const diagramImportedIcons = (diagramData.icons || []).filter(icon => icon.collection === 'imported');
-    
+    const diagramImportedIcons = (diagramData.icons || []).filter(
+      (icon) => icon.collection === 'imported'
+    );
+
     // Create a map to deduplicate icons by ID, preferring the ones from currentModel
     const iconMap = new Map();
-    
+
     // First add all icons from the model (includes defaults + imported)
-    allModelIcons.forEach(icon => {
+    allModelIcons.forEach((icon) => {
       iconMap.set(icon.id, icon);
     });
-    
+
     // Then add any imported icons from diagramData that might be missing
-    diagramImportedIcons.forEach(icon => {
+    diagramImportedIcons.forEach((icon) => {
       if (!iconMap.has(icon.id)) {
         iconMap.set(icon.id, icon);
       }
     });
-    
+
     // Get all unique icons
     const allIcons = Array.from(iconMap.values());
-    
+
     const exportData = {
       title: diagramName || modelToExport.title || 'Exported Diagram',
       icons: allIcons, // Include ALL icons (default + imported) for portability
@@ -339,9 +352,9 @@ function App() {
       views: modelToExport.views || [],
       fitToScreen: true
     };
-    
+
     const jsonString = JSON.stringify(exportData, null, 2);
-    
+
     // Create a blob and download link
     const blob = new Blob([jsonString], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -350,7 +363,7 @@ function App() {
     a.download = `${diagramName || 'diagram'}-${new Date().toISOString().split('T')[0]}.json`;
     a.click();
     URL.revokeObjectURL(url);
-    
+
     setShowExportDialog(false);
     setHasUnsavedChanges(false); // Mark as saved after export
   };
@@ -364,9 +377,11 @@ function App() {
       try {
         const content = e.target?.result as string;
         const parsedData = JSON.parse(content);
-        
+
         // Merge imported icons with default icon set
-        const importedIcons = (parsedData.icons || []).filter((icon: any) => icon.collection === 'imported');
+        const importedIcons = (parsedData.icons || []).filter(
+          (icon: any) => icon.collection === 'imported'
+        );
         const mergedIcons = [...icons, ...importedIcons];
         const mergedData: DiagramData = {
           ...parsedData,
@@ -375,19 +390,19 @@ function App() {
           colors: parsedData.colors?.length ? parsedData.colors : defaultColors,
           fitToScreen: parsedData.fitToScreen !== false
         };
-        
+
         setDiagramData(mergedData);
         setDiagramName(parsedData.title || 'Imported Diagram');
         setCurrentModel(mergedData);
-        setFossflowKey(prev => prev + 1); // Force re-render
+        setFossflowKey((prev) => prev + 1); // Force re-render
         setShowImportDialog(false);
         setHasUnsavedChanges(true);
-        
+
         // Clear the file input
         if (fileInputRef.current) {
           fileInputRef.current.value = '';
         }
-        
+
         // Success message
         setTimeout(() => {
           alert(`Diagram "${parsedData.title || 'Untitled'}" imported successfully!`);
@@ -396,14 +411,14 @@ function App() {
         alert('Invalid JSON file. Please check the file format.');
       }
     };
-    
+
     reader.onerror = () => {
       alert('Error reading file. Please try again.');
     };
-    
+
     reader.readAsText(file);
   };
-  
+
   const importDiagram = () => {
     // Trigger file input click
     fileInputRef.current?.click();
@@ -413,24 +428,18 @@ function App() {
     // Load diagram from server storage
     // Server storage contains ALL icons (including imported), so use them directly
     const loadedIcons = data.icons || [];
-    
+
     // Check if we have all default icons in the loaded data
-    const hasAllDefaults = icons.every(defaultIcon => 
+    const hasAllDefaults = icons.every((defaultIcon) =>
       loadedIcons.some((loadedIcon: any) => loadedIcon.id === defaultIcon.id)
     );
-    
+
     // If the saved data has all icons, use it as-is
     // Otherwise, merge imported icons with defaults (for backward compatibility)
-    let finalIcons;
-    if (hasAllDefaults) {
-      // Server saved all icons, use them directly
-      finalIcons = loadedIcons;
-    } else {
-      // Old format or session storage - merge imported with defaults
-      const importedIcons = loadedIcons.filter((icon: any) => icon.collection === 'imported');
-      finalIcons = [...icons, ...importedIcons];
-    }
-    
+    const finalIcons = hasAllDefaults
+      ? loadedIcons
+      : [...icons, ...loadedIcons.filter((icon: any) => icon.collection === 'imported')];
+
     const mergedData: DiagramData = {
       ...data,
       title: data.title || data.name || 'Loaded Diagram',
@@ -438,7 +447,7 @@ function App() {
       colors: data.colors?.length ? data.colors : defaultColors,
       fitToScreen: data.fitToScreen !== false
     };
-    
+
     setDiagramData(mergedData);
     setDiagramName(data.name || 'Loaded Diagram');
     setCurrentModel(mergedData);
@@ -449,19 +458,20 @@ function App() {
       createdAt: data.created || new Date().toISOString(),
       updatedAt: data.lastModified || new Date().toISOString()
     });
-    setFossflowKey(prev => prev + 1); // Force re-render
+    setFossflowKey((prev) => prev + 1); // Force re-render
     setHasUnsavedChanges(false);
   };
-  
+
   // Auto-save functionality
   useEffect(() => {
     if (!currentModel || !hasUnsavedChanges || !currentDiagram) return;
-    
+
     const autoSaveTimer = setTimeout(() => {
       // Include imported icons in auto-save
-      const importedIcons = (currentModel?.icons || diagramData.icons || [])
-        .filter(icon => icon.collection === 'imported');
-      
+      const importedIcons = (currentModel?.icons || diagramData.icons || []).filter(
+        (icon) => icon.collection === 'imported'
+      );
+
       const savedData = {
         title: diagramName || currentDiagram.name,
         icons: importedIcons, // Save imported icons in auto-save
@@ -470,17 +480,17 @@ function App() {
         views: currentModel.views || [],
         fitToScreen: true
       };
-      
+
       const updatedDiagram: SavedDiagram = {
         ...currentDiagram,
         data: savedData,
         updatedAt: new Date().toISOString()
       };
-      
-      setDiagrams(prevDiagrams => 
-        prevDiagrams.map(d => d.id === currentDiagram.id ? updatedDiagram : d)
+
+      setDiagrams((prevDiagrams) =>
+        prevDiagrams.map((d) => (d.id === currentDiagram.id ? updatedDiagram : d))
       );
-      
+
       // Update last opened data
       try {
         localStorage.setItem('fossflow-last-opened-data', JSON.stringify(savedData));
@@ -494,10 +504,10 @@ function App() {
         }
       }
     }, 5000); // Auto-save after 5 seconds of changes
-    
+
     return () => clearTimeout(autoSaveTimer);
   }, [currentModel, hasUnsavedChanges, currentDiagram, diagramName, icons]);
-  
+
   // Warn before closing if there are unsaved changes
   useEffect(() => {
     const handleBeforeUnload = (e: BeforeUnloadEvent) => {
@@ -507,7 +517,7 @@ function App() {
         return e.returnValue;
       }
     };
-    
+
     window.addEventListener('beforeunload', handleBeforeUnload);
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
   }, [hasUnsavedChanges]);
@@ -517,7 +527,7 @@ function App() {
       <div className="toolbar">
         <button onClick={newDiagram}>New Diagram</button>
         {serverStorageAvailable && (
-          <button 
+          <button
             onClick={() => setShowDiagramManager(true)}
             style={{ backgroundColor: '#2196F3', color: 'white' }}
           >
@@ -526,26 +536,20 @@ function App() {
         )}
         <button onClick={() => setShowSaveDialog(true)}>Save (Session Only)</button>
         <button onClick={() => setShowLoadDialog(true)}>Load (Session Only)</button>
-        <button 
-          onClick={() => setShowImportDialog(true)}
-          style={{ backgroundColor: '#28a745' }}
-        >
+        <button onClick={() => setShowImportDialog(true)} style={{ backgroundColor: '#28a745' }}>
           📂 Import File
         </button>
-        <button 
-          onClick={() => setShowExportDialog(true)}
-          style={{ backgroundColor: '#007bff' }}
-        >
+        <button onClick={() => setShowExportDialog(true)} style={{ backgroundColor: '#007bff' }}>
           💾 Export File
         </button>
-        <button 
+        <button
           onClick={() => {
             if (currentDiagram && hasUnsavedChanges) {
               saveDiagram();
             }
           }}
           disabled={!currentDiagram || !hasUnsavedChanges}
-          style={{ 
+          style={{
             backgroundColor: currentDiagram && hasUnsavedChanges ? '#ffc107' : '#6c757d',
             opacity: currentDiagram && hasUnsavedChanges ? 1 : 0.5,
             cursor: currentDiagram && hasUnsavedChanges ? 'pointer' : 'not-allowed'
@@ -556,7 +560,9 @@ function App() {
         </button>
         <span className="current-diagram">
           {currentDiagram ? `Current: ${currentDiagram.name}` : diagramName || 'Untitled Diagram'}
-          {hasUnsavedChanges && <span style={{ color: '#ff9800', marginLeft: '10px' }}>• Modified</span>}
+          {hasUnsavedChanges && (
+            <span style={{ color: '#ff9800', marginLeft: '10px' }}>• Modified</span>
+          )}
           <span style={{ fontSize: '12px', color: '#666', marginLeft: '10px' }}>
             (Session storage only - export to save permanently)
           </span>
@@ -564,7 +570,7 @@ function App() {
       </div>
 
       <div className="fossflow-container">
-        <Isoflow 
+        <Isoflow
           key={fossflowKey}
           initialData={diagramData}
           onModelUpdated={handleModelUpdated}
@@ -577,14 +583,17 @@ function App() {
         <div className="dialog-overlay">
           <div className="dialog">
             <h2>Save Diagram (Current Session Only)</h2>
-            <div style={{
-              backgroundColor: '#fff3cd',
-              border: '1px solid #ffeeba',
-              padding: '15px',
-              borderRadius: '4px',
-              marginBottom: '20px'
-            }}>
-              <strong>⚠️ Important:</strong> This save is temporary and will be lost when you close the browser.
+            <div
+              style={{
+                backgroundColor: '#fff3cd',
+                border: '1px solid #ffeeba',
+                padding: '15px',
+                borderRadius: '4px',
+                marginBottom: '20px'
+              }}
+            >
+              <strong>⚠️ Important:</strong> This save is temporary and will be lost when you close
+              the browser.
               <br />
               Use <strong>Export File</strong> to permanently save your work.
             </div>
@@ -609,20 +618,23 @@ function App() {
         <div className="dialog-overlay">
           <div className="dialog">
             <h2>Load Diagram (Current Session Only)</h2>
-            <div style={{
-              backgroundColor: '#fff3cd',
-              border: '1px solid #ffeeba',
-              padding: '15px',
-              borderRadius: '4px',
-              marginBottom: '20px'
-            }}>
-              <strong>⚠️ Note:</strong> These saves are temporary. Export your diagrams to keep them permanently.
+            <div
+              style={{
+                backgroundColor: '#fff3cd',
+                border: '1px solid #ffeeba',
+                padding: '15px',
+                borderRadius: '4px',
+                marginBottom: '20px'
+              }}
+            >
+              <strong>⚠️ Note:</strong> These saves are temporary. Export your diagrams to keep them
+              permanently.
             </div>
             <div className="diagram-list">
               {diagrams.length === 0 ? (
                 <p>No saved diagrams found in this session</p>
               ) : (
-                diagrams.map(diagram => (
+                diagrams.map((diagram) => (
                   <div key={diagram.id} className="diagram-item">
                     <div>
                       <strong>{diagram.name}</strong>
@@ -652,22 +664,24 @@ function App() {
         onChange={handleFileSelect}
         style={{ display: 'none' }}
       />
-      
+
       {/* Import Dialog */}
       {showImportDialog && (
         <div className="dialog-overlay">
           <div className="dialog">
             <h2>Import Diagram</h2>
-            <div style={{
-              border: '2px dashed #ccc',
-              borderRadius: '8px',
-              padding: '40px',
-              textAlign: 'center',
-              marginBottom: '20px',
-              backgroundColor: '#f8f9fa'
-            }}>
+            <div
+              style={{
+                border: '2px dashed #ccc',
+                borderRadius: '8px',
+                padding: '40px',
+                textAlign: 'center',
+                marginBottom: '20px',
+                backgroundColor: '#f8f9fa'
+              }}
+            >
               <p style={{ fontSize: '18px', marginBottom: '20px' }}>Choose a JSON file to import</p>
-              <button 
+              <button
                 onClick={importDiagram}
                 style={{
                   padding: '12px 24px',
@@ -697,13 +711,15 @@ function App() {
         <div className="dialog-overlay">
           <div className="dialog">
             <h2>Export Diagram</h2>
-            <div style={{
-              backgroundColor: '#d4edda',
-              border: '1px solid #c3e6cb',
-              padding: '15px',
-              borderRadius: '8px',
-              marginBottom: '20px'
-            }}>
+            <div
+              style={{
+                backgroundColor: '#d4edda',
+                border: '1px solid #c3e6cb',
+                padding: '15px',
+                borderRadius: '8px',
+                marginBottom: '20px'
+              }}
+            >
               <p style={{ margin: '0 0 10px 0' }}>
                 <strong>✅ Recommended:</strong> This is the best way to save your work permanently.
               </p>
@@ -720,9 +736,7 @@ function App() {
       )}
 
       {/* Storage Manager */}
-      {showStorageManager && (
-        <StorageManager onClose={() => setShowStorageManager(false)} />
-      )}
+      {showStorageManager && <StorageManager onClose={() => setShowStorageManager(false)} />}
 
       {/* Diagram Manager */}
       {showDiagramManager && (

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Size } from 'src/types';
+import type { Size } from 'src/types';
 
 export const useResizeObserver = (el?: HTMLElement | null) => {
   const resizeObserverRef = useRef<ResizeObserver>();

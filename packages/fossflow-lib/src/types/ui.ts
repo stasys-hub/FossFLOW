@@ -1,8 +1,8 @@
-import { Coords, EditorModeEnum, MainMenuOptions } from './common';
-import { Icon } from './model';
-import { ItemReference } from './scene';
-import { HotkeyProfile } from 'src/config/hotkeys';
-import { PanSettings } from 'src/config/panSettings';
+import type { HotkeyProfile } from 'src/config/hotkeys';
+import type { PanSettings } from 'src/config/panSettings';
+import type { Coords, EditorModeEnum, MainMenuOptions } from './common';
+import type { Icon } from './model';
+import type { ItemReference } from './scene';
 
 interface AddItemControls {
   type: 'ADD_ITEM';
@@ -41,7 +41,7 @@ export interface DragItemsMode {
   type: 'DRAG_ITEMS';
   showCursor: boolean;
   items: ItemReference[];
-  isInitialMovement: Boolean;
+  isInitialMovement: boolean;
 }
 
 export interface PanMode {

@@ -1,5 +1,5 @@
+import { Box, type SxProps } from '@mui/material';
 import React from 'react';
-import { Box, SxProps } from '@mui/material';
 
 interface Props {
   sx?: SxProps;

@@ -1,5 +1,5 @@
 import React from 'react';
-import { useScene } from 'src/hooks/useScene';
+import type { useScene } from 'src/hooks/useScene';
 import { Rectangle } from './Rectangle';
 
 interface Props {

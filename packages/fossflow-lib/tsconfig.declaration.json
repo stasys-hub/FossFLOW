@@ -8,9 +8,5 @@
     "outDir": "./dist"
   },
   "exclude": ["node_modules", "./dist", "./docs", "**/*.test.ts", "**/*.test.tsx"],
-  "include": [
-    "src/**/*.ts",
-    "src/**/*.tsx",
-    "src/global.d.ts"
-  ]
-} 
+  "include": ["src/**/*.ts", "src/**/*.tsx", "src/global.d.ts"]
+}

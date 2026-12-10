@@ -1,29 +1,30 @@
-import React, { useState, useCallback, useMemo } from 'react';
-import { Menu, Typography, Divider, Card } from '@mui/material';
 import {
-  Menu as MenuIcon,
-  GitHub as GitHubIcon,
-  DataObject as ExportJsonIcon,
-  ImageOutlined as ExportImageIcon,
-  FolderOpen as FolderOpenIcon,
   DeleteOutline as DeleteOutlineIcon,
-  Undo as UndoIcon,
+  ImageOutlined as ExportImageIcon,
+  DataObject as ExportJsonIcon,
+  FolderOpen as FolderOpenIcon,
+  GitHub as GitHubIcon,
+  Menu as MenuIcon,
   Redo as RedoIcon,
-  Settings as SettingsIcon
+  Settings as SettingsIcon,
+  Undo as UndoIcon
 } from '@mui/icons-material';
-import { UiElement } from 'src/components/UiElement/UiElement';
+import { Card, Divider, Menu, Typography } from '@mui/material';
+import type React from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { IconButton } from 'src/components/IconButton/IconButton';
-import { useUiStateStore } from 'src/stores/uiStateStore';
-import {
-  exportAsJSON,
-  exportAsCompactJSON,
-  transformFromCompactFormat
-} from 'src/utils/exportOptions';
-import { modelFromModelStore } from 'src/utils';
+import { UiElement } from 'src/components/UiElement/UiElement';
+import { useHistory } from 'src/hooks/useHistory';
 import { useInitialDataManager } from 'src/hooks/useInitialDataManager';
 import { useModelStore } from 'src/stores/modelStore';
-import { useHistory } from 'src/hooks/useHistory';
+import { useUiStateStore } from 'src/stores/uiStateStore';
 import { DialogTypeEnum } from 'src/types/ui';
+import { modelFromModelStore } from 'src/utils';
+import {
+  exportAsCompactJSON,
+  exportAsJSON,
+  transformFromCompactFormat
+} from 'src/utils/exportOptions';
 import { MenuItem } from './MenuItem';
 
 export const MainMenu = () => {
@@ -178,19 +179,11 @@ export const MainMenu = () => {
       >
         <Card sx={{ py: 1 }}>
           {/* Undo/Redo Section */}
-          <MenuItem
-            onClick={handleUndo}
-            Icon={<UndoIcon />}
-            disabled={!canUndo}
-          >
+          <MenuItem onClick={handleUndo} Icon={<UndoIcon />} disabled={!canUndo}>
             Undo
           </MenuItem>
 
-          <MenuItem
-            onClick={handleRedo}
-            Icon={<RedoIcon />}
-            disabled={!canRedo}
-          >
+          <MenuItem onClick={handleRedo} Icon={<RedoIcon />} disabled={!canRedo}>
             Redo
           </MenuItem>
 

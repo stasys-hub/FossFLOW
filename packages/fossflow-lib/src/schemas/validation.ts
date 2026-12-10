@@ -1,11 +1,4 @@
-import type {
-  Model,
-  ModelItem,
-  Connector,
-  ConnectorAnchor,
-  View,
-  Rectangle
-} from 'src/types';
+import type { Connector, ConnectorAnchor, Model, ModelItem, Rectangle, View } from 'src/types';
 import { getAllAnchors, getItemByIdOrThrow } from 'src/utils';
 
 type IssueType =
@@ -164,8 +157,7 @@ export const validateConnector = (
           view: ctx.view.id,
           color: connector.color
         },
-        message:
-          'Connector references a color that does not exist in the model.'
+        message: 'Connector references a color that does not exist in the model.'
       });
     }
   }
@@ -214,8 +206,7 @@ export const validateRectangle = (
           view: ctx.view.id,
           color: rectangle.color
         },
-        message:
-          'Rectangle references a color that does not exist in the model.'
+        message: 'Rectangle references a color that does not exist in the model.'
       });
     }
   }
@@ -261,8 +252,7 @@ export const validateView = (view: View, ctx: { model: Model }): Issue[] => {
           modelItem: viewItem.id,
           view: view.id
         },
-        message:
-          'Invalid item in view.  The item references a non-existant item in the model.'
+        message: 'Invalid item in view.  The item references a non-existant item in the model.'
       });
     }
   });
@@ -289,8 +279,7 @@ export const validateModelItem = (
         modelItem: modelItem.id,
         icon: modelItem.icon
       },
-      message:
-        'Invalid item found in the model.  The item references an icon that does not exist.'
+      message: 'Invalid item found in the model.  The item references an icon that does not exist.'
     });
   }
 

@@ -1,4 +1,4 @@
-import { Colors } from 'src/types';
+import type { Colors } from 'src/types';
 
 export const colors: Colors = [
   {

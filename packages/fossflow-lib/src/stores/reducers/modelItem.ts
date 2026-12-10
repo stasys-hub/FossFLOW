@@ -1,13 +1,9 @@
 import { produce } from 'immer';
-import { ModelItem } from 'src/types';
+import type { ModelItem } from 'src/types';
 import { getItemByIdOrThrow } from 'src/utils';
-import { State } from './types';
+import type { State } from './types';
 
-export const updateModelItem = (
-  id: string,
-  updates: Partial<ModelItem>,
-  state: State
-): State => {
+export const updateModelItem = (id: string, updates: Partial<ModelItem>, state: State): State => {
   const modelItem = getItemByIdOrThrow(state.model.items, id);
 
   const newState = produce(state, (draft) => {
@@ -17,10 +13,7 @@ export const updateModelItem = (
   return newState;
 };
 
-export const createModelItem = (
-  newModelItem: ModelItem,
-  state: State
-): State => {
+export const createModelItem = (newModelItem: ModelItem, state: State): State => {
   const newState = produce(state, (draft) => {
     draft.model.items.push(newModelItem);
   });

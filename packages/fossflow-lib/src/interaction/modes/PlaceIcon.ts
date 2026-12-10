@@ -1,7 +1,7 @@
 import { produce } from 'immer';
-import { ModeActions } from 'src/types';
-import { generateId, getItemAtTile, findNearestUnoccupiedTile } from 'src/utils';
 import { VIEW_ITEM_DEFAULTS } from 'src/config';
+import type { ModeActions } from 'src/types';
+import { findNearestUnoccupiedTile, generateId, getItemAtTile } from 'src/utils';
 
 export const PlaceIcon: ModeActions = {
   mousemove: () => {},
@@ -28,10 +28,7 @@ export const PlaceIcon: ModeActions = {
 
     if (uiState.mode.id !== null) {
       // Find the nearest unoccupied tile to the target position
-      const targetTile = findNearestUnoccupiedTile(
-        uiState.mouse.position.tile,
-        scene
-      );
+      const targetTile = findNearestUnoccupiedTile(uiState.mouse.position.tile, scene);
 
       // Place the icon on the nearest unoccupied tile
       if (targetTile) {

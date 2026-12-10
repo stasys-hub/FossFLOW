@@ -1,11 +1,7 @@
 import { model as modelFixture } from 'src/fixtures/model';
-import { ModelItem } from 'src/types';
+import type { ModelItem } from 'src/types';
 import { getItemByIdOrThrow } from 'src/utils';
-import {
-  createModelItem,
-  updateModelItem,
-  deleteModelItem
-} from '../modelItem';
+import { createModelItem, deleteModelItem, updateModelItem } from '../modelItem';
 
 const scene = {
   connectors: {},
@@ -24,9 +20,7 @@ describe('Model item reducers works correctly', () => {
       scene
     });
 
-    expect(newState.model.items[newState.model.items.length - 1]).toStrictEqual(
-      newItem
-    );
+    expect(newState.model.items[newState.model.items.length - 1]).toStrictEqual(newItem);
   });
 
   test('Item is updated correctly', () => {

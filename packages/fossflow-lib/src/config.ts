@@ -1,14 +1,14 @@
-import {
-  Size,
+import type {
+  Colors,
+  Connector,
+  Icon,
   InitialData,
   MainMenuOptions,
-  Icon,
-  Connector,
-  TextBox,
-  ViewItem,
-  View,
   Rectangle,
-  Colors
+  Size,
+  TextBox,
+  View,
+  ViewItem
 } from 'src/types';
 import { CoordsUtils } from 'src/utils';
 import { customVars } from './styles/theme';
@@ -31,9 +31,7 @@ export const DEFAULT_COLOR: Colors[0] = {
 
 export const DEFAULT_FONT_FAMILY = 'Roboto, Arial, sans-serif';
 
-export const VIEW_DEFAULTS: Required<
-  Omit<View, 'id' | 'description' | 'lastUpdated'>
-> = {
+export const VIEW_DEFAULTS: Required<Omit<View, 'id' | 'description' | 'lastUpdated'>> = {
   name: 'Untitled view',
   items: [],
   connectors: [],
@@ -66,9 +64,7 @@ export const TEXTBOX_DEFAULTS: Required<Omit<TextBox, 'id' | 'tile'>> = {
 export const TEXTBOX_PADDING = 0.2;
 export const TEXTBOX_FONT_WEIGHT = 'bold';
 
-export const RECTANGLE_DEFAULTS: Required<
-  Omit<Rectangle, 'id' | 'from' | 'to' | 'color'>
-> = {};
+export const RECTANGLE_DEFAULTS: Required<Omit<Rectangle, 'id' | 'from' | 'to' | 'color'>> = {};
 
 export const ZOOM_INCREMENT = 0.2;
 export const MIN_ZOOM = 0.2;

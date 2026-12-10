@@ -1,5 +1,5 @@
-import React, { useMemo } from 'react';
 import { Box } from '@mui/material';
+import React, { useMemo } from 'react';
 import { useDiagramUtils } from 'src/hooks/useDiagramUtils';
 
 const BORDER_WIDTH = 6;

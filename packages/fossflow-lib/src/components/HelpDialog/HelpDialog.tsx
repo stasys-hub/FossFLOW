@@ -1,22 +1,22 @@
-import React from 'react';
+import { Close as CloseIcon } from '@mui/icons-material';
 import {
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
+  Box,
   Button,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  Divider,
+  Paper,
   Table,
   TableBody,
   TableCell,
   TableContainer,
   TableHead,
   TableRow,
-  Paper,
-  Typography,
-  Box,
-  Divider
+  Typography
 } from '@mui/material';
-import { Close as CloseIcon } from '@mui/icons-material';
+import React from 'react';
 import { useUiStateStore } from 'src/stores/uiStateStore';
 import { DialogTypeEnum } from 'src/types/ui';
 
@@ -233,9 +233,8 @@ export const HelpDialog = () => {
 
         <Box sx={{ mt: 3, p: 2, bgcolor: 'info.light', borderRadius: 1 }}>
           <Typography variant="body2" color="info.contrastText">
-            <strong>Note:</strong> Keyboard shortcuts are disabled when typing
-            in input fields, text areas, or content-editable elements to prevent
-            conflicts.
+            <strong>Note:</strong> Keyboard shortcuts are disabled when typing in input fields, text
+            areas, or content-editable elements to prevent conflicts.
           </Typography>
         </Box>
       </DialogContent>

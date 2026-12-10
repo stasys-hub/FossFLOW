@@ -1,13 +1,13 @@
 import React, { useMemo } from 'react';
-import { Coords, AnchorPosition } from 'src/types';
 import { Svg } from 'src/components/Svg/Svg';
 import { TRANSFORM_CONTROLS_COLOR } from 'src/config';
 import { useIsoProjection } from 'src/hooks/useIsoProjection';
+import type { AnchorPosition, Coords } from 'src/types';
 import {
+  convertBoundsToNamedAnchors,
   getBoundingBox,
-  outermostCornerPositions,
   getTilePosition,
-  convertBoundsToNamedAnchors
+  outermostCornerPositions
 } from 'src/utils';
 import { TransformAnchor } from './TransformAnchor';
 
@@ -30,22 +30,20 @@ export const TransformControls = ({ from, to, onAnchorMouseDown }: Props) => {
 
     const corners = getBoundingBox([from, to]);
     const namedCorners = convertBoundsToNamedAnchors(corners);
-    const cornerPositions = Object.entries(namedCorners).map(
-      ([key, value], i) => {
-        const position = getTilePosition({
-          tile: value,
-          origin: outermostCornerPositions[i]
-        });
+    const cornerPositions = Object.entries(namedCorners).map(([key, value], i) => {
+      const position = getTilePosition({
+        tile: value,
+        origin: outermostCornerPositions[i]
+      });
 
-        return {
-          key: key as AnchorPosition,
-          position,
-          onMouseDown: () => {
-            onAnchorMouseDown(key as AnchorPosition);
-          }
-        };
-      }
-    );
+      return {
+        key: key as AnchorPosition,
+        position,
+        onMouseDown: () => {
+          onAnchorMouseDown(key as AnchorPosition);
+        }
+      };
+    });
 
     return cornerPositions;
   }, [onAnchorMouseDown, from, to]);
@@ -72,13 +70,7 @@ export const TransformControls = ({ from, to, onAnchorMouseDown }: Props) => {
       </Svg>
 
       {anchors.map(({ key, position, onMouseDown }) => {
-        return (
-          <TransformAnchor
-            key={key}
-            position={position}
-            onMouseDown={onMouseDown}
-          />
-        );
+        return <TransformAnchor key={key} position={position} onMouseDown={onMouseDown} />;
       })}
     </>
   );

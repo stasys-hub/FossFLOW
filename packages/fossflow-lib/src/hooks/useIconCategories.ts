@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
-import { IconCollectionStateWithIcons } from 'src/types';
-import { useUiStateStore } from 'src/stores/uiStateStore';
 import { useModelStore } from 'src/stores/modelStore';
+import { useUiStateStore } from 'src/stores/uiStateStore';
+import type { IconCollectionStateWithIcons } from 'src/types';
 
 export const useIconCategories = () => {
   const icons = useModelStore((state) => {

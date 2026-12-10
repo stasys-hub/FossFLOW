@@ -1,5 +1,5 @@
-import React from 'react';
-import { Card, SxProps } from '@mui/material';
+import { Card, type SxProps } from '@mui/material';
+import type React from 'react';
 
 interface Props {
   children: React.ReactNode;

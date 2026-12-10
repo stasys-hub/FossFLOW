@@ -1,4 +1,4 @@
-import { StoreApi } from 'zustand';
+import type { StoreApi } from 'zustand';
 import type { Coords, Rect, Size } from './common';
 
 export const tileOriginOptions = {

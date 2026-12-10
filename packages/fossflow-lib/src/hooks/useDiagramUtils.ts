@@ -1,12 +1,12 @@
 import { useCallback } from 'react';
-import { useUiStateStore } from 'src/stores/uiStateStore';
-import { Size, Coords } from 'src/types';
-import {
-  getUnprojectedBounds as getUnprojectedBoundsUtil,
-  getFitToViewParams as getFitToViewParamsUtil,
-  CoordsUtils
-} from 'src/utils';
 import { useScene } from 'src/hooks/useScene';
+import { useUiStateStore } from 'src/stores/uiStateStore';
+import type { Coords, Size } from 'src/types';
+import {
+  CoordsUtils,
+  getFitToViewParams as getFitToViewParamsUtil,
+  getUnprojectedBounds as getUnprojectedBoundsUtil
+} from 'src/utils';
 import { useResizeObserver } from './useResizeObserver';
 
 export const useDiagramUtils = () => {

@@ -1,6 +1,6 @@
-import { Coords, Size, Scroll } from 'src/types';
-import { CoordsUtils, SizeUtils } from 'src/utils';
 import { PROJECTED_TILE_SIZE } from 'src/config';
+import type { Coords, Scroll, Size } from 'src/types';
+import { CoordsUtils, SizeUtils } from 'src/utils';
 import { getGridSubset, isWithinBounds, screenToIso } from '../renderer';
 
 const getRendererSize = (tileSize: Size, zoom: number = 1): Size => {

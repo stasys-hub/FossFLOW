@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
-import { getItemById } from 'src/utils';
 import { useScene } from 'src/hooks/useScene';
+import { getItemById } from 'src/utils';
 
 export const useTextBox = (id: string) => {
   const { textBoxes } = useScene();

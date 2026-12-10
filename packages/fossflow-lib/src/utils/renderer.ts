@@ -1,44 +1,44 @@
 import { produce } from 'immer';
 import {
-  UNPROJECTED_TILE_SIZE,
-  PROJECTED_TILE_SIZE,
-  ZOOM_INCREMENT,
-  MAX_ZOOM,
-  MIN_ZOOM,
-  TEXTBOX_PADDING,
   CONNECTOR_SEARCH_OFFSET,
   DEFAULT_FONT_FAMILY,
+  MAX_ZOOM,
+  MIN_ZOOM,
+  PROJECT_BOUNDING_BOX_PADDING,
+  PROJECTED_TILE_SIZE,
   TEXTBOX_DEFAULTS,
   TEXTBOX_FONT_WEIGHT,
-  PROJECT_BOUNDING_BOX_PADDING
+  TEXTBOX_PADDING,
+  UNPROJECTED_TILE_SIZE,
+  ZOOM_INCREMENT
 } from 'src/config';
+import type { useScene } from 'src/hooks/useScene';
 import {
-  Coords,
-  TileOrigin,
-  Connector,
-  Size,
-  Scroll,
-  Mouse,
-  ConnectorAnchor,
-  ItemReference,
-  Rect,
+  type AnchorPosition,
+  type BoundingBox,
+  type Connector,
+  type ConnectorAnchor,
+  type Coords,
+  type ItemReference,
+  type Mouse,
   ProjectionOrientationEnum,
-  BoundingBox,
-  TextBox,
-  SlimMouseEvent,
-  View,
-  AnchorPosition
+  type Rect,
+  type Scroll,
+  type Size,
+  type SlimMouseEvent,
+  type TextBox,
+  type TileOrigin,
+  type View
 } from 'src/types';
 import {
   CoordsUtils,
-  SizeUtils,
   clamp,
-  roundToOneDecimalPlace,
   findPath,
-  toPx,
-  getItemByIdOrThrow
+  getItemByIdOrThrow,
+  roundToOneDecimalPlace,
+  SizeUtils,
+  toPx
 } from 'src/utils';
-import { useScene } from 'src/hooks/useScene';
 
 interface ScreenToIso {
   mouse: Coords;
@@ -48,12 +48,7 @@ interface ScreenToIso {
 }
 
 // converts a mouse position to a tile position
-export const screenToIso = ({
-  mouse,
-  zoom,
-  scroll,
-  rendererSize
-}: ScreenToIso) => {
+export const screenToIso = ({ mouse, zoom, scroll, rendererSize }: ScreenToIso) => {
   const projectedTileSize = SizeUtils.multiply(PROJECTED_TILE_SIZE, zoom);
   const halfW = projectedTileSize.width / 2;
   const halfH = projectedTileSize.height / 2;
@@ -82,10 +77,7 @@ interface GetTilePosition {
   origin?: TileOrigin;
 }
 
-export const getTilePosition = ({
-  tile,
-  origin = 'CENTER'
-}: GetTilePosition) => {
+export const getTilePosition = ({ tile, origin = 'CENTER' }: GetTilePosition) => {
   const halfW = PROJECTED_TILE_SIZE.width / 2;
   const halfH = PROJECTED_TILE_SIZE.height / 2;
 
@@ -203,9 +195,7 @@ export const getBoundingBoxSize = (boundingBox: Coords[]): Size => {
 
 const isoProjectionBaseValues = [0.707, -0.409, 0.707, 0.409, 0, -0.816];
 
-export const getIsoMatrix = (
-  orientation?: keyof typeof ProjectionOrientationEnum
-) => {
+export const getIsoMatrix = (orientation?: keyof typeof ProjectionOrientationEnum) => {
   switch (orientation) {
     case ProjectionOrientationEnum.Y:
       return produce(isoProjectionBaseValues, (draft) => {
@@ -218,9 +208,7 @@ export const getIsoMatrix = (
   }
 };
 
-export const getIsoProjectionCss = (
-  orientation?: keyof typeof ProjectionOrientationEnum
-) => {
+export const getIsoProjectionCss = (orientation?: keyof typeof ProjectionOrientationEnum) => {
   const matrixTransformValues = getIsoMatrix(orientation);
 
   return `matrix(${matrixTransformValues.join(', ')})`;
@@ -336,10 +324,7 @@ interface NormalisePositionFromOrigin {
   origin: Coords;
 }
 
-export const normalisePositionFromOrigin = ({
-  position,
-  origin
-}: NormalisePositionFromOrigin) => {
+export const normalisePositionFromOrigin = ({ position, origin }: NormalisePositionFromOrigin) => {
   return CoordsUtils.subtract(origin, position);
 };
 
@@ -356,9 +341,7 @@ export const getConnectorPath = ({
   rectangle: Rect;
 } => {
   if (anchors.length < 2)
-    throw new Error(
-      `Connector needs at least two anchors (receieved: ${anchors.length})`
-    );
+    throw new Error(`Connector needs at least two anchors (receieved: ${anchors.length})`);
 
   const anchorPosition = anchors.map((anchor) => {
     return getAnchorTile(anchor, view);
@@ -380,29 +363,23 @@ export const getConnectorPath = ({
     });
   });
 
-  const tiles = positionsNormalisedFromSearchArea.reduce<Coords[]>(
-    (acc, position, i) => {
-      if (i === 0) return acc;
+  const tiles = positionsNormalisedFromSearchArea.reduce<Coords[]>((acc, position, i) => {
+    if (i === 0) return acc;
 
-      const prev = positionsNormalisedFromSearchArea[i - 1];
-      const path = findPath({
-        from: prev,
-        to: position,
-        gridSize: searchAreaSize
-      });
+    const prev = positionsNormalisedFromSearchArea[i - 1];
+    const path = findPath({
+      from: prev,
+      to: position,
+      gridSize: searchAreaSize
+    });
 
-      return [...acc, ...path];
-    },
-    []
-  );
+    return [...acc, ...path];
+  }, []);
 
   return { tiles, rectangle };
 };
 
-type GetRectangleFromSize = (
-  from: Coords,
-  size: Size
-) => { from: Coords; to: Coords };
+type GetRectangleFromSize = (from: Coords, size: Size) => { from: Coords; to: Coords };
 
 export const getRectangleFromSize: GetRectangleFromSize = (from, size) => {
   return {
@@ -417,10 +394,7 @@ export const hasMovedTile = (mouse: Mouse) => {
   return !CoordsUtils.isEqual(mouse.delta.tile, CoordsUtils.zero());
 };
 
-export const connectorPathTileToGlobal = (
-  tile: Coords,
-  origin: Coords
-): Coords => {
+export const connectorPathTileToGlobal = (tile: Coords, origin: Coords): Coords => {
   return CoordsUtils.subtract(
     CoordsUtils.subtract(origin, CONNECTOR_SEARCH_OFFSET),
     CoordsUtils.subtract(tile, CONNECTOR_SEARCH_OFFSET)
@@ -446,10 +420,7 @@ interface GetItemAtTile {
   scene: ReturnType<typeof useScene>;
 }
 
-export const getItemAtTile = ({
-  tile,
-  scene
-}: GetItemAtTile): ItemReference | null => {
+export const getItemAtTile = ({ tile, scene }: GetItemAtTile): ItemReference | null => {
   const viewItem = scene.items.find((item) => {
     return CoordsUtils.isEqual(item.tile, tile);
   });
@@ -467,10 +438,7 @@ export const getItemAtTile = ({
       tb.tile,
       {
         x: Math.ceil(textBoxTo.x),
-        y:
-          tb.orientation === 'X'
-            ? Math.ceil(textBoxTo.y)
-            : Math.floor(textBoxTo.y)
+        y: tb.orientation === 'X' ? Math.ceil(textBoxTo.y) : Math.floor(textBoxTo.y)
       }
     ]);
 
@@ -486,10 +454,7 @@ export const getItemAtTile = ({
 
   const connector = scene.connectors.find((con) => {
     return con.path.tiles.find((pathTile) => {
-      const globalPathTile = connectorPathTileToGlobal(
-        pathTile,
-        con.path.rectangle.from
-      );
+      const globalPathTile = connectorPathTileToGlobal(pathTile, con.path.rectangle.from);
 
       return CoordsUtils.isEqual(globalPathTile, tile);
     });
@@ -577,17 +542,11 @@ export const getNodeAtPosition = ({
       });
     }
 
-    const hasSceneSpaceParams = Boolean(
-      rendererSize && zoom && zoom > 0 && scroll
-    );
+    const hasSceneSpaceParams = Boolean(rendererSize && zoom && zoom > 0 && scroll);
     const scenePoint = hasSceneSpaceParams
       ? {
-          x:
-            (screen.x - rendererSize!.width * 0.5 - scroll!.position.x) /
-            zoom!,
-          y:
-            (screen.y - rendererSize!.height * 0.5 - scroll!.position.y) /
-            zoom!
+          x: (screen.x - rendererSize!.width * 0.5 - scroll!.position.x) / zoom!,
+          y: (screen.y - rendererSize!.height * 0.5 - scroll!.position.y) / zoom!
         }
       : null;
 
@@ -596,9 +555,7 @@ export const getNodeAtPosition = ({
     const exactTileNode = candidates.find((item) => {
       return CoordsUtils.isEqual(item.tile, tile);
     });
-    const exactTileOrder = exactTileNode
-      ? -exactTileNode.tile.x - exactTileNode.tile.y
-      : -Infinity;
+    const exactTileOrder = exactTileNode ? -exactTileNode.tile.x - exactTileNode.tile.y : -Infinity;
 
     for (let i = 0; i < candidates.length; i += 1) {
       const node = candidates[i];
@@ -695,9 +652,7 @@ export const getNodeAtPosition = ({
 
 export interface GetItemAtPosition extends GetNodeAtPosition {}
 
-export const getItemAtPosition = (
-  params: GetItemAtPosition
-): ItemReference | null => {
+export const getItemAtPosition = (params: GetItemAtPosition): ItemReference | null => {
   const nodeHit = getNodeAtPosition(params);
   if (nodeHit) {
     return nodeHit;
@@ -746,12 +701,7 @@ export const getTextBoxDimensions = (textBox: TextBox): Size => {
   return { width, height };
 };
 
-export const outermostCornerPositions: TileOrigin[] = [
-  'BOTTOM',
-  'RIGHT',
-  'TOP',
-  'LEFT'
-];
+export const outermostCornerPositions: TileOrigin[] = ['BOTTOM', 'RIGHT', 'TOP', 'LEFT'];
 
 export const convertBoundsToNamedAnchors = (
   boundingBox: BoundingBox
@@ -768,9 +718,7 @@ export const convertBoundsToNamedAnchors = (
 
 export const getAnchorAtTile = (tile: Coords, anchors: ConnectorAnchor[]) => {
   return anchors.find((anchor) => {
-    return Boolean(
-      anchor.ref.tile && CoordsUtils.isEqual(anchor.ref.tile, tile)
-    );
+    return Boolean(anchor.ref.tile && CoordsUtils.isEqual(anchor.ref.tile, tile));
   });
 };
 
@@ -788,10 +736,7 @@ export const getAnchorParent = (anchorId: string, connectors: Connector[]) => {
   return connector;
 };
 
-export const getTileScrollPosition = (
-  tile: Coords,
-  origin?: TileOrigin
-): Coords => {
+export const getTileScrollPosition = (tile: Coords, origin?: TileOrigin): Coords => {
   const tilePosition = getTilePosition({ tile, origin });
 
   return {
@@ -800,10 +745,7 @@ export const getTileScrollPosition = (
   };
 };
 
-export const getConnectorsByViewItem = (
-  viewItemId: string,
-  connectors: Connector[]
-) => {
+export const getConnectorsByViewItem = (viewItemId: string, connectors: Connector[]) => {
   return connectors.filter((connector) => {
     return connector.anchors.find((anchor) => {
       return anchor.ref.item === viewItemId;
@@ -817,7 +759,7 @@ export const getConnectorDirectionIcon = (connectorTiles: Coords[]) => {
   const iconTile = connectorTiles[connectorTiles.length - 2];
   const lastTile = connectorTiles[connectorTiles.length - 1];
 
-  let rotation;
+  let rotation: number | undefined;
 
   if (lastTile.x > iconTile.x) {
     if (lastTile.y > iconTile.y) {
@@ -856,10 +798,7 @@ export const getConnectorDirectionIcon = (connectorTiles: Coords[]) => {
   };
 };
 
-export const getProjectBounds = (
-  view: View,
-  padding = PROJECT_BOUNDING_BOX_PADDING
-): Coords[] => {
+export const getProjectBounds = (view: View, padding = PROJECT_BOUNDING_BOX_PADDING): Coords[] => {
   const itemTiles = view.items.map((item) => {
     return item.tile;
   });
@@ -890,12 +829,7 @@ export const getProjectBounds = (
     ];
   }, []);
 
-  let allTiles = [
-    ...itemTiles,
-    ...connectorTiles,
-    ...rectangleTiles,
-    ...textBoxTiles
-  ];
+  let allTiles = [...itemTiles, ...connectorTiles, ...rectangleTiles, ...textBoxTiles];
 
   if (allTiles.length === 0) {
     const centerTile = CoordsUtils.zero();

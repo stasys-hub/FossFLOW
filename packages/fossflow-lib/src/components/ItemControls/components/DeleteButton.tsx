@@ -1,6 +1,6 @@
-import React from 'react';
 import { DeleteOutlined as DeleteIcon } from '@mui/icons-material';
 import { Button } from '@mui/material';
+import React from 'react';
 
 interface Props {
   onClick: () => void;

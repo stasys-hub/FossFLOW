@@ -1,6 +1,7 @@
-import React, { createContext, useRef, useContext } from 'react';
+import type React from 'react';
+import { createContext, useContext, useRef } from 'react';
+import type { Scene, SceneStore } from 'src/types';
 import { createStore, useStore } from 'zustand';
-import { SceneStore, Scene } from 'src/types';
 
 export interface SceneHistoryState {
   past: Scene[];
@@ -159,9 +160,7 @@ const initialState = () => {
   });
 };
 
-const SceneContext = createContext<ReturnType<typeof initialState> | null>(
-  null
-);
+const SceneContext = createContext<ReturnType<typeof initialState> | null>(null);
 
 interface ProviderProps {
   children: React.ReactNode;
@@ -174,11 +173,7 @@ export const SceneProvider = ({ children }: ProviderProps) => {
     storeRef.current = initialState();
   }
 
-  return (
-    <SceneContext.Provider value={storeRef.current}>
-      {children}
-    </SceneContext.Provider>
-  );
+  return <SceneContext.Provider value={storeRef.current}>{children}</SceneContext.Provider>;
 };
 
 export function useSceneStore<T>(

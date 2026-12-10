@@ -1,5 +1,5 @@
-import React from 'react';
 import { Box } from '@mui/material';
+import React from 'react';
 import { useScene } from 'src/hooks/useScene';
 import { ColorSwatch } from './ColorSwatch';
 

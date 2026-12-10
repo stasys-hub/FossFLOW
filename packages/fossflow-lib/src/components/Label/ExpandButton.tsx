@@ -1,9 +1,6 @@
+import { ExpandLess as ReadLessIcon, ExpandMore as ReadMoreIcon } from '@mui/icons-material';
+import { Button as MuiButton, type SxProps } from '@mui/material';
 import React from 'react';
-import { Button as MuiButton, SxProps } from '@mui/material';
-import {
-  ExpandMore as ReadMoreIcon,
-  ExpandLess as ReadLessIcon
-} from '@mui/icons-material';
 
 interface Props {
   isExpanded: boolean;

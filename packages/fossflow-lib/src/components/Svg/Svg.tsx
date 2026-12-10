@@ -1,5 +1,6 @@
-import React, { useMemo } from 'react';
-import { Size } from 'src/types';
+import type React from 'react';
+import { useMemo } from 'react';
+import type { Size } from 'src/types';
 
 type Props = React.SVGProps<SVGSVGElement> & {
   children: React.ReactNode;
@@ -19,12 +20,7 @@ export const Svg = ({ children, style, viewboxSize, ...rest }: Props) => {
   }, [viewboxSize]);
 
   return (
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      style={style}
-      {...dimensionProps}
-      {...rest}
-    >
+    <svg xmlns="http://www.w3.org/2000/svg" style={style} {...dimensionProps} {...rest}>
       {children}
     </svg>
   );

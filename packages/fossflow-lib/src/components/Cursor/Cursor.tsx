@@ -1,9 +1,9 @@
-import React from 'react';
-import chroma from 'chroma-js';
 import { useTheme } from '@mui/material';
+import chroma from 'chroma-js';
+import React from 'react';
 import { IsoTileArea } from 'src/components/IsoTileArea/IsoTileArea';
-import { useUiStateStore } from 'src/stores/uiStateStore';
 import { useScene } from 'src/hooks/useScene';
+import { useUiStateStore } from 'src/stores/uiStateStore';
 
 export const Cursor = () => {
   const theme = useTheme();
@@ -28,11 +28,7 @@ export const Cursor = () => {
     : null;
 
   const tile = hoveredNode ? hoveredNode.tile : mouseTile;
-  const fillAlpha = hoveredNode
-    ? modeType === 'CONNECTOR'
-      ? 0.65
-      : 0.55
-    : 0.4;
+  const fillAlpha = hoveredNode ? (modeType === 'CONNECTOR' ? 0.65 : 0.55) : 0.4;
 
   return (
     <IsoTileArea

@@ -28,10 +28,7 @@ describe('iconsSchema', () => {
     expect(iconsSchema.safeParse(valid).success).toBe(true);
   });
   it('fails if any icon is invalid', () => {
-    const invalid = [
-      { id: 'icon1', name: 'Icon', url: 'http://test.com' },
-      { name: 'MissingId' }
-    ];
+    const invalid = [{ id: 'icon1', name: 'Icon', url: 'http://test.com' }, { name: 'MissingId' }];
     const result = iconsSchema.safeParse(invalid);
     expect(result.success).toBe(false);
     if (!result.success) {

@@ -1,11 +1,11 @@
-import React, { useLayoutEffect, useRef } from 'react';
 import { Box } from '@mui/material';
-import { Size } from 'src/types';
+import React, { useLayoutEffect, useRef } from 'react';
 import gridTileSvg from 'src/assets/grid-tile-bg.svg';
-import { useUiStateStore } from 'src/stores/uiStateStore';
 import { PROJECTED_TILE_SIZE } from 'src/config';
-import { SizeUtils } from 'src/utils/SizeUtils';
 import { useResizeObserver } from 'src/hooks/useResizeObserver';
+import { useUiStateStore } from 'src/stores/uiStateStore';
+import type { Size } from 'src/types';
+import { SizeUtils } from 'src/utils/SizeUtils';
 
 export const Grid = React.memo(() => {
   const elementRef = useRef<HTMLDivElement>(null);

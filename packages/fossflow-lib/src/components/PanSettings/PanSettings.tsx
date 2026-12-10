@@ -1,13 +1,5 @@
+import { Box, Divider, FormControlLabel, Paper, Slider, Switch, Typography } from '@mui/material';
 import React from 'react';
-import {
-  Box,
-  Typography,
-  FormControlLabel,
-  Switch,
-  Slider,
-  Paper,
-  Divider
-} from '@mui/material';
 import { useUiStateStore } from 'src/stores/uiStateStore';
 
 export const PanSettings = () => {
@@ -35,12 +27,12 @@ export const PanSettings = () => {
       <Typography variant="h6" gutterBottom>
         Pan Settings
       </Typography>
-      
+
       <Paper sx={{ p: 2, mb: 2 }}>
         <Typography variant="subtitle2" gutterBottom>
           Mouse Pan Options
         </Typography>
-        
+
         <FormControlLabel
           control={
             <Switch
@@ -50,7 +42,7 @@ export const PanSettings = () => {
           }
           label="Click and drag on empty area"
         />
-        
+
         <FormControlLabel
           control={
             <Switch
@@ -60,7 +52,7 @@ export const PanSettings = () => {
           }
           label="Middle click and drag"
         />
-        
+
         <FormControlLabel
           control={
             <Switch
@@ -70,7 +62,7 @@ export const PanSettings = () => {
           }
           label="Right click and drag"
         />
-        
+
         <FormControlLabel
           control={
             <Switch
@@ -80,7 +72,7 @@ export const PanSettings = () => {
           }
           label="Ctrl + click and drag"
         />
-        
+
         <FormControlLabel
           control={
             <Switch
@@ -96,7 +88,7 @@ export const PanSettings = () => {
         <Typography variant="subtitle2" gutterBottom>
           Keyboard Pan Options
         </Typography>
-        
+
         <FormControlLabel
           control={
             <Switch
@@ -106,33 +98,27 @@ export const PanSettings = () => {
           }
           label="Arrow keys"
         />
-        
+
         <FormControlLabel
           control={
-            <Switch
-              checked={panSettings.wasdPan}
-              onChange={() => handleToggle('wasdPan')}
-            />
+            <Switch checked={panSettings.wasdPan} onChange={() => handleToggle('wasdPan')} />
           }
           label="WASD keys"
         />
-        
+
         <FormControlLabel
           control={
-            <Switch
-              checked={panSettings.ijklPan}
-              onChange={() => handleToggle('ijklPan')}
-            />
+            <Switch checked={panSettings.ijklPan} onChange={() => handleToggle('ijklPan')} />
           }
           label="IJKL keys"
         />
-        
+
         <Divider sx={{ my: 2 }} />
-        
+
         <Typography variant="subtitle2" gutterBottom>
           Keyboard Pan Speed
         </Typography>
-        
+
         <Box sx={{ px: 2 }}>
           <Slider
             value={panSettings.keyboardPanSpeed}

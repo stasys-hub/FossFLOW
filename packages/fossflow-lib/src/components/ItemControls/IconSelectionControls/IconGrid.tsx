@@ -1,6 +1,6 @@
+import { Box, Grid } from '@mui/material';
 import React from 'react';
-import { Icon as IconI } from 'src/types';
-import { Grid, Box } from '@mui/material';
+import type { Icon as IconI } from 'src/types';
 import { Icon } from './Icon';
 
 interface Props {
@@ -12,7 +12,14 @@ interface Props {
   onHover?: (index: number) => void;
 }
 
-export const IconGrid = ({ icons, onMouseDown, onClick, onDoubleClick, hoveredIndex, onHover }: Props) => {
+export const IconGrid = ({
+  icons,
+  onMouseDown,
+  onClick,
+  onDoubleClick,
+  hoveredIndex,
+  onHover
+}: Props) => {
   return (
     <Grid container>
       {icons.map((icon, index) => {

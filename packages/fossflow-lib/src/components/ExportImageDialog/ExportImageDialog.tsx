@@ -1,37 +1,31 @@
-import React, {
-  useRef,
-  useEffect,
-  useMemo,
-  useCallback,
-  useState
-} from 'react';
 import {
+  Alert,
+  Box,
+  Button,
+  Checkbox,
   Dialog,
   DialogContent,
   DialogTitle,
-  Box,
-  Button,
-  Stack,
-  Alert,
-  Checkbox,
   FormControlLabel,
+  Stack,
   Typography
 } from '@mui/material';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ColorPicker } from 'src/components/ColorSelector/ColorPicker';
+import { Loader } from 'src/components/Loader/Loader';
+import { useDiagramUtils } from 'src/hooks/useDiagramUtils';
+import { Isoflow } from 'src/Isoflow';
 import { useModelStore } from 'src/stores/modelStore';
+import { useUiStateStore } from 'src/stores/uiStateStore';
+import { customVars } from 'src/styles/theme';
+import type { ModelStore } from 'src/types';
 import {
-  exportAsImage,
-  downloadFile as downloadFileUtil,
   base64ToBlob,
+  downloadFile as downloadFileUtil,
+  exportAsImage,
   generateGenericFilename,
   modelFromModelStore
 } from 'src/utils';
-import { ModelStore } from 'src/types';
-import { useDiagramUtils } from 'src/hooks/useDiagramUtils';
-import { useUiStateStore } from 'src/stores/uiStateStore';
-import { Isoflow } from 'src/Isoflow';
-import { Loader } from 'src/components/Loader/Loader';
-import { customVars } from 'src/styles/theme';
-import { ColorPicker } from 'src/components/ColorSelector/ColorPicker';
 
 interface Props {
   quality?: number;
@@ -132,12 +126,8 @@ export const ExportImageDialog = ({ onClose, quality = 1.5 }: Props) => {
       <DialogContent>
         <Stack spacing={2}>
           <Alert severity="info">
-            <strong>
-              Certain browsers may not support exporting images properly.
-            </strong>{' '}
-            <br />
-            For best results, please use the latest version of either Chrome or
-            Firefox.
+            <strong>Certain browsers may not support exporting images properly.</strong> <br />
+            For best results, please use the latest version of either Chrome or Firefox.
           </Alert>
 
           {!imageData && (
@@ -225,10 +215,7 @@ export const ExportImageDialog = ({ onClose, quality = 1.5 }: Props) => {
                 <FormControlLabel
                   label="Background color"
                   control={
-                    <ColorPicker
-                      value={backgroundColor}
-                      onChange={handleBackgroundColorChange}
-                    />
+                    <ColorPicker value={backgroundColor} onChange={handleBackgroundColorChange} />
                   }
                 />
               </Box>
@@ -245,9 +232,7 @@ export const ExportImageDialog = ({ onClose, quality = 1.5 }: Props) => {
             )}
           </Stack>
 
-          {exportError && (
-            <Alert severity="error">Could not export image</Alert>
-          )}
+          {exportError && <Alert severity="error">Could not export image</Alert>}
         </Stack>
       </DialogContent>
     </Dialog>

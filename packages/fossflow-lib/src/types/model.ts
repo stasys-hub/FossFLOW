@@ -1,21 +1,21 @@
-import z from 'zod';
-import {
+import type {
+  anchorSchema,
+  colorsSchema,
+  connectorSchema,
+  connectorStyleOptions,
   iconSchema,
-  modelSchema,
+  iconsSchema,
   modelItemSchema,
   modelItemsSchema,
-  viewsSchema,
-  viewSchema,
-  viewItemSchema,
-  connectorSchema,
-  iconsSchema,
-  colorsSchema,
-  anchorSchema,
-  textBoxSchema,
+  modelSchema,
   rectangleSchema,
-  connectorStyleOptions
+  textBoxSchema,
+  viewItemSchema,
+  viewSchema,
+  viewsSchema
 } from 'src/schemas';
-import { StoreApi } from 'zustand';
+import type z from 'zod';
+import type { StoreApi } from 'zustand';
 
 export { connectorStyleOptions } from 'src/schemas';
 export type Model = z.infer<typeof modelSchema>;
@@ -41,11 +41,11 @@ export type ModelStore = Model & {
 };
 
 export type {
-  ModelStoreWithHistory,
-  HistoryState as ModelHistoryState
+  HistoryState as ModelHistoryState,
+  ModelStoreWithHistory
 } from 'src/stores/modelStore';
 
 export type {
-  SceneStoreWithHistory,
-  SceneHistoryState
+  SceneHistoryState,
+  SceneStoreWithHistory
 } from 'src/stores/sceneStore';

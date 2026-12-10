@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
-import { getTextBoxEndTile } from 'src/utils';
 import { useTextBox } from 'src/hooks/useTextBox';
+import { getTextBoxEndTile } from 'src/utils';
 import { TransformControls } from './TransformControls';
 
 interface Props {

@@ -1,17 +1,27 @@
-import React, { useCallback, useRef, useState } from 'react';
-import { Stack, Alert, IconButton as MUIIconButton, Box, Button, FormControlLabel, Checkbox, Typography } from '@mui/material';
+import { Close as CloseIcon, FileUpload as FileUploadIcon } from '@mui/icons-material';
+import {
+  Alert,
+  Box,
+  Button,
+  Checkbox,
+  FormControlLabel,
+  IconButton as MUIIconButton,
+  Stack,
+  Typography
+} from '@mui/material';
+import type React from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { ControlsContainer } from 'src/components/ItemControls/components/ControlsContainer';
-import { useUiStateStore } from 'src/stores/uiStateStore';
-import { useModelStore } from 'src/stores/modelStore';
-import { Icon } from 'src/types';
 import { Section } from 'src/components/ItemControls/components/Section';
 import { Searchbox } from 'src/components/ItemControls/IconSelectionControls/Searchbox';
-import { useIconFiltering } from 'src/hooks/useIconFiltering';
 import { useIconCategories } from 'src/hooks/useIconCategories';
-import { Close as CloseIcon, FileUpload as FileUploadIcon } from '@mui/icons-material';
-import { Icons } from './Icons';
-import { IconGrid } from './IconGrid';
+import { useIconFiltering } from 'src/hooks/useIconFiltering';
+import { useModelStore } from 'src/stores/modelStore';
+import { useUiStateStore } from 'src/stores/uiStateStore';
+import type { Icon } from 'src/types';
 import { generateId } from 'src/utils';
+import { IconGrid } from './IconGrid';
+import { Icons } from './Icons';
 
 export const IconSelectionControls = () => {
   const uiStateActions = useUiStateStore((state) => {
@@ -45,122 +55,125 @@ export const IconSelectionControls = () => {
     fileInputRef.current?.click();
   }, []);
 
-  const handleFileSelect = useCallback(async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const files = event.target.files;
-    if (!files || files.length === 0) return;
+  const handleFileSelect = useCallback(
+    async (event: React.ChangeEvent<HTMLInputElement>) => {
+      const files = event.target.files;
+      if (!files || files.length === 0) return;
 
-    const newIcons: Icon[] = [];
-    const existingNames = new Set(currentIcons.map(icon => icon.name.toLowerCase()));
+      const newIcons: Icon[] = [];
+      const existingNames = new Set(currentIcons.map((icon) => icon.name.toLowerCase()));
 
-    for (let i = 0; i < files.length; i++) {
-      const file = files[i];
-      
-      // Check if file is an image
-      if (!file.type.startsWith('image/')) {
-        console.warn(`Skipping non-image file: ${file.name}`);
-        continue;
-      }
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
 
-      // Generate unique name
-      let baseName = file.name.replace(/\.[^/.]+$/, ''); // Remove extension
-      let finalName = baseName;
-      let counter = 1;
-      
-      while (existingNames.has(finalName.toLowerCase())) {
-        finalName = `${baseName}_${counter}`;
-        counter++;
-      }
-      
-      existingNames.add(finalName.toLowerCase());
+        // Check if file is an image
+        if (!file.type.startsWith('image/')) {
+          console.warn(`Skipping non-image file: ${file.name}`);
+          continue;
+        }
 
-      // Load and scale the image
-      const dataUrl = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = async (e) => {
-          const originalDataUrl = e.target?.result as string;
-          
-          // For SVG files, use as-is since they scale naturally
-          if (file.type === 'image/svg+xml') {
-            resolve(originalDataUrl);
-            return;
-          }
-          
-          // For raster images, scale them to fit in a square bounding box
-          const img = new Image();
-          img.onload = () => {
-            // Create canvas for scaling
-            const canvas = document.createElement('canvas');
-            const ctx = canvas.getContext('2d');
-            if (!ctx) {
-              resolve(originalDataUrl); // Fallback to original
+        // Generate unique name
+        const baseName = file.name.replace(/\.[^/.]+$/, ''); // Remove extension
+        let finalName = baseName;
+        let counter = 1;
+
+        while (existingNames.has(finalName.toLowerCase())) {
+          finalName = `${baseName}_${counter}`;
+          counter++;
+        }
+
+        existingNames.add(finalName.toLowerCase());
+
+        // Load and scale the image
+        const dataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = async (e) => {
+            const originalDataUrl = e.target?.result as string;
+
+            // For SVG files, use as-is since they scale naturally
+            if (file.type === 'image/svg+xml') {
+              resolve(originalDataUrl);
               return;
             }
-            
-            // Use a square target size for consistent display
-            // This ensures all icons have the same bounding box
-            const TARGET_SIZE = 128; // Square size for consistency
-            
-            // Calculate scaling to fit within square while maintaining aspect ratio
-            // Remove the upper limit (1) to allow upscaling of small images
-            const scale = Math.min(TARGET_SIZE / img.width, TARGET_SIZE / img.height);
-            const scaledWidth = img.width * scale;
-            const scaledHeight = img.height * scale;
-            
-            // Set canvas to square size
-            canvas.width = TARGET_SIZE;
-            canvas.height = TARGET_SIZE;
-            
-            // Clear canvas with transparent background
-            ctx.clearRect(0, 0, TARGET_SIZE, TARGET_SIZE);
-            
-            // Calculate position to center the image in the square
-            const x = (TARGET_SIZE - scaledWidth) / 2;
-            const y = (TARGET_SIZE - scaledHeight) / 2;
-            
-            // Enable image smoothing for better quality
-            ctx.imageSmoothingEnabled = true;
-            ctx.imageSmoothingQuality = 'high';
-            
-            // Draw scaled and centered image
-            ctx.drawImage(img, x, y, scaledWidth, scaledHeight);
-            
-            // Convert to data URL (using PNG for transparency)
-            resolve(canvas.toDataURL('image/png'));
+
+            // For raster images, scale them to fit in a square bounding box
+            const img = new Image();
+            img.onload = () => {
+              // Create canvas for scaling
+              const canvas = document.createElement('canvas');
+              const ctx = canvas.getContext('2d');
+              if (!ctx) {
+                resolve(originalDataUrl); // Fallback to original
+                return;
+              }
+
+              // Use a square target size for consistent display
+              // This ensures all icons have the same bounding box
+              const TARGET_SIZE = 128; // Square size for consistency
+
+              // Calculate scaling to fit within square while maintaining aspect ratio
+              // Remove the upper limit (1) to allow upscaling of small images
+              const scale = Math.min(TARGET_SIZE / img.width, TARGET_SIZE / img.height);
+              const scaledWidth = img.width * scale;
+              const scaledHeight = img.height * scale;
+
+              // Set canvas to square size
+              canvas.width = TARGET_SIZE;
+              canvas.height = TARGET_SIZE;
+
+              // Clear canvas with transparent background
+              ctx.clearRect(0, 0, TARGET_SIZE, TARGET_SIZE);
+
+              // Calculate position to center the image in the square
+              const x = (TARGET_SIZE - scaledWidth) / 2;
+              const y = (TARGET_SIZE - scaledHeight) / 2;
+
+              // Enable image smoothing for better quality
+              ctx.imageSmoothingEnabled = true;
+              ctx.imageSmoothingQuality = 'high';
+
+              // Draw scaled and centered image
+              ctx.drawImage(img, x, y, scaledWidth, scaledHeight);
+
+              // Convert to data URL (using PNG for transparency)
+              resolve(canvas.toDataURL('image/png'));
+            };
+            img.onerror = () => reject(new Error('Failed to load image'));
+            img.src = originalDataUrl;
           };
-          img.onerror = () => reject(new Error('Failed to load image'));
-          img.src = originalDataUrl;
-        };
-        reader.onerror = reject;
-        reader.readAsDataURL(file);
-      });
+          reader.onerror = reject;
+          reader.readAsDataURL(file);
+        });
 
-      newIcons.push({
-        id: generateId(),
-        name: finalName,
-        url: dataUrl,
-        collection: 'imported',
-        isIsometric: treatAsIsometric  // Use user's preference
-      });
-    }
-
-    if (newIcons.length > 0) {
-      // Add new icons to the model
-      const updatedIcons = [...currentIcons, ...newIcons];
-      modelActions.set({ icons: updatedIcons });
-      
-      // Update icon categories to include imported collection
-      const hasImported = iconCategoriesState.some(cat => cat.id === 'imported');
-      if (!hasImported) {
-        uiStateActions.setIconCategoriesState([
-          ...iconCategoriesState,
-          { id: 'imported', isExpanded: true }
-        ]);
+        newIcons.push({
+          id: generateId(),
+          name: finalName,
+          url: dataUrl,
+          collection: 'imported',
+          isIsometric: treatAsIsometric // Use user's preference
+        });
       }
-    }
 
-    // Reset input
-    event.target.value = '';
-  }, [currentIcons, modelActions, iconCategoriesState, uiStateActions, treatAsIsometric]);
+      if (newIcons.length > 0) {
+        // Add new icons to the model
+        const updatedIcons = [...currentIcons, ...newIcons];
+        modelActions.set({ icons: updatedIcons });
+
+        // Update icon categories to include imported collection
+        const hasImported = iconCategoriesState.some((cat) => cat.id === 'imported');
+        if (!hasImported) {
+          uiStateActions.setIconCategoriesState([
+            ...iconCategoriesState,
+            { id: 'imported', isExpanded: true }
+          ]);
+        }
+      }
+
+      // Reset input
+      event.target.value = '';
+    },
+    [currentIcons, modelActions, iconCategoriesState, uiStateActions, treatAsIsometric]
+  );
 
   return (
     <ControlsContainer
@@ -196,12 +209,14 @@ export const IconSelectionControls = () => {
             <Box sx={{ marginTop: '8px' }}>
               <Searchbox value={filter} onChange={setFilter} />
             </Box>
-            <Box sx={{ 
-              border: '1px solid #e0e0e0', 
-              borderRadius: 1, 
-              p: 1.5,
-              backgroundColor: '#f5f5f5'
-            }}>
+            <Box
+              sx={{
+                border: '1px solid #e0e0e0',
+                borderRadius: 1,
+                p: 1.5,
+                backgroundColor: '#f5f5f5'
+              }}
+            >
               <Button
                 variant="outlined"
                 startIcon={<FileUploadIcon />}
@@ -218,14 +233,14 @@ export const IconSelectionControls = () => {
                     size="small"
                   />
                 }
-                label={
-                  <Typography variant="body2">
-                    Treat as isometric (3D view)
-                  </Typography>
-                }
+                label={<Typography variant="body2">Treat as isometric (3D view)</Typography>}
                 sx={{ mt: 1, ml: 0 }}
               />
-              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
+              <Typography
+                variant="caption"
+                color="text.secondary"
+                sx={{ display: 'block', mt: 0.5 }}
+              >
                 Uncheck for flat icons (logos, UI elements)
               </Typography>
             </Box>
@@ -237,9 +252,7 @@ export const IconSelectionControls = () => {
               style={{ display: 'none' }}
               onChange={handleFileSelect}
             />
-            <Alert severity="info">
-              You can drag and drop any item below onto the canvas.
-            </Alert>
+            <Alert severity="info">You can drag and drop any item below onto the canvas.</Alert>
           </Stack>
         </Section>
       }
@@ -249,9 +262,7 @@ export const IconSelectionControls = () => {
           <IconGrid icons={filteredIcons} onMouseDown={onMouseDown} />
         </Section>
       )}
-      {!filteredIcons && (
-        <Icons iconCategories={iconCategories} onMouseDown={onMouseDown} />
-      )}
+      {!filteredIcons && <Icons iconCategories={iconCategories} onMouseDown={onMouseDown} />}
     </ControlsContainer>
   );
 };

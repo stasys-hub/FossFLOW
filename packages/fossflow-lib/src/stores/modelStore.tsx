@@ -1,7 +1,8 @@
-import React, { createContext, useRef, useContext } from 'react';
-import { createStore, useStore } from 'zustand';
-import { ModelStore, Model } from 'src/types';
+import type React from 'react';
+import { createContext, useContext, useRef } from 'react';
 import { INITIAL_DATA } from 'src/config';
+import type { Model, ModelStore } from 'src/types';
+import { createStore, useStore } from 'zustand';
 
 export interface HistoryState {
   past: Model[];
@@ -162,9 +163,7 @@ const initialState = () => {
   });
 };
 
-const ModelContext = createContext<ReturnType<typeof initialState> | null>(
-  null
-);
+const ModelContext = createContext<ReturnType<typeof initialState> | null>(null);
 
 interface ProviderProps {
   children: React.ReactNode;
@@ -177,11 +176,7 @@ export const ModelProvider = ({ children }: ProviderProps) => {
     storeRef.current = initialState();
   }
 
-  return (
-    <ModelContext.Provider value={storeRef.current}>
-      {children}
-    </ModelContext.Provider>
-  );
+  return <ModelContext.Provider value={storeRef.current}>{children}</ModelContext.Provider>;
 };
 
 export function useModelStore<T>(

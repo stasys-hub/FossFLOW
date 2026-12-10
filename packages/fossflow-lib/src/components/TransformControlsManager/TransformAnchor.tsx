@@ -1,9 +1,9 @@
+import { Box, useTheme } from '@mui/material';
 import React, { useState } from 'react';
-import { Coords } from 'src/types';
-import { useTheme, Box } from '@mui/material';
-import { getIsoProjectionCss } from 'src/utils';
 import { Svg } from 'src/components/Svg/Svg';
 import { TRANSFORM_ANCHOR_SIZE, TRANSFORM_CONTROLS_COLOR } from 'src/config';
+import type { Coords } from 'src/types';
+import { getIsoProjectionCss } from 'src/utils';
 
 interface Props {
   position: Coords;
@@ -63,11 +63,7 @@ export const TransformAnchor = ({ position, onMouseDown }: Props) => {
         >
           <g transform={`translate(${strokeWidth}, ${strokeWidth})`}>
             <rect
-              fill={
-                isHovered
-                  ? theme.palette.primary.dark
-                  : theme.palette.common.white
-              }
+              fill={isHovered ? theme.palette.primary.dark : theme.palette.common.white}
               width={TRANSFORM_ANCHOR_SIZE - strokeWidth * 2}
               height={TRANSFORM_ANCHOR_SIZE - strokeWidth * 2}
               stroke={TRANSFORM_CONTROLS_COLOR}

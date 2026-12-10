@@ -1,10 +1,10 @@
-import { Model, Scene } from 'src/types';
+import type { Model, Scene } from 'src/types';
+import type * as connectorReducers from './connector';
+import type * as layerOrderingReducers from './layerOrdering';
+import type * as rectangleReducers from './rectangle';
+import type * as textBoxReducers from './textBox';
 import type * as viewReducers from './view';
 import type * as viewItemReducers from './viewItem';
-import type * as connectorReducers from './connector';
-import type * as textBoxReducers from './textBox';
-import type * as rectangleReducers from './rectangle';
-import type * as layerOrderingReducers from './layerOrdering';
 
 export interface State {
   model: Model;

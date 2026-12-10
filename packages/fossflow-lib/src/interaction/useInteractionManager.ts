@@ -1,27 +1,21 @@
 import { useCallback, useEffect, useRef } from 'react';
+import { TEXTBOX_DEFAULTS } from 'src/config';
+import { HOTKEY_PROFILES } from 'src/config/hotkeys';
+import { useResizeObserver } from 'src/hooks/useResizeObserver';
+import { useSceneActions } from 'src/hooks/useScene';
 import { useModelStore } from 'src/stores/modelStore';
 import { useSceneStore } from 'src/stores/sceneStore';
 import { useUiStateStore } from 'src/stores/uiStateStore';
-import { ModeActions, State, SlimMouseEvent } from 'src/types';
+import type { ModeActions, SlimMouseEvent, State } from 'src/types';
 import { DialogTypeEnum } from 'src/types/ui';
-import {
-  getMouse,
-  getItemAtPosition,
-  getNodeAtPosition,
-  getItemById,
-  generateId
-} from 'src/utils';
-import { useResizeObserver } from 'src/hooks/useResizeObserver';
-import { useSceneActions } from 'src/hooks/useScene';
-import { HOTKEY_PROFILES } from 'src/config/hotkeys';
-import { TEXTBOX_DEFAULTS } from 'src/config';
+import { generateId, getItemAtPosition, getItemById, getMouse, getNodeAtPosition } from 'src/utils';
+import { Connector } from './modes/Connector';
 import { Cursor } from './modes/Cursor';
 import { DragItems } from './modes/DragItems';
-import { DrawRectangle } from './modes/Rectangle/DrawRectangle';
-import { TransformRectangle } from './modes/Rectangle/TransformRectangle';
-import { Connector } from './modes/Connector';
 import { Pan } from './modes/Pan';
 import { PlaceIcon } from './modes/PlaceIcon';
+import { DrawRectangle } from './modes/Rectangle/DrawRectangle';
+import { TransformRectangle } from './modes/Rectangle/TransformRectangle';
 import { TextBox } from './modes/TextBox';
 import { usePanHandlers } from './usePanHandlers';
 
@@ -77,10 +71,7 @@ export const useInteractionManager = () => {
 
   const sceneActions = useSceneActions();
   const { size: rendererSize } = useResizeObserver(rendererEl);
-  const {
-    handleMouseDown: handlePanMouseDown,
-    handleMouseUp: handlePanMouseUp
-  } = usePanHandlers();
+  const { handleMouseDown: handlePanMouseDown, handleMouseUp: handlePanMouseUp } = usePanHandlers();
 
   const keyDownHandlerRef = useRef<(e: KeyboardEvent) => void>();
   keyDownHandlerRef.current = (e: KeyboardEvent) => {
@@ -111,8 +102,7 @@ export const useInteractionManager = () => {
 
     if (
       isCtrlOrCmd &&
-      (e.key.toLowerCase() === 'y' ||
-        (e.key.toLowerCase() === 'z' && e.shiftKey))
+      (e.key.toLowerCase() === 'y' || (e.key.toLowerCase() === 'z' && e.shiftKey))
     ) {
       e.preventDefault();
       if (modelActions.canRedo()) {
@@ -129,10 +119,7 @@ export const useInteractionManager = () => {
       if (latestUiState.contextMenu) {
         latestUiState.actions.setContextMenu(null);
       }
-      if (
-        latestUiState.mode.type === 'CONNECTOR' &&
-        latestUiState.mode.id
-      ) {
+      if (latestUiState.mode.type === 'CONNECTOR' && latestUiState.mode.id) {
         sceneActions.deleteConnector(latestUiState.mode.id);
         sceneActions.endTransaction();
         latestUiState.actions.setMode({
@@ -143,10 +130,7 @@ export const useInteractionManager = () => {
         });
         return;
       }
-      if (
-        latestUiState.mode.type === 'RECTANGLE.DRAW' &&
-        latestUiState.mode.id
-      ) {
+      if (latestUiState.mode.type === 'RECTANGLE.DRAW' && latestUiState.mode.id) {
         sceneActions.deleteRectangle(latestUiState.mode.id);
         sceneActions.endTransaction();
         latestUiState.actions.setMode({
@@ -294,15 +278,11 @@ export const useInteractionManager = () => {
         let nextHoveredNodeId: string | null = null;
         if (
           isRendererInteraction &&
-          (latestUiState.mode.type === 'CURSOR' ||
-            latestUiState.mode.type === 'CONNECTOR')
+          (latestUiState.mode.type === 'CURSOR' || latestUiState.mode.type === 'CONNECTOR')
         ) {
           let excludeNodeId: string | undefined;
 
-          if (
-            latestUiState.mode.type === 'CONNECTOR' &&
-            latestUiState.mode.id
-          ) {
+          if (latestUiState.mode.type === 'CONNECTOR' && latestUiState.mode.id) {
             const activeConnector = getItemById(
               liveScene.currentView.connectors ?? [],
               latestUiState.mode.id
@@ -345,9 +325,7 @@ export const useInteractionManager = () => {
       };
 
       if (reducerTypeRef.current !== latestUiState.mode.type) {
-        const prevReducer = reducerTypeRef.current
-          ? modes[reducerTypeRef.current]
-          : null;
+        const prevReducer = reducerTypeRef.current ? modes[reducerTypeRef.current] : null;
 
         if (prevReducer && prevReducer.exit) {
           prevReducer.exit(baseState);
@@ -361,14 +339,7 @@ export const useInteractionManager = () => {
       modeFunction(baseState);
       reducerTypeRef.current = latestUiState.mode.type;
     },
-    [
-      uiStateActions,
-      modelActions,
-      sceneActions,
-      rendererSize,
-      handlePanMouseDown,
-      handlePanMouseUp
-    ]
+    [uiStateActions, modelActions, sceneActions, rendererSize, handlePanMouseDown, handlePanMouseUp]
   );
 
   const onContextMenu = useCallback(
@@ -385,10 +356,7 @@ export const useInteractionManager = () => {
       }
 
       // Right-click cancels an in-progress connector
-      if (
-        currentUiState.mode.type === 'CONNECTOR' &&
-        currentUiState.mode.id
-      ) {
+      if (currentUiState.mode.type === 'CONNECTOR' && currentUiState.mode.id) {
         sceneActions.deleteConnector(currentUiState.mode.id);
         sceneActions.endTransaction();
         uiStateActions.setMode({

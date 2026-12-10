@@ -1,20 +1,20 @@
-import React, { useState, useCallback, useEffect } from 'react';
-import { Box, Stack, Button, IconButton as MUIIconButton } from '@mui/material';
 import {
-  ChevronRight as ChevronRightIcon,
   ChevronLeft as ChevronLeftIcon,
+  ChevronRight as ChevronRightIcon,
   Close as CloseIcon
 } from '@mui/icons-material';
-import { useIconCategories } from 'src/hooks/useIconCategories';
+import { Box, Button, IconButton as MUIIconButton, Stack } from '@mui/material';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useIcon } from 'src/hooks/useIcon';
+import { useIconCategories } from 'src/hooks/useIconCategories';
+import { useModelItem } from 'src/hooks/useModelItem';
 import { useScene } from 'src/hooks/useScene';
 import { useViewItem } from 'src/hooks/useViewItem';
 import { useUiStateStore } from 'src/stores/uiStateStore';
-import { useModelItem } from 'src/hooks/useModelItem';
 import { ControlsContainer } from '../components/ControlsContainer';
+import { Section } from '../components/Section';
 import { Icons } from '../IconSelectionControls/Icons';
 import { NodeSettings } from './NodeSettings/NodeSettings';
-import { Section } from '../components/Section';
 import { QuickIconSelector } from './QuickIconSelector';
 
 interface Props {
@@ -87,17 +87,8 @@ export const NodeControls = ({ id }: Props) => {
           <CloseIcon />
         </MUIIconButton>
         <Section sx={{ py: 2 }}>
-          <Stack
-            direction="row"
-            spacing={2}
-            alignItems="flex-end"
-            justifyContent="space-between"
-          >
-            <Box
-              component="img"
-              src={icon.url}
-              sx={{ width: 70, height: 70 }}
-            />
+          <Stack direction="row" spacing={2} alignItems="flex-end" justifyContent="space-between">
+            <Box component="img" src={icon.url} sx={{ width: 70, height: 70 }} />
             {mode === 'SETTINGS' && (
               <Button
                 endIcon={<ChevronRightIcon />}

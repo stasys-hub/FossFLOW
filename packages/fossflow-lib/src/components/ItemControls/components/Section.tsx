@@ -1,5 +1,5 @@
-import React from 'react';
-import { Box, SxProps, Typography, Stack } from '@mui/material';
+import { Box, Stack, type SxProps, Typography } from '@mui/material';
+import type React from 'react';
 
 interface Props {
   children: React.ReactNode;
@@ -18,12 +18,7 @@ export const Section = ({ children, sx, title }: Props) => {
     >
       <Stack>
         {title && (
-          <Typography
-            variant="body2"
-            color="text.secondary"
-            textTransform="uppercase"
-            pb={1}
-          >
+          <Typography variant="body2" color="text.secondary" textTransform="uppercase" pb={1}>
             {title}
           </Typography>
         )}

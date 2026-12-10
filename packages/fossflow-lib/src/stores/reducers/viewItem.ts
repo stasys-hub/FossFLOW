@@ -1,8 +1,8 @@
 import { produce } from 'immer';
-import { ViewItem } from 'src/types';
-import { getItemByIdOrThrow, getConnectorsByViewItem } from 'src/utils';
 import { validateView } from 'src/schemas/validation';
-import { State, ViewReducerContext } from './types';
+import type { ViewItem } from 'src/types';
+import { getConnectorsByViewItem, getItemByIdOrThrow } from 'src/utils';
+import type { State, ViewReducerContext } from './types';
 import * as reducers from './view';
 
 export const updateViewItem = (
@@ -50,10 +50,7 @@ export const updateViewItem = (
   return newState;
 };
 
-export const createViewItem = (
-  newViewItem: ViewItem,
-  ctx: ViewReducerContext
-): State => {
+export const createViewItem = (newViewItem: ViewItem, ctx: ViewReducerContext): State => {
   const { state, viewId } = ctx;
   const view = getItemByIdOrThrow(state.model.views, viewId);
 
@@ -65,10 +62,7 @@ export const createViewItem = (
   return updateViewItem(newViewItem, { viewId, state: newState });
 };
 
-export const deleteViewItem = (
-  id: string,
-  { state, viewId }: ViewReducerContext
-): State => {
+export const deleteViewItem = (id: string, { state, viewId }: ViewReducerContext): State => {
   const newState = produce(state, (draft) => {
     const view = getItemByIdOrThrow(draft.model.views, viewId);
     const viewItem = getItemByIdOrThrow(view.value.items, id);
@@ -88,8 +82,7 @@ export const deleteViewItem = (
       });
     }, draft);
 
-    draft.model.views[view.index].connectors =
-      updatedConnectors.model.views[view.index].connectors;
+    draft.model.views[view.index].connectors = updatedConnectors.model.views[view.index].connectors;
 
     draft.scene.connectors = updatedConnectors.scene.connectors;
   });

@@ -1,23 +1,23 @@
-import React from 'react';
-import { Connector, connectorStyleOptions } from 'src/types';
+import { Close as CloseIcon } from '@mui/icons-material';
 import {
   Box,
-  Slider,
-  Select,
-  MenuItem,
-  TextField,
-  IconButton as MUIIconButton,
   FormControlLabel,
-  Switch
+  MenuItem,
+  IconButton as MUIIconButton,
+  Select,
+  Slider,
+  Switch,
+  TextField
 } from '@mui/material';
-import { useConnector } from 'src/hooks/useConnector';
+import React from 'react';
 import { ColorSelector } from 'src/components/ColorSelector/ColorSelector';
-import { useUiStateStore } from 'src/stores/uiStateStore';
+import { useConnector } from 'src/hooks/useConnector';
 import { useScene } from 'src/hooks/useScene';
-import { Close as CloseIcon } from '@mui/icons-material';
+import { useUiStateStore } from 'src/stores/uiStateStore';
+import { type Connector, connectorStyleOptions } from 'src/types';
 import { ControlsContainer } from '../components/ControlsContainer';
-import { Section } from '../components/Section';
 import { DeleteButton } from '../components/DeleteButton';
+import { Section } from '../components/Section';
 
 interface Props {
   id: string;
@@ -95,7 +95,11 @@ export const ConnectorControls = ({ id }: Props) => {
             }}
           >
             {Object.values(connectorStyleOptions).map((style) => {
-              return <MenuItem value={style}>{style}</MenuItem>;
+              return (
+                <MenuItem key={style} value={style}>
+                  {style}
+                </MenuItem>
+              );
             })}
           </Select>
         </Section>

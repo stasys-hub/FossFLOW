@@ -1,13 +1,10 @@
-import { Connector } from 'src/types';
 import { produce } from 'immer';
-import { getItemByIdOrThrow, getConnectorPath, getAllAnchors } from 'src/utils';
 import { validateConnector } from 'src/schemas/validation';
-import { State, ViewReducerContext } from './types';
+import type { Connector } from 'src/types';
+import { getAllAnchors, getConnectorPath, getItemByIdOrThrow } from 'src/utils';
+import type { State, ViewReducerContext } from './types';
 
-export const deleteConnector = (
-  id: string,
-  { viewId, state }: ViewReducerContext
-): State => {
+export const deleteConnector = (id: string, { viewId, state }: ViewReducerContext): State => {
   const view = getItemByIdOrThrow(state.model.views, viewId);
   const connector = getItemByIdOrThrow(view.value.connectors ?? [], id);
 
@@ -19,10 +16,7 @@ export const deleteConnector = (
   return newState;
 };
 
-export const syncConnector = (
-  id: string,
-  { viewId, state }: ViewReducerContext
-) => {
+export const syncConnector = (id: string, { viewId, state }: ViewReducerContext) => {
   const newState = produce(state, (draft) => {
     const view = getItemByIdOrThrow(draft.model.views, viewId);
     const connector = getItemByIdOrThrow(view.value.connectors ?? [], id);

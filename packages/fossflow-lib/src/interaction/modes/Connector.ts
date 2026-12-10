@@ -1,4 +1,5 @@
 import { produce } from 'immer';
+import type { Connector as ConnectorI, ModeActions, State } from 'src/types';
 import {
   CoordsUtils,
   generateId,
@@ -7,14 +8,10 @@ import {
   getNodeAtPosition,
   setWindowCursor
 } from 'src/utils';
-import { ModeActions, Connector as ConnectorI, State } from 'src/types';
 
 let activePendingConnectorId: string | null = null;
 
-const getTargetNode = (
-  state: State,
-  options?: { excludeNodeId?: string; snapRadius?: number }
-) => {
+const getTargetNode = (state: State, options?: { excludeNodeId?: string; snapRadius?: number }) => {
   const { uiState, scene, rendererRef, rendererSize } = state;
 
   return getNodeAtPosition({
@@ -37,19 +34,14 @@ export const Connector: ModeActions = {
   exit: ({ uiState, scene }) => {
     // Clean up any unfinished pending connector when leaving CONNECTOR mode
     const pendingId =
-      (uiState.mode.type === 'CONNECTOR' ? uiState.mode.id : null) ??
-      activePendingConnectorId;
+      (uiState.mode.type === 'CONNECTOR' ? uiState.mode.id : null) ?? activePendingConnectorId;
     activePendingConnectorId = null;
 
     if (pendingId) {
-      const existing = getItemById(
-        scene.currentView.connectors ?? [],
-        pendingId
-      );
+      const existing = getItemById(scene.currentView.connectors ?? [], pendingId);
       if (existing) {
         const firstAnchor = existing.value.anchors[0];
-        const lastAnchor =
-          existing.value.anchors[existing.value.anchors.length - 1];
+        const lastAnchor = existing.value.anchors[existing.value.anchors.length - 1];
         if (
           !firstAnchor?.ref.item ||
           !lastAnchor?.ref.item ||
@@ -68,10 +60,7 @@ export const Connector: ModeActions = {
 
     if (uiState.mode.type !== 'CONNECTOR' || !uiState.mode.id) return;
 
-    const connectorEntry = getItemById(
-      scene.currentView.connectors ?? [],
-      uiState.mode.id
-    );
+    const connectorEntry = getItemById(scene.currentView.connectors ?? [], uiState.mode.id);
     if (!connectorEntry) return;
 
     const sourceItemId = connectorEntry.value.anchors[0]?.ref.item;
@@ -96,10 +85,7 @@ export const Connector: ModeActions = {
     } else {
       if (
         currentEndAnchor?.ref.tile &&
-        CoordsUtils.isEqual(
-          currentEndAnchor.ref.tile,
-          uiState.mouse.position.tile
-        )
+        CoordsUtils.isEqual(currentEndAnchor.ref.tile, uiState.mouse.position.tile)
       ) {
         return;
       }
@@ -121,10 +107,7 @@ export const Connector: ModeActions = {
 
     // Second click in click-source -> click-target flow
     if (uiState.mode.id && uiState.mode.isClickPending) {
-      const connectorEntry = getItemById(
-        scene.currentView.connectors ?? [],
-        uiState.mode.id
-      );
+      const connectorEntry = getItemById(scene.currentView.connectors ?? [], uiState.mode.id);
 
       if (!connectorEntry) {
         scene.endTransaction();
@@ -194,11 +177,7 @@ export const Connector: ModeActions = {
   mouseup: (state) => {
     const { uiState, scene } = state;
 
-    if (
-      uiState.mode.type !== 'CONNECTOR' ||
-      !uiState.mode.id ||
-      uiState.mode.isClickPending
-    )
+    if (uiState.mode.type !== 'CONNECTOR' || !uiState.mode.id || uiState.mode.isClickPending)
       return;
 
     const connectorEntry = getItemById(scene.connectors, uiState.mode.id);
@@ -253,14 +232,11 @@ export const Connector: ModeActions = {
     // If user clicked and released on the source node (without dragging to another node),
     // keep the connector pending so they can click a target node next.
     const nodeAtCursor = getTargetNode(state, { snapRadius: 0 });
-    const sourceViewItem = sourceItemId
-      ? getItemById(scene.items, sourceItemId)?.value
-      : null;
+    const sourceViewItem = sourceItemId ? getItemById(scene.items, sourceItemId)?.value : null;
     const isStillOnSource =
       (sourceItemId && nodeAtCursor?.id === sourceItemId) ||
       Boolean(
-        sourceViewItem &&
-          CoordsUtils.isEqual(uiState.mouse.position.tile, sourceViewItem.tile)
+        sourceViewItem && CoordsUtils.isEqual(uiState.mouse.position.tile, sourceViewItem.tile)
       );
 
     if (sourceItemId && isStillOnSource) {

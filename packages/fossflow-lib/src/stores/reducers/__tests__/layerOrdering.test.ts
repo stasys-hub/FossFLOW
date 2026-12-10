@@ -1,7 +1,7 @@
 import { produce } from 'immer';
 import { model as modelFixture } from 'src/fixtures/model';
-import { ItemReference } from 'src/types';
 import * as reducers from 'src/stores/reducers';
+import type { ItemReference } from 'src/types';
 
 const getModel = () => {
   return produce(modelFixture, (draft) => {

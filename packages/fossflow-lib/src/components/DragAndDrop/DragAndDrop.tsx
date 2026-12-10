@@ -1,8 +1,8 @@
-import React, { useMemo } from 'react';
 import { Box } from '@mui/material';
-import { Coords } from 'src/types';
-import { getTilePosition } from 'src/utils';
+import React, { useMemo } from 'react';
 import { useIcon } from 'src/hooks/useIcon';
+import type { Coords } from 'src/types';
+import { getTilePosition } from 'src/utils';
 
 interface Props {
   iconId: string;

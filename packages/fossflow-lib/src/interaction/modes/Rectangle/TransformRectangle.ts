@@ -1,11 +1,11 @@
+import type { ModeActions } from 'src/types';
 import {
-  getItemByIdOrThrow,
-  getBoundingBox,
   convertBoundsToNamedAnchors,
+  getBoundingBox,
+  getItemByIdOrThrow,
   hasMovedTile,
   setWindowCursor
 } from 'src/utils';
-import { ModeActions } from 'src/types';
 
 export const TransformRectangle: ModeActions = {
   entry: () => {
@@ -16,11 +16,7 @@ export const TransformRectangle: ModeActions = {
     setWindowCursor('default');
   },
   mousemove: ({ uiState, scene }) => {
-    if (
-      uiState.mode.type !== 'RECTANGLE.TRANSFORM' ||
-      !hasMovedTile(uiState.mouse)
-    )
-      return;
+    if (uiState.mode.type !== 'RECTANGLE.TRANSFORM' || !hasMovedTile(uiState.mouse)) return;
 
     if (!uiState.mode.selectedAnchor) return;
 
@@ -29,10 +25,7 @@ export const TransformRectangle: ModeActions = {
     let fixedCorner = uiState.mode.fixedCorner;
 
     if (!fixedCorner) {
-      const rectangle = getItemByIdOrThrow(
-        scene.rectangles,
-        uiState.mode.id
-      ).value;
+      const rectangle = getItemByIdOrThrow(scene.rectangles, uiState.mode.id).value;
       const rectangleBounds = getBoundingBox([rectangle.to, rectangle.from]);
       const namedBounds = convertBoundsToNamedAnchors(rectangleBounds);
 
@@ -54,10 +47,7 @@ export const TransformRectangle: ModeActions = {
       }
     }
 
-    const nextBounds = getBoundingBox([
-      fixedCorner,
-      uiState.mouse.position.tile
-    ]);
+    const nextBounds = getBoundingBox([fixedCorner, uiState.mouse.position.tile]);
     const nextNamedBounds = convertBoundsToNamedAnchors(nextBounds);
 
     scene.beginTransaction(true);

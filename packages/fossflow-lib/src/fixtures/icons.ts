@@ -1,4 +1,4 @@
-import { Model } from 'src/types';
+import type { Model } from 'src/types';
 
 export const icons: Model['icons'] = [
   {

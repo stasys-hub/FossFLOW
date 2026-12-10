@@ -1,8 +1,8 @@
 import React from 'react';
 import { useUiStateStore } from 'src/stores/uiStateStore';
+import { NodeTransformControls } from './NodeTransformControls';
 import { RectangleTransformControls } from './RectangleTransformControls';
 import { TextBoxTransformControls } from './TextBoxTransformControls';
-import { NodeTransformControls } from './NodeTransformControls';
 
 export const TransformControlsManager = () => {
   const itemControls = useUiStateStore((state) => {

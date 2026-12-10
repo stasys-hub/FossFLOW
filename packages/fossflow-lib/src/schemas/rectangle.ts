@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { id, coords } from './common';
+import { coords, id } from './common';
 
 export const rectangleSchema = z.object({
   id,

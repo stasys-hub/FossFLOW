@@ -1,5 +1,5 @@
-import React from 'react';
 import { Box, Divider } from '@mui/material';
+import type React from 'react';
 
 interface Props {
   header?: React.ReactNode;

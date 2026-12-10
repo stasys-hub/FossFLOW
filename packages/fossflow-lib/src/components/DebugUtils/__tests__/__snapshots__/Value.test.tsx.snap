@@ -1,6 +1,6 @@
-// Jest Snapshot v1, https://goo.gl/fbAQLP
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`Value matches snapshot 1`] = `
+exports[`Value > matches snapshot 1`] = `
 <DocumentFragment>
   <div
     class="MuiBox-root css-1xrtkr"

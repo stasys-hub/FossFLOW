@@ -1,5 +1,5 @@
-import { ModeActions } from 'src/types';
 import { produce } from 'immer';
+import type { ModeActions } from 'src/types';
 import { generateId, hasMovedTile, setWindowCursor } from 'src/utils';
 
 export const DrawRectangle: ModeActions = {
@@ -24,8 +24,7 @@ export const DrawRectangle: ModeActions = {
     });
   },
   mousedown: ({ uiState, scene, isRendererInteraction }) => {
-    if (uiState.mode.type !== 'RECTANGLE.DRAW' || !isRendererInteraction)
-      return;
+    if (uiState.mode.type !== 'RECTANGLE.DRAW' || !isRendererInteraction) return;
 
     const newRectangleId = generateId();
 

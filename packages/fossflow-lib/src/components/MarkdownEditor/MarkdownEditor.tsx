@@ -1,6 +1,7 @@
-import React, { useMemo } from 'react';
-import ReactQuill from 'react-quill-new';
 import { Box } from '@mui/material';
+import type React from 'react';
+import { useMemo } from 'react';
+import ReactQuill from 'react-quill-new';
 
 interface Props {
   value?: string;
@@ -12,13 +13,7 @@ interface Props {
 
 const tools = ['bold', 'italic', 'underline', 'strike', 'link'];
 
-export const MarkdownEditor = ({
-  value,
-  onChange,
-  readOnly,
-  height = 120,
-  styles
-}: Props) => {
+export const MarkdownEditor = ({ value, onChange, readOnly, height = 120, styles }: Props) => {
   const modules = useMemo(() => {
     if (!readOnly)
       return {

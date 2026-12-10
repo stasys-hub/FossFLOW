@@ -1,4 +1,4 @@
-import { Size, Coords } from 'src/types';
+import { Coords, Size } from 'src/types';
 
 declare global {
   let PACKAGE_VERSION: string;

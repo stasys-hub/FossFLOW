@@ -1,21 +1,21 @@
-import React from 'react';
 import {
   Box,
-  Select,
-  MenuItem,
   FormControl,
   InputLabel,
-  Typography,
+  MenuItem,
   Paper,
+  Select,
   Table,
   TableBody,
   TableCell,
   TableContainer,
   TableHead,
-  TableRow
+  TableRow,
+  Typography
 } from '@mui/material';
+import React from 'react';
+import { HOTKEY_PROFILES, type HotkeyProfile } from 'src/config/hotkeys';
 import { useUiStateStore } from 'src/stores/uiStateStore';
-import { HOTKEY_PROFILES, HotkeyProfile } from 'src/config/hotkeys';
 
 export const HotkeySettings = () => {
   const hotkeyProfile = useUiStateStore((state) => state.hotkeyProfile);
@@ -37,7 +37,7 @@ export const HotkeySettings = () => {
       <Typography variant="h6" gutterBottom>
         Hotkey Settings
       </Typography>
-      
+
       <FormControl fullWidth sx={{ mb: 3 }}>
         <InputLabel>Hotkey Profile</InputLabel>
         <Select

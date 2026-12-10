@@ -1,5 +1,5 @@
-import React, { useState, useMemo } from 'react';
-import { Box, Select, MenuItem, useTheme } from '@mui/material';
+import { Box, MenuItem, Select, useTheme } from '@mui/material';
+import React, { useMemo, useState } from 'react';
 import { BasicEditor } from './BasicEditor/BasicEditor';
 import { DebugTools } from './DebugTools/DebugTools';
 import { ReadonlyMode } from './ReadonlyMode/ReadonlyMode';

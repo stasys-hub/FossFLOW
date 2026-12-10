@@ -4,9 +4,6 @@ import { initialData } from '../initialData';
 
 export const ReadonlyMode = () => {
   return (
-    <Isoflow
-      initialData={{ ...initialData, fitToView: true }}
-      editorMode="EXPLORABLE_READONLY"
-    />
+    <Isoflow initialData={{ ...initialData, fitToView: true }} editorMode="EXPLORABLE_READONLY" />
   );
 };

@@ -1,6 +1,6 @@
 import { produce } from 'immer';
+import type { ModeActions } from 'src/types';
 import { CoordsUtils, setWindowCursor } from 'src/utils';
-import { ModeActions } from 'src/types';
 
 export const Pan: ModeActions = {
   entry: ({ uiState }) => {
@@ -33,9 +33,7 @@ export const Pan: ModeActions = {
     if (uiState.mode.previousMode) {
       const prev = uiState.mode.previousMode;
       setWindowCursor('default');
-      uiState.actions.setMode(
-        prev.type === 'CURSOR' ? { ...prev, mousedownItem: null } : prev
-      );
+      uiState.actions.setMode(prev.type === 'CURSOR' ? { ...prev, mousedownItem: null } : prev);
     } else {
       setWindowCursor('grab');
     }

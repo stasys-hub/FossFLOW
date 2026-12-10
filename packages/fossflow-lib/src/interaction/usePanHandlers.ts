@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { useUiStateStore } from 'src/stores/uiStateStore';
+import type { Mode, SlimMouseEvent } from 'src/types';
 import { CoordsUtils, setWindowCursor } from 'src/utils';
-import { Mode, SlimMouseEvent } from 'src/types';
 
 export const usePanHandlers = () => {
   const uiStateActions = useUiStateStore((state) => state.actions);
@@ -40,9 +40,7 @@ export const usePanHandlers = () => {
 
       if (prevMode) {
         uiStateActions.setMode(
-          prevMode.type === 'CURSOR'
-            ? { ...prevMode, mousedownItem: null }
-            : prevMode
+          prevMode.type === 'CURSOR' ? { ...prevMode, mousedownItem: null } : prevMode
         );
       } else {
         uiStateActions.setMode({

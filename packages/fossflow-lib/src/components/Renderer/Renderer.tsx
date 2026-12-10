@@ -1,19 +1,19 @@
-import React, { useEffect, useMemo, useRef } from 'react';
 import { Box } from '@mui/material';
-import { useUiStateStore } from 'src/stores/uiStateStore';
-import { useInteractionManager } from 'src/interaction/useInteractionManager';
-import { Grid } from 'src/components/Grid/Grid';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { Cursor } from 'src/components/Cursor/Cursor';
+import { SizeIndicator } from 'src/components/DebugUtils/SizeIndicator';
+import { Grid } from 'src/components/Grid/Grid';
+import { SceneLayer } from 'src/components/SceneLayer/SceneLayer';
+import { ConnectorLabels } from 'src/components/SceneLayers/ConnectorLabels/ConnectorLabels';
+import { Connectors } from 'src/components/SceneLayers/Connectors/Connectors';
 import { Nodes } from 'src/components/SceneLayers/Nodes/Nodes';
 import { Rectangles } from 'src/components/SceneLayers/Rectangles/Rectangles';
-import { Connectors } from 'src/components/SceneLayers/Connectors/Connectors';
-import { ConnectorLabels } from 'src/components/SceneLayers/ConnectorLabels/ConnectorLabels';
 import { TextBoxes } from 'src/components/SceneLayers/TextBoxes/TextBoxes';
-import { SizeIndicator } from 'src/components/DebugUtils/SizeIndicator';
-import { SceneLayer } from 'src/components/SceneLayer/SceneLayer';
 import { TransformControlsManager } from 'src/components/TransformControlsManager/TransformControlsManager';
 import { useScene } from 'src/hooks/useScene';
-import { RendererProps } from 'src/types/rendererProps';
+import { useInteractionManager } from 'src/interaction/useInteractionManager';
+import { useUiStateStore } from 'src/stores/uiStateStore';
+import type { RendererProps } from 'src/types/rendererProps';
 
 export const Renderer = ({ showGrid, backgroundColor }: RendererProps) => {
   const containerRef = useRef<HTMLDivElement>();

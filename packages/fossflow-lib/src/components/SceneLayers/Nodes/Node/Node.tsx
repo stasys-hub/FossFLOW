@@ -1,17 +1,13 @@
+import { Box, Stack, Typography } from '@mui/material';
 import React, { useMemo } from 'react';
-import { Box, Typography, Stack } from '@mui/material';
-import {
-  PROJECTED_TILE_SIZE,
-  DEFAULT_LABEL_HEIGHT,
-  MARKDOWN_EMPTY_VALUE
-} from 'src/config';
-import { getTilePosition } from 'src/utils';
-import { useIcon } from 'src/hooks/useIcon';
-import { ViewItem } from 'src/types';
-import { useModelItem } from 'src/hooks/useModelItem';
-import { useUiStateStore } from 'src/stores/uiStateStore';
 import { ExpandableLabel } from 'src/components/Label/ExpandableLabel';
 import { MarkdownEditor } from 'src/components/MarkdownEditor/MarkdownEditor';
+import { DEFAULT_LABEL_HEIGHT, MARKDOWN_EMPTY_VALUE, PROJECTED_TILE_SIZE } from 'src/config';
+import { useIcon } from 'src/hooks/useIcon';
+import { useModelItem } from 'src/hooks/useModelItem';
+import { useUiStateStore } from 'src/stores/uiStateStore';
+import type { ViewItem } from 'src/types';
+import { getTilePosition } from 'src/utils';
 
 interface Props {
   node: ViewItem;
@@ -63,23 +59,17 @@ export const Node = React.memo(({ node, order }: Props) => {
         }}
       >
         {(modelItem?.name || description) && (
-          <Box
-            sx={{ position: 'absolute' }}
-            style={{ bottom: PROJECTED_TILE_SIZE.height / 2 }}
-          >
+          <Box sx={{ position: 'absolute' }} style={{ bottom: PROJECTED_TILE_SIZE.height / 2 }}>
             <ExpandableLabel
               maxWidth={250}
               expandDirection="BOTTOM"
               labelHeight={node.labelHeight ?? DEFAULT_LABEL_HEIGHT}
             >
               <Stack spacing={1}>
-                {modelItem.name && (
-                  <Typography fontWeight={600}>{modelItem.name}</Typography>
+                {modelItem.name && <Typography fontWeight={600}>{modelItem.name}</Typography>}
+                {modelItem.description && modelItem.description !== MARKDOWN_EMPTY_VALUE && (
+                  <MarkdownEditor value={modelItem.description} readOnly />
                 )}
-                {modelItem.description &&
-                  modelItem.description !== MARKDOWN_EMPTY_VALUE && (
-                    <MarkdownEditor value={modelItem.description} readOnly />
-                  )}
               </Stack>
             </ExpandableLabel>
           </Box>

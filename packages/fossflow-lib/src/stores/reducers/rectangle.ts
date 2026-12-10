@@ -1,7 +1,7 @@
 import { produce } from 'immer';
-import { Rectangle } from 'src/types';
+import type { Rectangle } from 'src/types';
 import { getItemByIdOrThrow } from 'src/utils';
-import { State, ViewReducerContext } from './types';
+import type { State, ViewReducerContext } from './types';
 
 export const updateRectangle = (
   { id, ...updates }: { id: string } & Partial<Rectangle>,
@@ -44,10 +44,7 @@ export const createRectangle = (
   });
 };
 
-export const deleteRectangle = (
-  id: string,
-  { viewId, state }: ViewReducerContext
-): State => {
+export const deleteRectangle = (id: string, { viewId, state }: ViewReducerContext): State => {
   const view = getItemByIdOrThrow(state.model.views, viewId);
   const rectangle = getItemByIdOrThrow(view.value.rectangles ?? [], id);
 

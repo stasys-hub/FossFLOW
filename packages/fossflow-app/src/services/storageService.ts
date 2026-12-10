@@ -1,4 +1,4 @@
-import { Model } from 'fossflow/dist/types';
+import type { Model } from 'fossflow/dist/types';
 
 export interface DiagramInfo {
   id: string;
@@ -24,7 +24,8 @@ class ServerStorage implements StorageService {
   constructor(baseUrl: string = '') {
     // In production (Docker), use relative paths (nginx proxy)
     // In development, use localhost:3001
-    const isDevelopment = window.location.hostname === 'localhost' && window.location.port === '3000';
+    const isDevelopment =
+      window.location.hostname === 'localhost' && window.location.port === '3000';
     this.baseUrl = baseUrl || (isDevelopment ? 'http://localhost:3001' : '');
   }
 
@@ -34,8 +35,9 @@ class ServerStorage implements StorageService {
     try {
       const response = await fetch(`${this.baseUrl}/api/storage/status`);
       const data = await response.json();
-      this.available = data.enabled;
-      return this.available;
+      const enabled = Boolean(data.enabled);
+      this.available = enabled;
+      return enabled;
     } catch (error) {
       console.log('Server storage not available:', error);
       this.available = false;
@@ -46,7 +48,7 @@ class ServerStorage implements StorageService {
   async listDiagrams(): Promise<DiagramInfo[]> {
     const response = await fetch(`${this.baseUrl}/api/diagrams`);
     if (!response.ok) throw new Error('Failed to list diagrams');
-    
+
     const diagrams = await response.json();
     return diagrams.map((d: any) => ({
       ...d,
@@ -100,7 +102,7 @@ class SessionStorage implements StorageService {
   async listDiagrams(): Promise<DiagramInfo[]> {
     const listStr = sessionStorage.getItem(this.LIST_KEY);
     if (!listStr) return [];
-    
+
     const list = JSON.parse(listStr);
     return list.map((item: any) => ({
       ...item,
@@ -116,32 +118,32 @@ class SessionStorage implements StorageService {
 
   async saveDiagram(id: string, data: Model): Promise<void> {
     sessionStorage.setItem(`${this.KEY_PREFIX}${id}`, JSON.stringify(data));
-    
+
     // Update list
     const list = await this.listDiagrams();
-    const existing = list.findIndex(d => d.id === id);
+    const existing = list.findIndex((d) => d.id === id);
     const info: DiagramInfo = {
       id,
       name: (data as any).name || 'Untitled Diagram',
       lastModified: new Date(),
       size: JSON.stringify(data).length
     };
-    
+
     if (existing >= 0) {
       list[existing] = info;
     } else {
       list.push(info);
     }
-    
+
     sessionStorage.setItem(this.LIST_KEY, JSON.stringify(list));
   }
 
   async deleteDiagram(id: string): Promise<void> {
     sessionStorage.removeItem(`${this.KEY_PREFIX}${id}`);
-    
+
     // Update list
     const list = await this.listDiagrams();
-    const filtered = list.filter(d => d.id !== id);
+    const filtered = list.filter((d) => d.id !== id);
     sessionStorage.setItem(this.LIST_KEY, JSON.stringify(filtered));
   }
 

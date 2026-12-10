@@ -1,7 +1,7 @@
-import React from 'react';
 import { Box } from '@mui/material';
-import { Icon } from 'src/types';
+import React from 'react';
 import { PROJECTED_TILE_SIZE } from 'src/config';
+import type { Icon } from 'src/types';
 import { getIsoProjectionCss } from 'src/utils';
 
 interface Props {

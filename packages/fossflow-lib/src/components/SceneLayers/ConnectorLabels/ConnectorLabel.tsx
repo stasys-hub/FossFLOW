@@ -1,9 +1,9 @@
-import React, { useMemo } from 'react';
 import { Box, Typography } from '@mui/material';
-import { useScene } from 'src/hooks/useScene';
-import { connectorPathTileToGlobal, getTilePosition } from 'src/utils';
-import { PROJECTED_TILE_SIZE } from 'src/config';
+import React, { useMemo } from 'react';
 import { Label } from 'src/components/Label/Label';
+import { PROJECTED_TILE_SIZE } from 'src/config';
+import type { useScene } from 'src/hooks/useScene';
+import { connectorPathTileToGlobal, getTilePosition } from 'src/utils';
 
 interface Props {
   connector: ReturnType<typeof useScene>['connectors'][0];

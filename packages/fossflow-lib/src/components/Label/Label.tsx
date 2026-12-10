@@ -1,5 +1,6 @@
-import React, { useRef } from 'react';
-import { Box, SxProps } from '@mui/material';
+import { Box, type SxProps } from '@mui/material';
+import type React from 'react';
+import { useRef } from 'react';
 
 const CONNECTOR_DOT_SIZE = 3;
 
@@ -67,9 +68,7 @@ export const Label = ({
           py: 1,
           px: 1.5,
           transformOrigin: 'bottom center',
-          transform: `translate(-50%, ${
-            expandDirection === 'BOTTOM' ? '-100%' : '-50%'
-          })`,
+          transform: `translate(-50%, ${expandDirection === 'BOTTOM' ? '-100%' : '-50%'})`,
           overflow: 'hidden',
           pointerEvents: 'none',
           ...sx

@@ -9,7 +9,7 @@ module.exports = {
   target: 'web',
   output: {
     path: path.resolve(__dirname, '../dist'),
-    filename: 'main.js',
+    filename: 'main.js'
   },
   module: {
     rules: [
@@ -22,11 +22,11 @@ module.exports = {
         test: /\.css$/i,
         use: ['style-loader', 'css-loader']
       },
-        
-        {
-          test: /\.svg$/i,
-          type: 'asset/inline'
-        }
+
+      {
+        test: /\.svg$/i,
+        type: 'asset/inline'
+      }
     ]
   },
   plugins: [
@@ -34,8 +34,8 @@ module.exports = {
       template: path.resolve(__dirname, '../src/index.html')
     }),
     new webpack.DefinePlugin({
-      PACKAGE_VERSION: JSON.stringify(require("../package.json").version),
-      REPOSITORY_URL: JSON.stringify(require("../package.json").repository.url),
+      PACKAGE_VERSION: JSON.stringify(require('../package.json').version),
+      REPOSITORY_URL: JSON.stringify(require('../package.json').repository.url)
     })
   ],
   resolve: {

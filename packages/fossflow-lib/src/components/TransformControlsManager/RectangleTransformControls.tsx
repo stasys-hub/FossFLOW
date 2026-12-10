@@ -1,19 +1,15 @@
 import React, { useCallback } from 'react';
 import { useRectangle } from 'src/hooks/useRectangle';
-import { AnchorPosition, Coords } from 'src/types';
 import { useUiStateStore } from 'src/stores/uiStateStore';
-import { getBoundingBox, convertBoundsToNamedAnchors } from 'src/utils';
+import type { AnchorPosition, Coords } from 'src/types';
+import { convertBoundsToNamedAnchors, getBoundingBox } from 'src/utils';
 import { TransformControls } from './TransformControls';
 
 interface Props {
   id: string;
 }
 
-const getOppositeCorner = (
-  from: Coords,
-  to: Coords,
-  anchor: AnchorPosition
-): Coords => {
+const getOppositeCorner = (from: Coords, to: Coords, anchor: AnchorPosition): Coords => {
   const corners = getBoundingBox([from, to]);
   const named = convertBoundsToNamedAnchors(corners);
 

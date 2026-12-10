@@ -1,7 +1,7 @@
 import { produce } from 'immer';
-import { ItemReference, LayerOrderingAction, View } from 'src/types';
+import type { ItemReference, LayerOrderingAction, View } from 'src/types';
 import { getItemByIdOrThrow } from 'src/utils';
-import { State, ViewReducerContext } from './types';
+import type { State, ViewReducerContext } from './types';
 
 export const changeLayerOrder = (
   { action, item }: { action: LayerOrderingAction; item: ItemReference },

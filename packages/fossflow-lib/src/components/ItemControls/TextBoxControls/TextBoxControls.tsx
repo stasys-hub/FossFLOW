@@ -1,24 +1,21 @@
-import React from 'react';
-import { ProjectionOrientationEnum } from 'src/types';
+import { Close as CloseIcon, TextRotationNone as TextRotationNoneIcon } from '@mui/icons-material';
 import {
   Box,
+  IconButton as MUIIconButton,
+  Slider,
   TextField,
   ToggleButton,
-  ToggleButtonGroup,
-  Slider,
-  IconButton as MUIIconButton
+  ToggleButtonGroup
 } from '@mui/material';
-import {
-  TextRotationNone as TextRotationNoneIcon,
-  Close as CloseIcon
-} from '@mui/icons-material';
+import React from 'react';
+import { useScene } from 'src/hooks/useScene';
 import { useTextBox } from 'src/hooks/useTextBox';
 import { useUiStateStore } from 'src/stores/uiStateStore';
+import { ProjectionOrientationEnum } from 'src/types';
 import { getIsoProjectionCss } from 'src/utils';
-import { useScene } from 'src/hooks/useScene';
 import { ControlsContainer } from '../components/ControlsContainer';
-import { Section } from '../components/Section';
 import { DeleteButton } from '../components/DeleteButton';
+import { Section } from '../components/Section';
 
 interface Props {
   id: string;
@@ -80,8 +77,7 @@ export const TextBoxControls = ({ id }: Props) => {
             value={textBox.orientation}
             exclusive
             onChange={(e, orientation) => {
-              if (textBox.orientation === orientation || orientation === null)
-                return;
+              if (textBox.orientation === orientation || orientation === null) return;
 
               updateTextBox(textBox.id, { orientation });
             }}

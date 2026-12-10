@@ -1,17 +1,13 @@
 import domtoimage from 'dom-to-image';
 import FileSaver from 'file-saver';
-import { Model, Size } from '../types';
 import { icons as availableIcons } from '../examples/initialData';
+import type { Model, Size } from '../types';
 
 export const generateGenericFilename = (extension: string) => {
   return `isoflow-export-${new Date().toISOString()}.${extension}`;
 };
 
-export const base64ToBlob = (
-  base64: string,
-  contentType: string,
-  sliceSize = 512
-) => {
+export const base64ToBlob = (base64: string, contentType: string, sliceSize = 512) => {
   const byteCharacters = atob(base64);
   const byteArrays = [];
 
@@ -49,15 +45,20 @@ export const transformToCompactFormat = (model: Model) => {
 
   const compactViews = views.map((view) => {
     const positions = view.items.map((viewItem) => {
-      const itemIndex = items.findIndex(item => item.id === viewItem.id);
+      const itemIndex = items.findIndex((item) => item.id === viewItem.id);
       return [itemIndex, viewItem.tile.x, viewItem.tile.y];
     });
 
-    const connections = view.connectors?.map((connector) => {
-      const fromIndex = items.findIndex(item => item.id === connector.anchors[0]?.ref.item);
-      const toIndex = items.findIndex(item => item.id === connector.anchors[connector.anchors.length - 1]?.ref.item);
-      return [fromIndex, toIndex];
-    }).filter(conn => conn[0] !== -1 && conn[1] !== -1) || [];
+    const connections =
+      view.connectors
+        ?.map((connector) => {
+          const fromIndex = items.findIndex((item) => item.id === connector.anchors[0]?.ref.item);
+          const toIndex = items.findIndex(
+            (item) => item.id === connector.anchors[connector.anchors.length - 1]?.ref.item
+          );
+          return [fromIndex, toIndex];
+        })
+        .filter((conn) => conn[0] !== -1 && conn[1] !== -1) || [];
 
     return [positions, connections];
   });
@@ -87,10 +88,12 @@ export const transformFromCompactFormat = (compactModel: any): Model => {
     if (item[1]) iconSet.add(item[1]);
   });
 
-  const fullIcons = Array.from(iconSet).map(iconName => {
+  const fullIcons = Array.from(iconSet).map((iconName) => {
     // Find the icon in the available icons library
-    const existingIcon = availableIcons.find(icon => icon.id === iconName || icon.name === iconName);
-    
+    const existingIcon = availableIcons.find(
+      (icon) => icon.id === iconName || icon.name === iconName
+    );
+
     if (existingIcon) {
       // Use the existing icon data with proper URL
       return {

@@ -10,9 +10,9 @@ module.exports = {
     path: path.resolve(__dirname, 'dist'),
     filename: 'index.js',
     library: {
-      type: 'commonjs2',
+      type: 'commonjs2'
     },
-    clean: true,
+    clean: true
   },
   resolve: {
     extensions: ['.ts', '.tsx', '.js', '.jsx'],
@@ -23,8 +23,8 @@ module.exports = {
       styles: path.resolve(__dirname, 'src/styles'),
       utils: path.resolve(__dirname, 'src/utils'),
       hooks: path.resolve(__dirname, 'src/hooks'),
-      types: path.resolve(__dirname, 'src/types'),
-    },
+      types: path.resolve(__dirname, 'src/types')
+    }
   },
   module: {
     rules: [
@@ -34,39 +34,35 @@ module.exports = {
         use: {
           loader: 'babel-loader',
           options: {
-            presets: [
-              '@babel/preset-env',
-              '@babel/preset-react',
-              '@babel/preset-typescript',
-            ],
-          },
-        },
+            presets: ['@babel/preset-env', '@babel/preset-react', '@babel/preset-typescript']
+          }
+        }
       },
       {
         test: /\.css$/,
-        use: [MiniCssExtractPlugin.loader, 'css-loader'],
+        use: [MiniCssExtractPlugin.loader, 'css-loader']
       },
       {
         test: /\.svg$/,
-        type: 'asset/inline',
+        type: 'asset/inline'
       },
       {
         test: /\.(png|jpg|jpeg|gif)$/i,
-        type: 'asset/resource',
-      },
-    ],
+        type: 'asset/resource'
+      }
+    ]
   },
   plugins: [
     new MiniCssExtractPlugin({
-      filename: 'styles.css',
+      filename: 'styles.css'
     }),
     new webpack.DefinePlugin({
       PACKAGE_VERSION: JSON.stringify(packageJson.version),
-      REPOSITORY_URL: JSON.stringify(packageJson.repository.url),
-    }),
+      REPOSITORY_URL: JSON.stringify(packageJson.repository.url)
+    })
   ],
   externals: {
     react: 'commonjs react',
-    'react-dom': 'commonjs react-dom',
-  },
+    'react-dom': 'commonjs react-dom'
+  }
 };

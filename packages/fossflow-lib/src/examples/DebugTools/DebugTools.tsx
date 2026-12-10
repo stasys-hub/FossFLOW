@@ -4,10 +4,6 @@ import { initialData } from '../initialData';
 
 export const DebugTools = () => {
   return (
-    <Isoflow
-      initialData={{ ...initialData, fitToView: true }}
-      enableDebugTools
-      height="100%"
-    />
+    <Isoflow initialData={{ ...initialData, fitToView: true }} enableDebugTools height="100%" />
   );
 };

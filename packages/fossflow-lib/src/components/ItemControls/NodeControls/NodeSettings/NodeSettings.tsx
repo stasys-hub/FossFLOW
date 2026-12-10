@@ -1,8 +1,8 @@
+import { Box, Slider, TextField } from '@mui/material';
 import React from 'react';
-import { Slider, Box, TextField } from '@mui/material';
-import { ModelItem, ViewItem } from 'src/types';
 import { MarkdownEditor } from 'src/components/MarkdownEditor/MarkdownEditor';
 import { useModelItem } from 'src/hooks/useModelItem';
+import type { ModelItem, ViewItem } from 'src/types';
 import { DeleteButton } from '../../components/DeleteButton';
 import { Section } from '../../components/Section';
 
@@ -18,12 +18,7 @@ interface Props {
   onDeleted: () => void;
 }
 
-export const NodeSettings = ({
-  node,
-  onModelItemUpdated,
-  onViewItemUpdated,
-  onDeleted
-}: Props) => {
+export const NodeSettings = ({ node, onModelItemUpdated, onViewItemUpdated, onDeleted }: Props) => {
   const modelItem = useModelItem(node.id);
 
   if (!modelItem) {
@@ -45,8 +40,7 @@ export const NodeSettings = ({
         <MarkdownEditor
           value={modelItem.description}
           onChange={(text) => {
-            if (modelItem.description !== text)
-              onModelItemUpdated({ description: text });
+            if (modelItem.description !== text) onModelItemUpdated({ description: text });
           }}
         />
       </Section>

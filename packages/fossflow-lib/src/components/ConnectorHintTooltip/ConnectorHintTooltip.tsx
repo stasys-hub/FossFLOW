@@ -1,6 +1,7 @@
-import React, { useState, useEffect } from 'react';
-import { Box, IconButton, Paper, Typography, useTheme } from '@mui/material';
 import { Close as CloseIcon } from '@mui/icons-material';
+import { Box, IconButton, Paper, Typography, useTheme } from '@mui/material';
+import type React from 'react';
+import { useEffect, useState } from 'react';
 
 const STORAGE_KEY = 'fossflow_connector_hint_dismissed';
 
@@ -80,14 +81,14 @@ export const ConnectorHintTooltip = ({ toolMenuRef }: Props) => {
         >
           <CloseIcon fontSize="small" />
         </IconButton>
-        
+
         <Typography variant="subtitle2" gutterBottom sx={{ fontWeight: 600 }}>
           Tip: Rerouting Connectors
         </Typography>
-        
+
         <Typography variant="body2" color="text.secondary">
-          To reroute a connector track, <strong>right-click</strong> on any point 
-          along the connector line and drag to create or move anchor points.
+          To reroute a connector track, <strong>right-click</strong> on any point along the
+          connector line and drag to create or move anchor points.
         </Typography>
       </Paper>
     </Box>

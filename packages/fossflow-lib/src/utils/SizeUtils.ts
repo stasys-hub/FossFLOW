@@ -1,4 +1,4 @@
-import { Size } from 'src/types';
+import type { Size } from 'src/types';
 
 export class SizeUtils {
   static isEqual(base: Size, operand: Size) {

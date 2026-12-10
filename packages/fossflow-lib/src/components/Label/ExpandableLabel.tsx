@@ -1,9 +1,9 @@
-import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { Box } from '@mui/material';
-import { useResizeObserver } from 'src/hooks/useResizeObserver';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Gradient } from 'src/components/Gradient/Gradient';
+import { useResizeObserver } from 'src/hooks/useResizeObserver';
 import { ExpandButton } from './ExpandButton';
-import { Label, Props as LabelProps } from './Label';
+import { Label, type Props as LabelProps } from './Label';
 
 type Props = Omit<LabelProps, 'maxHeight'> & {
   onToggleExpand?: (isExpanded: boolean) => void;
@@ -11,11 +11,7 @@ type Props = Omit<LabelProps, 'maxHeight'> & {
 
 const STANDARD_LABEL_HEIGHT = 80;
 
-export const ExpandableLabel = ({
-  children,
-  onToggleExpand,
-  ...rest
-}: Props) => {
+export const ExpandableLabel = ({ children, onToggleExpand, ...rest }: Props) => {
   const [isExpanded, setIsExpanded] = useState(false);
   const contentRef = useRef<HTMLDivElement>();
   const { observe, size: contentSize } = useResizeObserver();

@@ -1,9 +1,9 @@
 import { useCallback } from 'react';
-import { useUiStateStore } from 'src/stores/uiStateStore';
-import { useSceneStore } from 'src/stores/sceneStore';
-import * as reducers from 'src/stores/reducers';
-import { Model } from 'src/types';
 import { INITIAL_SCENE_STATE } from 'src/config';
+import * as reducers from 'src/stores/reducers';
+import { useSceneStore } from 'src/stores/sceneStore';
+import { useUiStateStore } from 'src/stores/uiStateStore';
+import type { Model } from 'src/types';
 
 export const useView = () => {
   const uiStateActions = useUiStateStore((state) => {

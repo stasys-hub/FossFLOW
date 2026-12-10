@@ -1,5 +1,5 @@
-import { ModelStore, UiStateStore, Size } from 'src/types';
-import { useScene } from 'src/hooks/useScene';
+import type { useScene } from 'src/hooks/useScene';
+import type { ModelStore, Size, UiStateStore } from 'src/types';
 
 export interface State {
   model: ModelStore;

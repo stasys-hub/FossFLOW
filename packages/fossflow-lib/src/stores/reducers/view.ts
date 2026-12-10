@@ -1,15 +1,15 @@
 import { produce } from 'immer';
-import { View } from 'src/types';
+import { INITIAL_SCENE_STATE, VIEW_DEFAULTS } from 'src/config';
+import type { View } from 'src/types';
 import { getItemByIdOrThrow } from 'src/utils';
-import { VIEW_DEFAULTS, INITIAL_SCENE_STATE } from 'src/config';
-import type { ViewReducerContext, State, ViewReducerParams } from './types';
-import { syncConnector } from './connector';
-import { syncTextBox } from './textBox';
-import * as viewItemReducers from './viewItem';
 import * as connectorReducers from './connector';
-import * as textBoxReducers from './textBox';
-import * as rectangleReducers from './rectangle';
+import { syncConnector } from './connector';
 import * as layerOrderingReducers from './layerOrdering';
+import * as rectangleReducers from './rectangle';
+import * as textBoxReducers from './textBox';
+import { syncTextBox } from './textBox';
+import type { State, ViewReducerContext, ViewReducerParams } from './types';
+import * as viewItemReducers from './viewItem';
 
 export const updateViewTimestamp = (ctx: ViewReducerContext): State => {
   const now = new Date().toISOString();
@@ -31,17 +31,19 @@ export const syncScene = ({ viewId, state }: ViewReducerContext): State => {
     scene: INITIAL_SCENE_STATE
   };
 
-  const stateAfterConnectorsSynced = [
-    ...(view.value.connectors ?? [])
-  ].reduce<State>((acc, connector) => {
-    return syncConnector(connector.id, { viewId, state: acc });
-  }, startingState);
+  const stateAfterConnectorsSynced = [...(view.value.connectors ?? [])].reduce<State>(
+    (acc, connector) => {
+      return syncConnector(connector.id, { viewId, state: acc });
+    },
+    startingState
+  );
 
-  const stateAfterTextBoxesSynced = [
-    ...(view.value.textBoxes ?? [])
-  ].reduce<State>((acc, textBox) => {
-    return syncTextBox(textBox.id, { viewId, state: acc });
-  }, stateAfterConnectorsSynced);
+  const stateAfterTextBoxesSynced = [...(view.value.textBoxes ?? [])].reduce<State>(
+    (acc, textBox) => {
+      return syncTextBox(textBox.id, { viewId, state: acc });
+    },
+    stateAfterConnectorsSynced
+  );
 
   return stateAfterTextBoxesSynced;
 };
@@ -68,10 +70,7 @@ export const updateView = (
   return newState;
 };
 
-export const createView = (
-  newView: Partial<View>,
-  ctx: ViewReducerContext
-): State => {
+export const createView = (newView: Partial<View>, ctx: ViewReducerContext): State => {
   const newState = produce(ctx.state, (draft) => {
     draft.model.views.push({
       ...VIEW_DEFAULTS,

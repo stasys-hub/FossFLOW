@@ -1,5 +1,5 @@
+import { Box, CircularProgress, type CircularProgressProps } from '@mui/material';
 import React from 'react';
-import { Box, CircularProgress, CircularProgressProps } from '@mui/material';
 
 interface Props {
   size?: number;

@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
-import { Coords } from 'src/types';
 import { Svg } from 'src/components/Svg/Svg';
 import { useIsoProjection } from 'src/hooks/useIsoProjection';
+import type { Coords } from 'src/types';
 
 interface Props {
   from: Coords;
@@ -15,13 +15,7 @@ interface Props {
   };
 }
 
-export const IsoTileArea = ({
-  from,
-  to,
-  fill = 'none',
-  cornerRadius = 0,
-  stroke
-}: Props) => {
+export const IsoTileArea = ({ from, to, fill = 'none', cornerRadius = 0, stroke }: Props) => {
   const { css, pxSize } = useIsoProjection({
     from,
     to

@@ -1,5 +1,5 @@
-import { useState, useEffect, useCallback } from 'react';
-import { DiagramData } from './diagramUtils';
+import { useCallback, useEffect, useState } from 'react';
+import type { DiagramData } from './diagramUtils';
 
 interface PersistedDiagramData extends Omit<DiagramData, 'icons'> {
   // We omit icons from persisted data to save space
@@ -7,12 +7,15 @@ interface PersistedDiagramData extends Omit<DiagramData, 'icons'> {
 
 export const usePersistedDiagram = (icons: any[]) => {
   // Helper to add icons back to diagram data
-  const addIconsToDiagram = useCallback((data: PersistedDiagramData): DiagramData => {
-    return {
-      ...data,
-      icons: icons
-    };
-  }, [icons]);
+  const addIconsToDiagram = useCallback(
+    (data: PersistedDiagramData): DiagramData => {
+      return {
+        ...data,
+        icons: icons
+      };
+    },
+    [icons]
+  );
 
   // Helper to remove icons before persisting
   const removeIconsFromDiagram = useCallback((data: DiagramData): PersistedDiagramData => {
@@ -30,7 +33,7 @@ export const usePersistedDiagram = (icons: any[]) => {
       if (e instanceof DOMException && e.name === 'QuotaExceededError') {
         // Try to clear some space
         const keysToCheck = ['fossflow-last-opened-data', 'fossflow-temp-data'];
-        keysToCheck.forEach(k => {
+        keysToCheck.forEach((k) => {
           if (k !== key) {
             localStorage.removeItem(k);
           }

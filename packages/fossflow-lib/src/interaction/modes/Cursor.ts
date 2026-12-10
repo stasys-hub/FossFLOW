@@ -1,52 +1,39 @@
 import { produce } from 'immer';
-import {
+import type { useScene } from 'src/hooks/useScene';
+import type {
   ConnectorAnchor,
-  SceneConnector,
+  Coords,
   ModeActions,
   ModeActionsAction,
-  Coords,
+  SceneConnector,
   View
 } from 'src/types';
 import {
-  getItemAtPosition,
-  hasMovedTile,
-  getAnchorAtTile,
-  getItemByIdOrThrow,
-  generateId,
   CoordsUtils,
+  connectorPathTileToGlobal,
+  generateId,
+  getAnchorAtTile,
   getAnchorTile,
-  connectorPathTileToGlobal
+  getItemAtPosition,
+  getItemByIdOrThrow,
+  hasMovedTile
 } from 'src/utils';
-import { useScene } from 'src/hooks/useScene';
 
-const getAnchorOrdering = (
-  anchor: ConnectorAnchor,
-  connector: SceneConnector,
-  view: View
-) => {
+const getAnchorOrdering = (anchor: ConnectorAnchor, connector: SceneConnector, view: View) => {
   const anchorTile = getAnchorTile(anchor, view);
   const index = connector.path.tiles.findIndex((pathTile) => {
-    const globalTile = connectorPathTileToGlobal(
-      pathTile,
-      connector.path.rectangle.from
-    );
+    const globalTile = connectorPathTileToGlobal(pathTile, connector.path.rectangle.from);
     return CoordsUtils.isEqual(globalTile, anchorTile);
   });
 
   if (index === -1) {
-    throw new Error(
-      `Could not calculate ordering index of anchor [anchorId: ${anchor.id}]`
-    );
+    throw new Error(`Could not calculate ordering index of anchor [anchorId: ${anchor.id}]`);
   }
 
   return index;
 };
 
-const getAnchor = (
-  connectorId: string,
-  tile: Coords,
-  scene: ReturnType<typeof useScene>
-) => {
+const getAnchor = (connectorId: string, tile: Coords, scene: ReturnType<typeof useScene>) => {
   const connector = getItemByIdOrThrow(scene.connectors, connectorId).value;
   const anchor = getAnchorAtTile(tile, connector.anchors);
 
@@ -135,10 +122,7 @@ export const Cursor: ModeActions = {
       if (Math.hypot(dx, dy) > 4) {
         if (uiState.mouse.delta?.screen) {
           uiState.actions.setScroll({
-            position: CoordsUtils.add(
-              uiState.scroll.position,
-              uiState.mouse.delta.screen
-            ),
+            position: CoordsUtils.add(uiState.scroll.position, uiState.mouse.delta.screen),
             offset: uiState.scroll.offset
           });
         }

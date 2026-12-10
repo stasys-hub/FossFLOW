@@ -1,17 +1,18 @@
-import {
-  getBoundingBox,
-  convertBoundsToNamedAnchors,
-  getNodeAtPosition,
-  getTilePosition,
-  CoordsUtils
-} from 'src/utils';
-import { TransformRectangle } from 'src/interaction/modes/Rectangle/TransformRectangle';
+import { PROJECTED_TILE_SIZE } from 'src/config';
+import { DEFAULT_PAN_SETTINGS } from 'src/config/panSettings';
+import { Connector } from 'src/interaction/modes/Connector';
 import { Cursor } from 'src/interaction/modes/Cursor';
 import { Pan } from 'src/interaction/modes/Pan';
-import { Connector } from 'src/interaction/modes/Connector';
-import { DEFAULT_PAN_SETTINGS } from 'src/config/panSettings';
-import { PROJECTED_TILE_SIZE } from 'src/config';
-import { Coords, Mode, State } from 'src/types';
+import { TransformRectangle } from 'src/interaction/modes/Rectangle/TransformRectangle';
+import type { Coords, Mode, State } from 'src/types';
+import {
+  CoordsUtils,
+  convertBoundsToNamedAnchors,
+  getBoundingBox,
+  getNodeAtPosition,
+  getTilePosition
+} from 'src/utils';
+import { vi } from 'vitest';
 
 const createMockState = (overrides?: {
   mode?: Mode;
@@ -40,23 +41,23 @@ const createMockState = (overrides?: {
 
   const actions = {
     get: () => uiState,
-    setMode: jest.fn((m: Mode) => {
+    setMode: vi.fn((m: Mode) => {
       currentMode = m;
       uiState.mode = m;
     }),
-    setContextMenu: jest.fn((cm: any) => {
+    setContextMenu: vi.fn((cm: any) => {
       currentContextMenu = cm;
       uiState.contextMenu = cm;
     }),
-    setItemControls: jest.fn((ic: any) => {
+    setItemControls: vi.fn((ic: any) => {
       currentItemControls = ic;
       uiState.itemControls = ic;
     }),
-    setScroll: jest.fn((s: any) => {
+    setScroll: vi.fn((s: any) => {
       currentScroll = s;
       uiState.scroll = s;
     }),
-    setHoveredNodeId: jest.fn((id: string | null) => {
+    setHoveredNodeId: vi.fn((id: string | null) => {
       hoveredNodeId = id;
       uiState.hoveredNodeId = id;
     })
@@ -97,22 +98,25 @@ const createMockState = (overrides?: {
       rectangles,
       connectors
     },
-    beginTransaction: jest.fn(),
-    endTransaction: jest.fn(),
-    updateRectangle: jest.fn((id: string, updates: any) => {
+    beginTransaction: vi.fn(),
+    endTransaction: vi.fn(),
+    updateRectangle: vi.fn((id: string, updates: any) => {
       const rect = rectangles.find((r) => r.id === id);
       if (rect) Object.assign(rect, updates);
     }),
-    createConnector: jest.fn((c: any) => {
-      connectors.push({ ...c, path: { tiles: [], rectangle: { from: { x: 0, y: 0 }, to: { x: 0, y: 0 } } } });
+    createConnector: vi.fn((c: any) => {
+      connectors.push({
+        ...c,
+        path: { tiles: [], rectangle: { from: { x: 0, y: 0 }, to: { x: 0, y: 0 } } }
+      });
     }),
-    updateConnector: jest.fn((id: string, updates: any) => {
+    updateConnector: vi.fn((id: string, updates: any) => {
       const idx = connectors.findIndex((c) => c.id === id);
       if (idx !== -1) {
         connectors[idx] = { ...connectors[idx], ...updates };
       }
     }),
-    deleteConnector: jest.fn((id: string) => {
+    deleteConnector: vi.fn((id: string) => {
       const idx = connectors.findIndex((c) => c.id === id);
       if (idx !== -1) connectors.splice(idx, 1);
     })
@@ -175,10 +179,7 @@ describe('UI interaction bugfixes', () => {
       // Near the top of frontNode's icon, which overlaps backNode's bottom
       const overlapScreen = {
         x: state.rendererSize.width * 0.5 + frontBase.x,
-        y:
-          state.rendererSize.height * 0.5 +
-          frontBase.y -
-          PROJECTED_TILE_SIZE.height * 0.9
+        y: state.rendererSize.height * 0.5 + frontBase.y - PROJECTED_TILE_SIZE.height * 0.9
       };
 
       const hit = getNodeAtPosition({

@@ -1,12 +1,9 @@
 import { produce } from 'immer';
-import { TextBox } from 'src/types';
+import type { TextBox } from 'src/types';
 import { getItemByIdOrThrow, getTextBoxDimensions } from 'src/utils';
-import { State, ViewReducerContext } from './types';
+import type { State, ViewReducerContext } from './types';
 
-export const syncTextBox = (
-  id: string,
-  { viewId, state }: ViewReducerContext
-): State => {
+export const syncTextBox = (id: string, { viewId, state }: ViewReducerContext): State => {
   const newState = produce(state, (draft) => {
     const view = getItemByIdOrThrow(draft.model.views, viewId);
     const textBox = getItemByIdOrThrow(view.value.textBoxes ?? [], id);
@@ -67,10 +64,7 @@ export const createTextBox = (
   return updateTextBox(newTextBox, { viewId, state: newState });
 };
 
-export const deleteTextBox = (
-  id: string,
-  { viewId, state }: ViewReducerContext
-): State => {
+export const deleteTextBox = (id: string, { viewId, state }: ViewReducerContext): State => {
   const view = getItemByIdOrThrow(state.model.views, viewId);
   const textBox = getItemByIdOrThrow(view.value.textBoxes ?? [], id);
 

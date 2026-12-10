@@ -1,12 +1,12 @@
-import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
-import { Box, Stack, Typography, Divider, TextField, InputAdornment, Alert } from '@mui/material';
 import { Search as SearchIcon } from '@mui/icons-material';
-import { Icon } from 'src/types';
-import { useModelStore } from 'src/stores/modelStore';
+import { Alert, Box, Divider, InputAdornment, Stack, TextField, Typography } from '@mui/material';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useIconCategories } from 'src/hooks/useIconCategories';
+import { useModelStore } from 'src/stores/modelStore';
+import type { Icon } from 'src/types';
+import { Section } from '../components/Section';
 import { IconGrid } from '../IconSelectionControls/IconGrid';
 import { Icons } from '../IconSelectionControls/Icons';
-import { Section } from '../components/Section';
 
 interface Props {
   onIconSelected: (icon: Icon) => void;
@@ -30,7 +30,7 @@ const getRecentIcons = (): string[] => {
 const addToRecentIcons = (iconId: string) => {
   const recent = getRecentIcons();
   // Remove if already exists and add to front
-  const filtered = recent.filter(id => id !== iconId);
+  const filtered = recent.filter((id) => id !== iconId);
   const updated = [iconId, ...filtered].slice(0, MAX_RECENT_ICONS);
   localStorage.setItem(RECENT_ICONS_KEY, JSON.stringify(updated));
 };
@@ -44,7 +44,7 @@ export const QuickIconSelector = ({ onIconSelected, onClose, currentIconId }: Pr
   const [searchTerm, setSearchTerm] = useState('');
   const [hoveredIndex, setHoveredIndex] = useState(0);
   const searchInputRef = useRef<HTMLInputElement>(null);
-  
+
   const icons = useModelStore((state) => state.icons);
   const { iconCategories } = useIconCategories();
 
@@ -52,23 +52,23 @@ export const QuickIconSelector = ({ onIconSelected, onClose, currentIconId }: Pr
   const recentIconIds = useMemo(() => getRecentIcons(), []);
   const recentIcons = useMemo(() => {
     return recentIconIds
-      .map(id => icons.find(icon => icon.id === id))
+      .map((id) => icons.find((icon) => icon.id === id))
       .filter(Boolean) as Icon[];
   }, [recentIconIds, icons]);
 
   // Filter icons based on search
   const filteredIcons = useMemo(() => {
     if (!searchTerm) return null;
-    
+
     try {
       // Escape special regex characters to prevent errors
       const escapedSearch = escapeRegex(searchTerm);
       const regex = new RegExp(escapedSearch, 'gi');
-      return icons.filter(icon => regex.test(icon.name));
+      return icons.filter((icon) => regex.test(icon.name));
     } catch (e) {
       // If regex still fails somehow, fall back to simple includes
       const lowerSearch = searchTerm.toLowerCase();
-      return icons.filter(icon => icon.name.toLowerCase().includes(lowerSearch));
+      return icons.filter((icon) => icon.name.toLowerCase().includes(lowerSearch));
     }
   }, [searchTerm, icons]);
 
@@ -82,34 +82,26 @@ export const QuickIconSelector = ({ onIconSelected, onClose, currentIconId }: Pr
     const handleKeyDown = (e: KeyboardEvent) => {
       // Only handle navigation if we're showing search results
       if (!filteredIcons || filteredIcons.length === 0) return;
-      
+
       const itemsPerRow = 4; // Adjust based on your grid layout
       const totalItems = filteredIcons.length;
 
       switch (e.key) {
         case 'ArrowDown':
           e.preventDefault();
-          setHoveredIndex(prev => 
-            Math.min(prev + itemsPerRow, totalItems - 1)
-          );
+          setHoveredIndex((prev) => Math.min(prev + itemsPerRow, totalItems - 1));
           break;
         case 'ArrowUp':
           e.preventDefault();
-          setHoveredIndex(prev => 
-            Math.max(prev - itemsPerRow, 0)
-          );
+          setHoveredIndex((prev) => Math.max(prev - itemsPerRow, 0));
           break;
         case 'ArrowLeft':
           e.preventDefault();
-          setHoveredIndex(prev => 
-            prev > 0 ? prev - 1 : prev
-          );
+          setHoveredIndex((prev) => (prev > 0 ? prev - 1 : prev));
           break;
         case 'ArrowRight':
           e.preventDefault();
-          setHoveredIndex(prev => 
-            prev < totalItems - 1 ? prev + 1 : prev
-          );
+          setHoveredIndex((prev) => (prev < totalItems - 1 ? prev + 1 : prev));
           break;
         case 'Enter':
           e.preventDefault();
@@ -128,15 +120,21 @@ export const QuickIconSelector = ({ onIconSelected, onClose, currentIconId }: Pr
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [filteredIcons, hoveredIndex, onClose]);
 
-  const handleIconSelect = useCallback((icon: Icon) => {
-    addToRecentIcons(icon.id);
-    onIconSelected(icon);
-  }, [onIconSelected]);
+  const handleIconSelect = useCallback(
+    (icon: Icon) => {
+      addToRecentIcons(icon.id);
+      onIconSelected(icon);
+    },
+    [onIconSelected]
+  );
 
-  const handleIconDoubleClick = useCallback((icon: Icon) => {
-    handleIconSelect(icon);
-    onClose?.();
-  }, [handleIconSelect, onClose]);
+  const handleIconDoubleClick = useCallback(
+    (icon: Icon) => {
+      handleIconSelect(icon);
+      onClose?.();
+    },
+    [handleIconSelect, onClose]
+  );
 
   return (
     <Box>
@@ -223,10 +221,9 @@ export const QuickIconSelector = ({ onIconSelected, onClose, currentIconId }: Pr
       {/* Help Text */}
       <Section sx={{ py: 1 }}>
         <Typography variant="caption" color="text.secondary">
-          {searchTerm 
+          {searchTerm
             ? 'Use arrow keys to navigate • Enter to select • Double-click to select and close'
-            : 'Type to search • Click category to expand • Double-click to select and close'
-          }
+            : 'Type to search • Click category to expand • Double-click to select and close'}
         </Typography>
       </Section>
     </Box>

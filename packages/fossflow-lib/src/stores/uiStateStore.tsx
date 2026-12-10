@@ -1,15 +1,11 @@
-import React, { createContext, useContext, useRef } from 'react';
-import { createStore, useStore } from 'zustand';
-import {
-  CoordsUtils,
-  incrementZoom,
-  decrementZoom,
-  getStartingMode
-} from 'src/utils';
-import { UiStateStore } from 'src/types';
+import type React from 'react';
+import { createContext, useContext, useRef } from 'react';
 import { INITIAL_UI_STATE } from 'src/config';
 import { DEFAULT_HOTKEY_PROFILE } from 'src/config/hotkeys';
 import { DEFAULT_PAN_SETTINGS } from 'src/config/panSettings';
+import type { UiStateStore } from 'src/types';
+import { CoordsUtils, decrementZoom, getStartingMode, incrementZoom } from 'src/utils';
+import { createStore, useStore } from 'zustand';
 
 const initialState = () => {
   return createStore<UiStateStore>((set, get) => {
@@ -113,9 +109,7 @@ const initialState = () => {
   });
 };
 
-const UiStateContext = createContext<ReturnType<typeof initialState> | null>(
-  null
-);
+const UiStateContext = createContext<ReturnType<typeof initialState> | null>(null);
 
 interface ProviderProps {
   children: React.ReactNode;
@@ -130,11 +124,7 @@ export const UiStateProvider = ({ children }: ProviderProps) => {
     storeRef.current = initialState();
   }
 
-  return (
-    <UiStateContext.Provider value={storeRef.current}>
-      {children}
-    </UiStateContext.Provider>
-  );
+  return <UiStateContext.Provider value={storeRef.current}>{children}</UiStateContext.Provider>;
 };
 
 export function useUiStateStore<T>(selector: (state: UiStateStore) => T) {

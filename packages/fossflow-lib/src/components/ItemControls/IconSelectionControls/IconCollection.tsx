@@ -1,11 +1,8 @@
+import { ExpandMore as ChevronDownIcon, ExpandLess as ChevronUpIcon } from '@mui/icons-material';
+import { Button, Divider, Stack, Typography } from '@mui/material';
 import React, { useState } from 'react';
-import { Divider, Stack, Typography, Button } from '@mui/material';
-import {
-  ExpandMore as ChevronDownIcon,
-  ExpandLess as ChevronUpIcon
-} from '@mui/icons-material';
-import { Icon as IconI } from 'src/types';
 import { Section } from 'src/components/ItemControls/components/Section';
+import type { Icon as IconI } from 'src/types';
 import { IconGrid } from './IconGrid';
 
 interface Props {
@@ -49,18 +46,12 @@ export const IconCollection = ({
           >
             {id}
           </Typography>
-          {isExpanded ? (
-            <ChevronUpIcon color="action" />
-          ) : (
-            <ChevronDownIcon color="action" />
-          )}
+          {isExpanded ? <ChevronUpIcon color="action" /> : <ChevronDownIcon color="action" />}
         </Stack>
       </Button>
       <Divider />
 
-      {isExpanded && (
-        <IconGrid icons={icons} onMouseDown={onMouseDown} onClick={onClick} />
-      )}
+      {isExpanded && <IconGrid icons={icons} onMouseDown={onMouseDown} onClick={onClick} />}
     </Section>
   );
 };

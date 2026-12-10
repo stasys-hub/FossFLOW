@@ -1,8 +1,4 @@
-import {
-  MuiColorButtonProps,
-  MuiColorInput,
-  MuiColorInputProps
-} from 'mui-color-input';
+import { type MuiColorButtonProps, MuiColorInput, type MuiColorInputProps } from 'mui-color-input';
 import React from 'react';
 import { ColorSwatch } from './ColorSwatch';
 

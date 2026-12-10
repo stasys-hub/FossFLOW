@@ -4,9 +4,7 @@ interface ErrorBoundaryFallbackUIProps {
   error: Error;
 }
 
-export default function ErrorBoundaryFallbackUI({
-  error
-}: ErrorBoundaryFallbackUIProps) {
+export default function ErrorBoundaryFallbackUI({ error }: ErrorBoundaryFallbackUIProps) {
   const onRefreshButtonPressed = () => {
     window.location.reload();
   };
@@ -20,9 +18,7 @@ export default function ErrorBoundaryFallbackUI({
       timestamp: new Date().toISOString()
     };
 
-    const githubUrl = new URL(
-      'https://github.com/stan-smith/FossFLOW/issues/new'
-    );
+    const githubUrl = new URL('https://github.com/stan-smith/FossFLOW/issues/new');
     githubUrl.searchParams.set('title', `Error: ${error.message}`);
     githubUrl.searchParams.set(
       'body',
@@ -44,9 +40,7 @@ export default function ErrorBoundaryFallbackUI({
           </p>
           {error.stack && (
             <details style={{ marginTop: '10px' }}>
-              <summary
-                style={{ cursor: 'pointer', fontSize: '12px', color: '#666' }}
-              >
+              <summary style={{ cursor: 'pointer', fontSize: '12px', color: '#666' }}>
                 Show technical details
               </summary>
               <pre
@@ -77,16 +71,11 @@ export default function ErrorBoundaryFallbackUI({
             color: '#0c5460'
           }}
         >
-          <p style={{ margin: '0 0 10px 0', fontWeight: '600' }}>
-            📋 Before reporting this error:
-          </p>
+          <p style={{ margin: '0 0 10px 0', fontWeight: '600' }}>📋 Before reporting this error:</p>
           <ul style={{ margin: '0 0 10px 0', paddingLeft: '20px' }}>
             <li>
               Check if this error has already been reported{' '}
-              <a
-                href="https://github.com/stan-smith/FossFLOW/issues"
-                target="_"
-              >
+              <a href="https://github.com/stan-smith/FossFLOW/issues" target="_">
                 here👀
               </a>
             </li>
@@ -94,8 +83,8 @@ export default function ErrorBoundaryFallbackUI({
             <li>Only report if this is a new, unreported issue</li>
           </ul>
           <p style={{ margin: 0, fontSize: '13px' }}>
-            <strong>Note:</strong> If you can't find a similar issue, please
-            report it with the details below.
+            <strong>Note:</strong> If you can't find a similar issue, please report it with the
+            details below.
           </p>
         </div>
 
@@ -103,10 +92,7 @@ export default function ErrorBoundaryFallbackUI({
           <button className="error-button" onClick={onReportButtonPressed}>
             📋 Report Issue
           </button>
-          <button
-            className="error-button refresh-button"
-            onClick={onRefreshButtonPressed}
-          >
+          <button className="error-button refresh-button" onClick={onRefreshButtonPressed}>
             🔄 Refresh Page
           </button>
         </div>

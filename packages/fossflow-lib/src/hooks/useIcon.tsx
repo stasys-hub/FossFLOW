@@ -1,9 +1,9 @@
-import React, { useMemo, useEffect } from 'react';
-import { useModelStore } from 'src/stores/modelStore';
-import { getItemById } from 'src/utils';
+import React, { useEffect, useMemo } from 'react';
 import { IsometricIcon } from 'src/components/SceneLayers/Nodes/Node/IconTypes/IsometricIcon';
 import { NonIsometricIcon } from 'src/components/SceneLayers/Nodes/Node/IconTypes/NonIsometricIcon';
 import { DEFAULT_ICON } from 'src/config';
+import { useModelStore } from 'src/stores/modelStore';
+import { getItemById } from 'src/utils';
 
 export const useIcon = (id: string | undefined) => {
   const [hasLoaded, setHasLoaded] = React.useState(false);

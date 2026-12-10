@@ -1,8 +1,8 @@
-import React from 'react';
+import { Button, Typography } from '@mui/material';
 import Box from '@mui/material/Box';
 import Stack from '@mui/material/Stack';
-import { Button, Typography } from '@mui/material';
-import { Icon as IconI } from 'src/types';
+import React from 'react';
+import type { Icon as IconI } from 'src/types';
 
 const SIZE = 50;
 
@@ -24,10 +24,7 @@ export const Icon = ({ icon, onClick, onMouseDown, onDoubleClick }: Props) => {
         userSelect: 'none'
       }}
     >
-      <Stack
-        sx={{ overflow: 'hidden', justifyContent: 'flex-start', width: SIZE }}
-        spacing={1}
-      >
+      <Stack sx={{ overflow: 'hidden', justifyContent: 'flex-start', width: SIZE }} spacing={1}>
         <Box sx={{ width: SIZE, height: SIZE, overflow: 'hidden' }}>
           <Box
             component="img"
@@ -37,11 +34,7 @@ export const Icon = ({ icon, onClick, onMouseDown, onDoubleClick }: Props) => {
             sx={{ width: SIZE, height: SIZE }}
           />
         </Box>
-        <Typography
-          variant="body2"
-          color="text.secondary"
-          textOverflow="ellipsis"
-        >
+        <Typography variant="body2" color="text.secondary" textOverflow="ellipsis">
           {icon.name}
         </Typography>
       </Stack>

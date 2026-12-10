@@ -1,13 +1,13 @@
-import React from 'react';
-import { Box, IconButton as MUIIconButton } from '@mui/material';
-import { useRectangle } from 'src/hooks/useRectangle';
-import { ColorSelector } from 'src/components/ColorSelector/ColorSelector';
-import { useUiStateStore } from 'src/stores/uiStateStore';
-import { useScene } from 'src/hooks/useScene';
 import { Close as CloseIcon } from '@mui/icons-material';
+import { Box, IconButton as MUIIconButton } from '@mui/material';
+import React from 'react';
+import { ColorSelector } from 'src/components/ColorSelector/ColorSelector';
+import { useRectangle } from 'src/hooks/useRectangle';
+import { useScene } from 'src/hooks/useScene';
+import { useUiStateStore } from 'src/stores/uiStateStore';
 import { ControlsContainer } from '../components/ControlsContainer';
-import { Section } from '../components/Section';
 import { DeleteButton } from '../components/DeleteButton';
+import { Section } from '../components/Section';
 
 interface Props {
   id: string;

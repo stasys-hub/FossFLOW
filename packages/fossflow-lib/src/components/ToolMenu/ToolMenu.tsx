@@ -1,24 +1,24 @@
-import React, { useCallback } from 'react';
-import { Stack, Divider } from '@mui/material';
 import {
-  PanToolOutlined as PanToolIcon,
-  NearMeOutlined as NearMeIcon,
   AddOutlined as AddIcon,
   EastOutlined as ConnectorIcon,
   CropSquareOutlined as CropSquareIcon,
-  Title as TitleIcon,
-  Undo as UndoIcon,
+  Help as HelpIcon,
+  NearMeOutlined as NearMeIcon,
+  PanToolOutlined as PanToolIcon,
   Redo as RedoIcon,
-  Help as HelpIcon
+  Title as TitleIcon,
+  Undo as UndoIcon
 } from '@mui/icons-material';
-import { useUiStateStore } from 'src/stores/uiStateStore';
+import { Divider, Stack } from '@mui/material';
+import React, { useCallback } from 'react';
 import { IconButton } from 'src/components/IconButton/IconButton';
 import { UiElement } from 'src/components/UiElement/UiElement';
-import { useScene } from 'src/hooks/useScene';
-import { useHistory } from 'src/hooks/useHistory';
 import { TEXTBOX_DEFAULTS } from 'src/config';
-import { generateId } from 'src/utils';
 import { HOTKEY_PROFILES } from 'src/config/hotkeys';
+import { useHistory } from 'src/hooks/useHistory';
+import { useScene } from 'src/hooks/useScene';
+import { useUiStateStore } from 'src/stores/uiStateStore';
+import { generateId } from 'src/utils';
 
 export const ToolMenu = () => {
   const { createTextBox } = useScene();

@@ -1,11 +1,7 @@
 import { useMemo } from 'react';
-import { Coords, Size, ProjectionOrientationEnum } from 'src/types';
-import {
-  getBoundingBox,
-  getIsoProjectionCss,
-  getTilePosition
-} from 'src/utils';
 import { UNPROJECTED_TILE_SIZE } from 'src/config';
+import type { Coords, ProjectionOrientationEnum, Size } from 'src/types';
+import { getBoundingBox, getIsoProjectionCss, getTilePosition } from 'src/utils';
 
 interface Props {
   from: Coords;

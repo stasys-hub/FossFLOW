@@ -1,13 +1,13 @@
 import { produce } from 'immer';
-import { ModeActions, Coords, ItemReference } from 'src/types';
-import { useScene } from 'src/hooks/useScene';
+import type { useScene } from 'src/hooks/useScene';
+import type { Coords, ItemReference, ModeActions } from 'src/types';
 import {
-  getItemByIdOrThrow,
   CoordsUtils,
-  hasMovedTile,
+  findNearestUnoccupiedTilesForGroup,
   getAnchorParent,
   getItemAtPosition,
-  findNearestUnoccupiedTilesForGroup
+  getItemByIdOrThrow,
+  hasMovedTile
 } from 'src/utils';
 
 const dragItems = (
@@ -24,26 +24,26 @@ const dragItems = (
   }
 ) => {
   // Separate items from other draggable elements
-  const itemRefs = items.filter(item => item.type === 'ITEM');
-  const otherRefs = items.filter(item => item.type !== 'ITEM');
-  
+  const itemRefs = items.filter((item) => item.type === 'ITEM');
+  const otherRefs = items.filter((item) => item.type !== 'ITEM');
+
   // If there are items being dragged, find nearest unoccupied tiles for them
   if (itemRefs.length > 0) {
-    const itemsWithTargets = itemRefs.map(item => {
+    const itemsWithTargets = itemRefs.map((item) => {
       const node = getItemByIdOrThrow(scene.items, item.id).value;
       return {
         id: item.id,
         targetTile: CoordsUtils.add(node.tile, delta)
       };
     });
-    
+
     // Find nearest unoccupied tiles for all items
     const newTiles = findNearestUnoccupiedTilesForGroup(
       itemsWithTargets,
       scene,
-      itemRefs.map(item => item.id) // Exclude the items being dragged
+      itemRefs.map((item) => item.id) // Exclude the items being dragged
     );
-    
+
     // If we found valid positions for all items, move them
     if (newTiles) {
       itemRefs.forEach((item, index) => {
@@ -53,7 +53,7 @@ const dragItems = (
       });
     }
   }
-  
+
   // Handle non-item references (rectangles, textboxes, connector anchors)
   otherRefs.forEach((item) => {
     if (item.type === 'RECTANGLE') {
@@ -142,18 +142,9 @@ export const DragItems: ModeActions = {
     };
 
     if (uiState.mode.isInitialMovement) {
-      const delta = CoordsUtils.subtract(
-        uiState.mouse.position.tile,
-        uiState.mouse.mousedown.tile
-      );
+      const delta = CoordsUtils.subtract(uiState.mouse.position.tile, uiState.mouse.mousedown.tile);
 
-      dragItems(
-        uiState.mode.items,
-        uiState.mouse.position.tile,
-        delta,
-        scene,
-        hitContext
-      );
+      dragItems(uiState.mode.items, uiState.mouse.position.tile, delta, scene, hitContext);
 
       uiState.actions.setMode(
         produce(uiState.mode, (draft) => {
@@ -168,13 +159,7 @@ export const DragItems: ModeActions = {
 
     const delta = uiState.mouse.delta.tile;
 
-    dragItems(
-      uiState.mode.items,
-      uiState.mouse.position.tile,
-      delta,
-      scene,
-      hitContext
-    );
+    dragItems(uiState.mode.items, uiState.mouse.position.tile, delta, scene, hitContext);
   },
   mouseup: ({ uiState, scene }) => {
     scene.endTransaction();

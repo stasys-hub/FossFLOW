@@ -1,4 +1,4 @@
-import { Coords } from 'src/types';
+import type { Coords } from 'src/types';
 
 export class CoordsUtils {
   static isEqual(base: Coords, operand: Coords) {

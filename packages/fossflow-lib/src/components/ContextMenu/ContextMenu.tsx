@@ -1,6 +1,6 @@
-import React from 'react';
 import { Menu, MenuItem } from '@mui/material';
-import { Coords } from 'src/types';
+import React from 'react';
+import type { Coords } from 'src/types';
 
 interface MenuItemI {
   label: string;
@@ -14,12 +14,7 @@ interface Props {
   menuItems: MenuItemI[];
 }
 
-export const ContextMenu = ({
-  onClose,
-  position,
-  anchorEl,
-  menuItems
-}: Props) => {
+export const ContextMenu = ({ onClose, position, anchorEl, menuItems }: Props) => {
   return (
     <Menu
       open
@@ -31,7 +26,11 @@ export const ContextMenu = ({
       onClose={onClose}
     >
       {menuItems.map((item, index) => {
-        return <MenuItem key={index} onClick={item.onClick}>{item.label}</MenuItem>;
+        return (
+          <MenuItem key={index} onClick={item.onClick}>
+            {item.label}
+          </MenuItem>
+        );
       })}
     </Menu>
   );

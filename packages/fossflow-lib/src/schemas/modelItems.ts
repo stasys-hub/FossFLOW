@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { id, constrainedStrings } from './common';
+import { constrainedStrings, id } from './common';
 
 export const modelItemSchema = z.object({
   id,

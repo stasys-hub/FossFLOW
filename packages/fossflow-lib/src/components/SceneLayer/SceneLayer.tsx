@@ -1,5 +1,6 @@
-import React, { useRef, useLayoutEffect } from 'react';
-import { Box, SxProps } from '@mui/material';
+import { Box, type SxProps } from '@mui/material';
+import type React from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { useUiStateStore } from 'src/stores/uiStateStore';
 
 interface Props {

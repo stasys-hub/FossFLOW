@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from 'react';
-import { storageManager, DiagramInfo } from '../services/storageService';
+import type React from 'react';
+import { useEffect, useState } from 'react';
+import { type DiagramInfo, storageManager } from '../services/storageService';
 import './DiagramManager.css';
 
 interface Props {
@@ -9,11 +10,11 @@ interface Props {
   onClose: () => void;
 }
 
-export const DiagramManager: React.FC<Props> = ({ 
-  onLoadDiagram, 
-  currentDiagramId, 
+export const DiagramManager: React.FC<Props> = ({
+  onLoadDiagram,
+  currentDiagramId,
   currentDiagramData,
-  onClose 
+  onClose
 }) => {
   const [diagrams, setDiagrams] = useState<DiagramInfo[]>([]);
   const [loading, setLoading] = useState(true);
@@ -30,11 +31,11 @@ export const DiagramManager: React.FC<Props> = ({
     try {
       setLoading(true);
       setError(null);
-      
+
       // Initialize storage if not already done
       await storageManager.initialize();
       setIsServerStorage(storageManager.isServerStorage());
-      
+
       // Load diagram list
       const storage = storageManager.getStorage();
       const list = await storage.listDiagrams();
@@ -79,12 +80,12 @@ export const DiagramManager: React.FC<Props> = ({
 
     try {
       const storage = storageManager.getStorage();
-      
+
       // Check if a diagram with this name already exists (excluding current diagram)
-      const existingDiagram = diagrams.find(d => 
-        d.name === saveName.trim() && d.id !== currentDiagramId
+      const existingDiagram = diagrams.find(
+        (d) => d.name === saveName.trim() && d.id !== currentDiagramId
       );
-      
+
       if (existingDiagram) {
         const confirmOverwrite = window.confirm(
           `A diagram named "${saveName}" already exists. This will overwrite it. Are you sure you want to continue?`
@@ -92,11 +93,11 @@ export const DiagramManager: React.FC<Props> = ({
         if (!confirmOverwrite) {
           return;
         }
-        
+
         // Delete the existing diagram first
         await storage.deleteDiagram(existingDiagram.id);
       }
-      
+
       const dataToSave = {
         ...currentDiagramData,
         name: saveName
@@ -123,7 +124,9 @@ export const DiagramManager: React.FC<Props> = ({
       <div className="diagram-manager">
         <div className="diagram-manager-header">
           <h2>Diagram Manager</h2>
-          <button className="close-button" onClick={onClose}>×</button>
+          <button className="close-button" onClick={onClose}>
+            ×
+          </button>
         </div>
 
         <div className="storage-info">
@@ -137,14 +140,10 @@ export const DiagramManager: React.FC<Props> = ({
           )}
         </div>
 
-        {error && (
-          <div className="error-message">
-            {error}
-          </div>
-        )}
+        {error && <div className="error-message">{error}</div>}
 
         <div className="diagram-manager-actions">
-          <button 
+          <button
             className="action-button primary"
             onClick={() => {
               setSaveName(currentDiagramData?.name || 'Untitled Diagram');
@@ -165,7 +164,7 @@ export const DiagramManager: React.FC<Props> = ({
                 <p className="hint">Save your current diagram to get started</p>
               </div>
             ) : (
-              diagrams.map(diagram => (
+              diagrams.map((diagram) => (
                 <div key={diagram.id} className="diagram-item">
                   <div className="diagram-info">
                     <h3>{diagram.name}</h3>
@@ -175,13 +174,10 @@ export const DiagramManager: React.FC<Props> = ({
                     </span>
                   </div>
                   <div className="diagram-actions">
-                    <button 
-                      className="action-button"
-                      onClick={() => handleLoad(diagram.id)}
-                    >
+                    <button className="action-button" onClick={() => handleLoad(diagram.id)}>
                       Load
                     </button>
-                    <button 
+                    <button
                       className="action-button danger"
                       onClick={() => handleDelete(diagram.id)}
                     >

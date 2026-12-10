@@ -1,11 +1,11 @@
 import { z } from 'zod';
 import { INITIAL_DATA } from '../config';
-import { constrainedStrings } from './common';
-import { modelItemsSchema } from './modelItems';
-import { viewsSchema } from './views';
-import { validateModel } from './validation';
-import { iconsSchema } from './icons';
 import { colorsSchema } from './colors';
+import { constrainedStrings } from './common';
+import { iconsSchema } from './icons';
+import { modelItemsSchema } from './modelItems';
+import { validateModel } from './validation';
+import { viewsSchema } from './views';
 
 export const modelSchema = z
   .object({

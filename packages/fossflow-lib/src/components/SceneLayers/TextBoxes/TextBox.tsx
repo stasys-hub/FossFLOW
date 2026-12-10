@@ -1,9 +1,9 @@
-import React, { useMemo } from 'react';
 import { Box, Typography } from '@mui/material';
-import { toPx, CoordsUtils } from 'src/utils';
+import React, { useMemo } from 'react';
 import { useIsoProjection } from 'src/hooks/useIsoProjection';
+import type { useScene } from 'src/hooks/useScene';
 import { useTextBoxProps } from 'src/hooks/useTextBoxProps';
-import { useScene } from 'src/hooks/useScene';
+import { CoordsUtils, toPx } from 'src/utils';
 
 interface Props {
   textBox: ReturnType<typeof useScene>['textBoxes'][0];

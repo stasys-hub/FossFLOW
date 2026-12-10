@@ -1,18 +1,18 @@
-import React from 'react';
 import {
-  Add as ZoomInIcon,
-  Remove as ZoomOutIcon,
   CropFreeOutlined as FitToScreenIcon,
-  Help as HelpIcon
+  Help as HelpIcon,
+  Add as ZoomInIcon,
+  Remove as ZoomOutIcon
 } from '@mui/icons-material';
-import { Stack, Box, Typography, Divider } from '@mui/material';
-import { toPx } from 'src/utils';
-import { UiElement } from 'src/components/UiElement/UiElement';
+import { Box, Divider, Stack, Typography } from '@mui/material';
+import React from 'react';
 import { IconButton } from 'src/components/IconButton/IconButton';
+import { UiElement } from 'src/components/UiElement/UiElement';
 import { MAX_ZOOM, MIN_ZOOM } from 'src/config';
-import { useUiStateStore } from 'src/stores/uiStateStore';
 import { useDiagramUtils } from 'src/hooks/useDiagramUtils';
+import { useUiStateStore } from 'src/stores/uiStateStore';
 import { DialogTypeEnum } from 'src/types/ui';
+import { toPx } from 'src/utils';
 
 export const ZoomControls = () => {
   const uiStateStoreActions = useUiStateStore((state) => {
@@ -56,11 +56,7 @@ export const ZoomControls = () => {
         </Stack>
       </UiElement>
       <UiElement>
-        <IconButton
-          name="Fit to screen"
-          Icon={<FitToScreenIcon />}
-          onClick={fitToView}
-        />
+        <IconButton name="Fit to screen" Icon={<FitToScreenIcon />} onClick={fitToView} />
       </UiElement>
       <UiElement>
         <IconButton

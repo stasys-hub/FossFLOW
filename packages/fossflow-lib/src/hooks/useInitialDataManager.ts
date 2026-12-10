@@ -1,19 +1,19 @@
-import { useCallback, useState, useRef } from 'react';
-import { InitialData, IconCollectionState } from 'src/types';
+import { useCallback, useRef, useState } from 'react';
 import { INITIAL_DATA, INITIAL_SCENE_STATE } from 'src/config';
+import { useView } from 'src/hooks/useView';
+import { modelSchema } from 'src/schemas/model';
+import { useModelStore } from 'src/stores/modelStore';
+import * as reducers from 'src/stores/reducers';
+import { useSceneStore } from 'src/stores/sceneStore';
+import { useUiStateStore } from 'src/stores/uiStateStore';
+import type { IconCollectionState, InitialData } from 'src/types';
 import {
-  getFitToViewParams,
   CoordsUtils,
   categoriseIcons,
   generateId,
+  getFitToViewParams,
   getItemByIdOrThrow
 } from 'src/utils';
-import * as reducers from 'src/stores/reducers';
-import { useModelStore } from 'src/stores/modelStore';
-import { useSceneStore } from 'src/stores/sceneStore';
-import { useView } from 'src/hooks/useView';
-import { useUiStateStore } from 'src/stores/uiStateStore';
-import { modelSchema } from 'src/schemas/model';
 
 export const useInitialDataManager = () => {
   const [isReady, setIsReady] = useState(false);
@@ -91,14 +91,14 @@ export const useInitialDataManager = () => {
         uiStateActions.setZoom(zoom);
       }
 
-      const categoriesState: IconCollectionState[] = categoriseIcons(
-        initialData.icons
-      ).map((collection) => {
-        return {
-          id: collection.name,
-          isExpanded: false
-        };
-      });
+      const categoriesState: IconCollectionState[] = categoriseIcons(initialData.icons).map(
+        (collection) => {
+          return {
+            id: collection.name,
+            isExpanded: false
+          };
+        }
+      );
 
       uiStateActions.setIconCategoriesState(categoriesState);
 

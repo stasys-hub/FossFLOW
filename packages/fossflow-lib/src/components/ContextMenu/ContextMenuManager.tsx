@@ -1,9 +1,9 @@
 import React, { useCallback } from 'react';
-import { useUiStateStore } from 'src/stores/uiStateStore';
-import { getTilePosition, CoordsUtils, generateId, findNearestUnoccupiedTile } from 'src/utils';
+import { VIEW_ITEM_DEFAULTS } from 'src/config';
 import { useScene } from 'src/hooks/useScene';
 import { useModelStore } from 'src/stores/modelStore';
-import { VIEW_ITEM_DEFAULTS } from 'src/config';
+import { useUiStateStore } from 'src/stores/uiStateStore';
+import { CoordsUtils, findNearestUnoccupiedTile, generateId, getTilePosition } from 'src/utils';
 import { ContextMenu } from './ContextMenu';
 
 interface Props {
@@ -39,10 +39,7 @@ export const ContextMenuManager = ({ anchorEl }: Props) => {
       <ContextMenu
         anchorEl={anchorEl}
         onClose={onClose}
-        position={CoordsUtils.multiply(
-          getTilePosition({ tile: contextMenu.tile }),
-          zoom
-        )}
+        position={CoordsUtils.multiply(getTilePosition({ tile: contextMenu.tile }), zoom)}
         menuItems={[
           {
             label: 'Add Node',
@@ -50,9 +47,10 @@ export const ContextMenuManager = ({ anchorEl }: Props) => {
               if (model.icons.length > 0) {
                 const modelItemId = generateId();
                 const firstIcon = model.icons[0];
-                
+
                 // Find nearest unoccupied tile (should return the same tile since context menu is for empty tiles)
-                const targetTile = findNearestUnoccupiedTile(contextMenu.tile, scene) || contextMenu.tile;
+                const targetTile =
+                  findNearestUnoccupiedTile(contextMenu.tile, scene) || contextMenu.tile;
 
                 scene.placeIcon({
                   modelItem: {
@@ -94,10 +92,7 @@ export const ContextMenuManager = ({ anchorEl }: Props) => {
       <ContextMenu
         anchorEl={anchorEl}
         onClose={onClose}
-        position={CoordsUtils.multiply(
-          getTilePosition({ tile: contextMenu.tile }),
-          zoom
-        )}
+        position={CoordsUtils.multiply(getTilePosition({ tile: contextMenu.tile }), zoom)}
         menuItems={[
           {
             label: 'Send backward',
