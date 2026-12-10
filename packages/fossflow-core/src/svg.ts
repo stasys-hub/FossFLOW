@@ -29,34 +29,46 @@ interface ThemePalette {
   defaultNodeAccent: string;
   textBoxBg: string;
   textBoxBorder: string;
+  plinthLeft: string;
+  plinthRight: string;
+  plinthTop: string;
+  plinthStroke: string;
 }
 
 const LIGHT_PALETTE: ThemePalette = {
-  background: '#f8fafc',
-  gridStroke: '#e2e8f0',
+  background: '#f3f4f7',
+  gridStroke: 'rgba(15, 23, 42, 0.09)',
   textPrimary: '#0f172a',
   textSecondary: '#475569',
   labelBg: '#ffffff',
-  labelBorder: '#cbd5e1',
+  labelBorder: 'rgba(15, 23, 42, 0.16)',
   defaultZoneColor: '#3b82f6',
   defaultConnectorColor: '#475569',
   defaultNodeAccent: '#64748b',
   textBoxBg: '#ffffff',
-  textBoxBorder: '#cbd5e1'
+  textBoxBorder: 'rgba(15, 23, 42, 0.16)',
+  plinthLeft: '#f1f2f6',
+  plinthRight: '#e7e9f0',
+  plinthTop: '#ffffff',
+  plinthStroke: 'rgba(15, 23, 42, 0.16)'
 };
 
 const DARK_PALETTE: ThemePalette = {
-  background: '#0f172a',
-  gridStroke: '#1e293b',
-  textPrimary: '#f8fafc',
-  textSecondary: '#cbd5e1',
-  labelBg: '#1e293b',
-  labelBorder: '#334155',
+  background: '#141416',
+  gridStroke: 'rgba(255, 255, 255, 0.07)',
+  textPrimary: '#f4f4f6',
+  textSecondary: '#a1a1aa',
+  labelBg: '#1e1e21',
+  labelBorder: 'rgba(255, 255, 255, 0.14)',
   defaultZoneColor: '#60a5fa',
   defaultConnectorColor: '#94a3b8',
   defaultNodeAccent: '#64748b',
-  textBoxBg: '#1e293b',
-  textBoxBorder: '#334155'
+  textBoxBg: '#1e1e21',
+  textBoxBorder: 'rgba(255, 255, 255, 0.14)',
+  plinthLeft: '#28282d',
+  plinthRight: '#303036',
+  plinthTop: '#232327',
+  plinthStroke: 'rgba(255, 255, 255, 0.14)'
 };
 
 const SAFE_DATA_IMAGE_URL_REGEX =
@@ -392,21 +404,22 @@ export const exportDiagramToSvg = (
     }
 
     const zoneColor = resolveColor(zone.color, colorMap, palette.defaultZoneColor);
+    const topVertex = corners[0];
     let labelSvg = '';
-    if (zone.label && zone.label.trim().length > 0) {
-      const lx = topCenter.x;
-      const ly = topCenter.y - halfH + 18;
-      const labelWidth = Math.max(48, zone.label.length * 7.2 + 16);
-      includePoint(acc, lx - labelWidth / 2, ly - 14);
-      includePoint(acc, lx + labelWidth / 2, ly + 8);
+    if (zone.label && zone.label.trim().length > 0 && topVertex) {
+      // Match live ZoneLayer isometric-aligned corner label rendering 1-to-1.
+      const approxLen = zone.label.length * 7.2 + 18;
+      includePoint(acc, topVertex.x, topVertex.y);
+      includePoint(acc, topVertex.x + approxLen * 0.86, topVertex.y + 10 + approxLen * 0.43);
       labelSvg =
-        `<rect x="${fmt(lx - labelWidth / 2)}" y="${fmt(ly - 13)}" width="${fmt(labelWidth)}" height="20" rx="4" fill="${escapeXml(palette.labelBg)}" fill-opacity="0.9" stroke="${escapeXml(zoneColor)}" stroke-width="1" />` +
-        `<text x="${fmt(lx)}" y="${fmt(ly + 1)}" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="11" font-weight="600" fill="${escapeXml(palette.textPrimary)}">${escapeXml(zone.label)}</text>`;
+        `<g transform="matrix(0.86, 0.43, -0.86, 0.43, ${fmt(topVertex.x)}, ${fmt(topVertex.y + 10)})">` +
+        `<text x="12" y="10" font-family="Inter, system-ui, -apple-system, sans-serif" font-size="12" font-weight="700" letter-spacing="0.04em" fill="${escapeXml(zoneColor)}">${escapeXml(zone.label)}</text>` +
+        '</g>';
     }
 
     zoneMarkup.push(
       `<g class="zone" data-zone-id="${escapeXml(zone.id)}">` +
-        `<polygon points="${formatPoints(corners)}" fill="${escapeXml(zoneColor)}" fill-opacity="0.14" stroke="${escapeXml(zoneColor)}" stroke-width="2" stroke-linejoin="round" />` +
+        `<polygon points="${formatPoints(corners)}" fill="${escapeXml(zoneColor)}" fill-opacity="0.12" stroke="${escapeXml(zoneColor)}" stroke-width="1.75" stroke-linejoin="round" />` +
         labelSvg +
         '</g>'
     );
@@ -506,6 +519,7 @@ export const exportDiagramToSvg = (
   const blockHalfW = halfW * 0.62;
   const blockHalfH = halfH * 0.62;
   const extrudeH = tileSize * 0.34;
+  const plinthH = tileSize * 0.1;
   const nodeMarkup: string[] = [];
 
   for (const viewNode of sortedNodes) {
@@ -514,6 +528,9 @@ export const exportDiagramToSvg = (
     const iconId = item?.icon ?? 'core:server';
     const coreIcon = getCoreIcon(iconId);
     const customIcon = coreIcon ? undefined : customIconMap.get(iconId);
+    const hasValidCustomImage = Boolean(
+      customIcon && SAFE_DATA_IMAGE_URL_REGEX.test(customIcon.url.trim())
+    );
 
     const accentColor = coreIcon?.accentColor ?? palette.defaultNodeAccent;
     const topFill = accentColor;
@@ -522,47 +539,56 @@ export const exportDiagramToSvg = (
     const strokeColor = shadeHexColor(accentColor, 0.48);
 
     const c = isoToScreen(viewNode.tile, tileSize);
+    const activeExtrude = hasValidCustomImage ? plinthH : extrudeH;
 
     // Base diamond corners
     const bRight = { x: c.x + blockHalfW, y: c.y };
     const bBottom = { x: c.x, y: c.y + blockHalfH };
     const bLeft = { x: c.x - blockHalfW, y: c.y };
 
-    // Top diamond corners (shifted up by extrudeH)
-    const tTop = { x: c.x, y: c.y - blockHalfH - extrudeH };
-    const tRight = { x: c.x + blockHalfW, y: c.y - extrudeH };
-    const tBottom = { x: c.x, y: c.y + blockHalfH - extrudeH };
-    const tLeft = { x: c.x - blockHalfW, y: c.y - extrudeH };
-
-    includePoint(acc, bLeft.x, tTop.y);
-    includePoint(acc, bRight.x, bBottom.y);
+    // Top diamond corners (shifted up by block or plinth height)
+    const tTop = { x: c.x, y: c.y - blockHalfH - activeExtrude };
+    const tRight = { x: c.x + blockHalfW, y: c.y - activeExtrude };
+    const tBottom = { x: c.x, y: c.y + blockHalfH - activeExtrude };
+    const tLeft = { x: c.x - blockHalfW, y: c.y - activeExtrude };
 
     const leftFace = formatPoints([tLeft, tBottom, bBottom, bLeft]);
     const rightFace = formatPoints([tBottom, tRight, bRight, bBottom]);
     const topFace = formatPoints([tTop, tRight, tBottom, tLeft]);
 
-    let badgeSvg: string;
-    if (customIcon && SAFE_DATA_IMAGE_URL_REGEX.test(customIcon.url.trim())) {
-      const imgSize = tileSize * 0.36;
-      badgeSvg = `<image href="${escapeXml(customIcon.url.trim())}" x="${fmt(c.x - imgSize / 2)}" y="${fmt(c.y - extrudeH - imgSize / 2)}" width="${fmt(imgSize)}" height="${fmt(imgSize)}" preserveAspectRatio="xMidYMid meet" />`;
+    let bodySvg: string;
+    if (hasValidCustomImage && customIcon) {
+      const customImgSize = tileSize * 0.54;
+      const imgTop = c.y - plinthH - customImgSize * 0.72;
+      includePoint(acc, Math.min(bLeft.x, c.x - customImgSize / 2), Math.min(tTop.y, imgTop));
+      includePoint(acc, Math.max(bRight.x, c.x + customImgSize / 2), bBottom.y);
+      bodySvg =
+        `<polygon points="${leftFace}" fill="${escapeXml(palette.plinthLeft)}" stroke="${escapeXml(palette.plinthStroke)}" stroke-width="1.1" stroke-linejoin="round" />` +
+        `<polygon points="${rightFace}" fill="${escapeXml(palette.plinthRight)}" stroke="${escapeXml(palette.plinthStroke)}" stroke-width="1.1" stroke-linejoin="round" />` +
+        `<polygon points="${topFace}" fill="${escapeXml(palette.plinthTop)}" stroke="${escapeXml(palette.plinthStroke)}" stroke-width="1.1" stroke-linejoin="round" />` +
+        `<image href="${escapeXml(customIcon.url.trim())}" x="${fmt(c.x - customImgSize / 2)}" y="${fmt(imgTop)}" width="${fmt(customImgSize)}" height="${fmt(customImgSize)}" preserveAspectRatio="xMidYMid meet" />`;
     } else {
+      includePoint(acc, bLeft.x, tTop.y);
+      includePoint(acc, bRight.x, bBottom.y);
       const glyph = coreIcon?.glyph ?? deriveFallbackGlyph(customIcon?.name ?? label);
-      badgeSvg = `<text x="${fmt(c.x)}" y="${fmt(c.y - extrudeH + 3.5)}" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="${fmt(Math.max(9, tileSize * 0.11))}" font-weight="700" fill="#ffffff">${escapeXml(glyph)}</text>`;
+      bodySvg =
+        `<polygon points="${leftFace}" fill="${escapeXml(leftFill)}" stroke="${escapeXml(strokeColor)}" stroke-width="1.2" stroke-linejoin="round" />` +
+        `<polygon points="${rightFace}" fill="${escapeXml(rightFill)}" stroke="${escapeXml(strokeColor)}" stroke-width="1.2" stroke-linejoin="round" />` +
+        `<polygon points="${topFace}" fill="${escapeXml(topFill)}" stroke="${escapeXml(strokeColor)}" stroke-width="1.2" stroke-linejoin="round" />` +
+        `<text x="${fmt(c.x)}" y="${fmt(c.y - extrudeH + 3.5)}" text-anchor="middle" font-family="Inter, system-ui, -apple-system, sans-serif" font-size="${fmt(Math.max(9, tileSize * 0.11))}" font-weight="700" fill="#ffffff">${escapeXml(glyph)}</text>`;
     }
 
-    const labelY = c.y + blockHalfH + 15;
-    const pillWidth = Math.max(44, label.length * 7 + 16);
+    const labelOffsetY = viewNode.labelHeight ?? 15;
+    const labelY = c.y + blockHalfH + labelOffsetY;
+    const pillWidth = Math.max(46, label.length * 6.9 + 16);
     includePoint(acc, c.x - pillWidth / 2, labelY - 12);
     includePoint(acc, c.x + pillWidth / 2, labelY + 10);
 
     nodeMarkup.push(
       `<g class="node" data-node-id="${escapeXml(viewNode.id)}">` +
-        `<polygon points="${leftFace}" fill="${escapeXml(leftFill)}" stroke="${escapeXml(strokeColor)}" stroke-width="1.2" stroke-linejoin="round" />` +
-        `<polygon points="${rightFace}" fill="${escapeXml(rightFill)}" stroke="${escapeXml(strokeColor)}" stroke-width="1.2" stroke-linejoin="round" />` +
-        `<polygon points="${topFace}" fill="${escapeXml(topFill)}" stroke="${escapeXml(strokeColor)}" stroke-width="1.2" stroke-linejoin="round" />` +
-        badgeSvg +
-        `<rect x="${fmt(c.x - pillWidth / 2)}" y="${fmt(labelY - 11)}" width="${fmt(pillWidth)}" height="18" rx="4" fill="${escapeXml(palette.labelBg)}" fill-opacity="0.94" stroke="${escapeXml(palette.labelBorder)}" stroke-width="1" />` +
-        `<text x="${fmt(c.x)}" y="${fmt(labelY + 2)}" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="11" font-weight="600" fill="${escapeXml(palette.textPrimary)}">${escapeXml(label)}</text>` +
+        bodySvg +
+        `<rect x="${fmt(c.x - pillWidth / 2)}" y="${fmt(labelY - 11)}" width="${fmt(pillWidth)}" height="18" rx="5" fill="${escapeXml(palette.labelBg)}" fill-opacity="0.94" stroke="${escapeXml(palette.labelBorder)}" stroke-width="1" />` +
+        `<text x="${fmt(c.x)}" y="${fmt(labelY + 2)}" text-anchor="middle" font-family="Inter, system-ui, -apple-system, sans-serif" font-size="11" font-weight="600" fill="${escapeXml(palette.textPrimary)}">${escapeXml(label)}</text>` +
         '</g>'
     );
   }

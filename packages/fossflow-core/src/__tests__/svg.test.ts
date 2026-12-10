@@ -94,8 +94,10 @@ describe('exportDiagramToSvg', () => {
     });
 
     expect(svg).toContain('data-theme="dark"');
+    expect(svg).toContain('fill="#141416"');
     expect(svg).toContain('<g class="grid"');
     expect(svg).toContain('data-zone-id="vpc"');
+    expect(svg).toContain('matrix(0.86, 0.43, -0.86, 0.43');
     expect(svg).toContain('Production VPC');
     expect(svg).toContain('data-connector-id="c1"');
     expect(svg).toContain('stroke-dasharray="10 6"');

@@ -1,6 +1,7 @@
 import {
   type Coords,
   DEFAULT_TILE_SIZE,
+  isTileInsideZone,
   normalizeBounds,
   type ScreenPoint,
   type Zone
@@ -47,6 +48,20 @@ interface ActiveZoneResize {
   lastTo: Coords;
 }
 
+interface ActiveZoneDrag {
+  zoneId: string;
+  originTile: Coords;
+  initialFrom: Coords;
+  initialTo: Coords;
+  color: string | undefined;
+  label: string | undefined;
+  containedNodes: Array<{ id: string; tile: Coords }>;
+  moveContainedNodes: boolean;
+  lastDeltaX: number;
+  lastDeltaY: number;
+  didMove: boolean;
+}
+
 interface CornerHandleSpec {
   key: 'from' | 'topRight' | 'to' | 'bottomLeft';
   point: ScreenPoint;
@@ -72,6 +87,7 @@ export function ZoneLayer({
   tileSize = DEFAULT_TILE_SIZE
 }: ZoneLayerProps) {
   const resizeRef = useRef<ActiveZoneResize | null>(null);
+  const dragRef = useRef<ActiveZoneDrag | null>(null);
   const cleanupRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
@@ -84,24 +100,130 @@ export function ZoneLayer({
   const selectedSet = new Set(selectedZoneIds);
   const canInteract = tool === 'select' && !isSpacePanning;
 
-  const handleZonePointerUp = (event: React.PointerEvent<SVGPolygonElement>, zoneId: string) => {
-    if (!canInteract || event.button !== 0 || shouldSuppressClick()) return;
+  const startZoneDrag = (event: React.PointerEvent<SVGPolygonElement>, zone: Zone) => {
+    if (!canInteract || event.button !== 0) return;
+
+    // Allow Shift+Click multi-select or marquee clicks without starting a drag immediately.
+    if (event.shiftKey) {
+      event.stopPropagation();
+      const store = useEditorStore.getState();
+      const exists = store.selection.zoneIds.includes(zone.id);
+      const nextZoneIds = exists
+        ? store.selection.zoneIds.filter((id) => id !== zone.id)
+        : [...store.selection.zoneIds, zone.id];
+      store.setSelection({ zoneIds: nextZoneIds });
+      return;
+    }
+
+    event.stopPropagation();
+    event.preventDefault();
+    cleanupRef.current?.();
 
     const store = useEditorStore.getState();
-    if (event.shiftKey) {
-      const exists = store.selection.zoneIds.includes(zoneId);
-      const nextZoneIds = exists
-        ? store.selection.zoneIds.filter((id) => id !== zoneId)
-        : [...store.selection.zoneIds, zoneId];
-      store.setSelection({ zoneIds: nextZoneIds });
-    } else {
-      store.setSelection({
-        nodeIds: [],
-        zoneIds: [zoneId],
-        connectorIds: [],
-        textBoxIds: []
-      });
-    }
+    const initialBounds = normalizeBounds(zone.from, zone.to);
+    const originTile = screenToTile(
+      { x: event.clientX, y: event.clientY },
+      getCanvasRect(),
+      store.viewport,
+      tileSize
+    );
+
+    const activeView = store.document.views.find((v) => v.id === viewId) ?? store.document.views[0];
+    const containedNodes = (activeView?.items ?? [])
+      .filter((node) => isTileInsideZone(node.tile, zone))
+      .map((node) => ({ id: node.id, tile: { x: node.tile.x, y: node.tile.y } }));
+
+    // Select the zone immediately on press so handles and inspector stay responsive.
+    store.setSelection({
+      nodeIds: [],
+      zoneIds: [zone.id],
+      connectorIds: [],
+      textBoxIds: []
+    });
+
+    dragRef.current = {
+      zoneId: zone.id,
+      originTile,
+      initialFrom: initialBounds.from,
+      initialTo: initialBounds.to,
+      color: zone.color,
+      label: zone.label,
+      containedNodes,
+      // Holding Alt moves only the zone boundary without dragging nodes inside it.
+      moveContainedNodes: !event.altKey,
+      lastDeltaX: 0,
+      lastDeltaY: 0,
+      didMove: false
+    };
+
+    const handlePointerMove = (moveEvent: PointerEvent) => {
+      const active = dragRef.current;
+      if (!active) return;
+
+      const currentStore = useEditorStore.getState();
+      const currentTile = screenToTile(
+        { x: moveEvent.clientX, y: moveEvent.clientY },
+        getCanvasRect(),
+        currentStore.viewport,
+        tileSize
+      );
+      const dx = currentTile.x - active.originTile.x;
+      const dy = currentTile.y - active.originTile.y;
+
+      if (dx === active.lastDeltaX && dy === active.lastDeltaY) {
+        return;
+      }
+
+      if (!active.didMove) {
+        active.didMove = true;
+        currentStore.beginTransaction();
+      }
+
+      active.lastDeltaX = dx;
+      active.lastDeltaY = dy;
+
+      const commands: Parameters<typeof currentStore.executeCommands>[0] = [
+        {
+          type: 'upsertZone',
+          viewId,
+          id: active.zoneId,
+          from: { x: active.initialFrom.x + dx, y: active.initialFrom.y + dy },
+          to: { x: active.initialTo.x + dx, y: active.initialTo.y + dy },
+          ...(active.color !== undefined ? { color: active.color } : {}),
+          ...(active.label !== undefined ? { label: active.label } : {})
+        }
+      ];
+
+      if (active.moveContainedNodes && active.containedNodes.length > 0) {
+        commands.push({
+          type: 'moveNodes',
+          viewId,
+          moves: active.containedNodes.map((node) => ({
+            id: node.id,
+            tile: { x: node.tile.x + dx, y: node.tile.y + dy }
+          }))
+        });
+      }
+
+      currentStore.executeCommands(commands);
+    };
+
+    const finishDrag = () => {
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', finishDrag);
+      window.removeEventListener('pointercancel', finishDrag);
+      cleanupRef.current = null;
+      const active = dragRef.current;
+      dragRef.current = null;
+      if (active?.didMove) {
+        useEditorStore.getState().commitTransaction();
+      }
+    };
+
+    window.addEventListener('pointermove', handlePointerMove);
+    window.addEventListener('pointerup', finishDrag);
+    window.addEventListener('pointercancel', finishDrag);
+    cleanupRef.current = finishDrag;
   };
 
   const startCornerResize = (
@@ -231,10 +353,13 @@ export function ZoneLayer({
               strokeLinejoin="round"
               data-zone-id={zone.id}
               style={{
-                cursor: canInteract ? 'pointer' : undefined,
+                cursor: canInteract ? 'grab' : undefined,
                 pointerEvents: canInteract ? 'auto' : 'none'
               }}
-              onPointerUp={(event) => handleZonePointerUp(event, zone.id)}
+              onPointerDown={(event) => {
+                if (shouldSuppressClick()) return;
+                startZoneDrag(event, zone);
+              }}
             />
 
             {zone.label && zone.label.trim().length > 0 && (
