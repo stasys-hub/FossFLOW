@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { useModelStore } from 'src/stores/modelStore';
+import { useSceneStore } from 'src/stores/sceneStore';
 import { useUiStateStore } from 'src/stores/uiStateStore';
 import { ModeActions, State, SlimMouseEvent } from 'src/types';
 import { DialogTypeEnum } from 'src/types/ui';
@@ -11,8 +12,7 @@ import {
   generateId
 } from 'src/utils';
 import { useResizeObserver } from 'src/hooks/useResizeObserver';
-import { useScene } from 'src/hooks/useScene';
-import { useHistory } from 'src/hooks/useHistory';
+import { useSceneActions } from 'src/hooks/useScene';
 import { HOTKEY_PROFILES } from 'src/config/hotkeys';
 import { TEXTBOX_DEFAULTS } from 'src/config';
 import { Cursor } from './modes/Cursor';
@@ -52,17 +52,35 @@ const getModeFunction = (mode: ModeActions, e: SlimMouseEvent) => {
 export const useInteractionManager = () => {
   const rendererRef = useRef<HTMLElement>();
   const reducerTypeRef = useRef<string>();
-  const uiState = useUiStateStore((state) => {
-    return state;
+
+  // Subscribe ONLY to stable store action refs and rare structural flags —
+  // NEVER subscribe to uiState.mouse, model, or scene here so moving the mouse
+  // never re-renders <Renderer> and all its child layers.
+  const uiStateActions = useUiStateStore((state) => {
+    return state.actions;
   });
-  const model = useModelStore((state) => {
-    return state;
+  const modelActions = useModelStore((state) => {
+    return state.actions;
   });
-  const scene = useScene();
-  const { size: rendererSize } = useResizeObserver(uiState.rendererEl);
-  const { undo, redo, canUndo, canRedo } = useHistory();
-  const { createTextBox } = scene;
-  const { handleMouseDown: handlePanMouseDown, handleMouseUp: handlePanMouseUp } = usePanHandlers();
+  const sceneStoreActions = useSceneStore((state) => {
+    return state.actions;
+  });
+  const editorMode = useUiStateStore((state) => {
+    return state.editorMode;
+  });
+  const isInteractionsDisabled = useUiStateStore((state) => {
+    return state.mode.type === 'INTERACTIONS_DISABLED';
+  });
+  const rendererEl = useUiStateStore((state) => {
+    return state.rendererEl;
+  });
+
+  const sceneActions = useSceneActions();
+  const { size: rendererSize } = useResizeObserver(rendererEl);
+  const {
+    handleMouseDown: handlePanMouseDown,
+    handleMouseUp: handlePanMouseUp
+  } = usePanHandlers();
 
   const keyDownHandlerRef = useRef<(e: KeyboardEvent) => void>();
   keyDownHandlerRef.current = (e: KeyboardEvent) => {
@@ -77,14 +95,18 @@ export const useInteractionManager = () => {
       return;
     }
 
-    const latestUiState = uiState.actions.get();
+    const latestUiState = uiStateActions.get();
     const isCtrlOrCmd = e.ctrlKey || e.metaKey;
 
     if (isCtrlOrCmd && e.key.toLowerCase() === 'z' && !e.shiftKey) {
       e.preventDefault();
-      if (canUndo) {
-        undo();
+      if (modelActions.canUndo()) {
+        modelActions.undo();
       }
+      if (sceneStoreActions.canUndo()) {
+        sceneStoreActions.undo();
+      }
+      return;
     }
 
     if (
@@ -93,9 +115,13 @@ export const useInteractionManager = () => {
         (e.key.toLowerCase() === 'z' && e.shiftKey))
     ) {
       e.preventDefault();
-      if (canRedo) {
-        redo();
+      if (modelActions.canRedo()) {
+        modelActions.redo();
       }
+      if (sceneStoreActions.canRedo()) {
+        sceneStoreActions.redo();
+      }
+      return;
     }
 
     // Escape cancels in-progress connector / rectangle draw / context menu
@@ -107,8 +133,8 @@ export const useInteractionManager = () => {
         latestUiState.mode.type === 'CONNECTOR' &&
         latestUiState.mode.id
       ) {
-        scene.deleteConnector(latestUiState.mode.id);
-        scene.endTransaction();
+        sceneActions.deleteConnector(latestUiState.mode.id);
+        sceneActions.endTransaction();
         latestUiState.actions.setMode({
           type: 'CONNECTOR',
           showCursor: true,
@@ -121,8 +147,8 @@ export const useInteractionManager = () => {
         latestUiState.mode.type === 'RECTANGLE.DRAW' &&
         latestUiState.mode.id
       ) {
-        scene.deleteRectangle(latestUiState.mode.id);
-        scene.endTransaction();
+        sceneActions.deleteRectangle(latestUiState.mode.id);
+        sceneActions.endTransaction();
         latestUiState.actions.setMode({
           type: 'RECTANGLE.DRAW',
           showCursor: true,
@@ -158,7 +184,6 @@ export const useInteractionManager = () => {
       latestUiState.itemControls.type === 'ITEM'
     ) {
       e.preventDefault();
-      // Trigger icon change mode
       const event = new CustomEvent('quickIconChange');
       window.dispatchEvent(event);
     }
@@ -205,7 +230,7 @@ export const useInteractionManager = () => {
     } else if (hotkeyMapping.text && key === hotkeyMapping.text) {
       e.preventDefault();
       const textBoxId = generateId();
-      createTextBox({
+      sceneActions.createTextBox({
         ...TEXTBOX_DEFAULTS,
         id: textBoxId,
         tile: latestUiState.mouse.position.tile
@@ -234,7 +259,7 @@ export const useInteractionManager = () => {
     (e: SlimMouseEvent) => {
       if (!rendererRef.current) return;
 
-      const currentUiState = uiState.actions.get();
+      const currentUiState = uiStateActions.get();
       const isRendererInteraction = rendererRef.current === e.target;
 
       // Always compute and commit nextMouse BEFORE pan handling or mode dispatch
@@ -248,7 +273,7 @@ export const useInteractionManager = () => {
         rendererSize
       });
 
-      currentUiState.actions.setMouse(nextMouse);
+      uiStateActions.setMouse(nextMouse);
 
       // Check pan handlers (middle/right/modifier clicks) with updated mouse state
       if (e.type === 'mousedown' && handlePanMouseDown(e, isRendererInteraction)) {
@@ -258,8 +283,11 @@ export const useInteractionManager = () => {
         return;
       }
 
-      // Read latest store state (includes nextMouse and any synchronous mode changes)
-      const latestUiState = currentUiState.actions.get();
+      // Read LIVE state from all stores so rapid events (e.g. fast click or drag)
+      // never see stale React render closures.
+      const latestUiState = uiStateActions.get();
+      const liveModel = modelActions.get();
+      const liveScene = sceneActions.getLiveScene();
 
       // Update hovered node highlight in CURSOR and CONNECTOR modes
       if (e.type === 'mousemove') {
@@ -270,36 +298,34 @@ export const useInteractionManager = () => {
             latestUiState.mode.type === 'CONNECTOR')
         ) {
           let excludeNodeId: string | undefined;
-          let snapRadius = 0;
 
           if (
             latestUiState.mode.type === 'CONNECTOR' &&
             latestUiState.mode.id
           ) {
             const activeConnector = getItemById(
-              scene.currentView.connectors ?? [],
+              liveScene.currentView.connectors ?? [],
               latestUiState.mode.id
             );
             excludeNodeId = activeConnector?.value.anchors[0]?.ref.item;
-            snapRadius = 1;
           }
 
           const hoveredNode = getNodeAtPosition({
             tile: nextMouse.position.tile,
             screen: nextMouse.position.screen,
-            scene,
+            scene: liveScene,
             rendererRef: rendererRef.current,
             rendererSize,
             zoom: latestUiState.zoom,
             scroll: latestUiState.scroll,
             excludeNodeId,
-            snapRadius
+            snapRadius: 0
           });
           nextHoveredNodeId = hoveredNode?.id ?? null;
         }
 
         if (nextHoveredNodeId !== latestUiState.hoveredNodeId) {
-          latestUiState.actions.setHoveredNodeId(nextHoveredNodeId);
+          uiStateActions.setHoveredNodeId(nextHoveredNodeId);
         }
       }
 
@@ -310,8 +336,8 @@ export const useInteractionManager = () => {
       if (!modeFunction) return;
 
       const baseState: State = {
-        model,
-        scene,
+        model: liveModel as any,
+        scene: liveScene,
         uiState: latestUiState,
         rendererRef: rendererRef.current,
         rendererSize,
@@ -335,7 +361,14 @@ export const useInteractionManager = () => {
       modeFunction(baseState);
       reducerTypeRef.current = latestUiState.mode.type;
     },
-    [model, scene, uiState.actions, rendererSize, handlePanMouseDown, handlePanMouseUp]
+    [
+      uiStateActions,
+      modelActions,
+      sceneActions,
+      rendererSize,
+      handlePanMouseDown,
+      handlePanMouseUp
+    ]
   );
 
   const onContextMenu = useCallback(
@@ -344,7 +377,7 @@ export const useInteractionManager = () => {
 
       e.preventDefault();
 
-      const currentUiState = uiState.actions.get();
+      const currentUiState = uiStateActions.get();
 
       // Don't show context menu if right-click pan is enabled
       if (currentUiState.panSettings.rightClickPan) {
@@ -356,9 +389,9 @@ export const useInteractionManager = () => {
         currentUiState.mode.type === 'CONNECTOR' &&
         currentUiState.mode.id
       ) {
-        scene.deleteConnector(currentUiState.mode.id);
-        scene.endTransaction();
-        currentUiState.actions.setMode({
+        sceneActions.deleteConnector(currentUiState.mode.id);
+        sceneActions.endTransaction();
+        uiStateActions.setMode({
           type: 'CONNECTOR',
           showCursor: true,
           id: null,
@@ -375,12 +408,13 @@ export const useInteractionManager = () => {
         mouseEvent: e,
         rendererSize
       });
-      currentUiState.actions.setMouse(nextMouse);
+      uiStateActions.setMouse(nextMouse);
 
+      const liveScene = sceneActions.getLiveScene();
       const itemAtTile = getItemAtPosition({
         tile: nextMouse.position.tile,
         screen: nextMouse.position.screen,
-        scene,
+        scene: liveScene,
         rendererRef: rendererRef.current,
         rendererSize,
         zoom: currentUiState.zoom,
@@ -388,19 +422,19 @@ export const useInteractionManager = () => {
       });
 
       if (itemAtTile) {
-        currentUiState.actions.setContextMenu({
+        uiStateActions.setContextMenu({
           type: 'ITEM',
           item: itemAtTile,
           tile: nextMouse.position.tile
         });
       } else {
-        currentUiState.actions.setContextMenu({
+        uiStateActions.setContextMenu({
           type: 'EMPTY',
           tile: nextMouse.position.tile
         });
       }
     },
-    [scene, uiState.actions, rendererSize]
+    [sceneActions, uiStateActions, rendererSize]
   );
 
   const onMouseEventRef = useRef(onMouseEvent);
@@ -408,8 +442,6 @@ export const useInteractionManager = () => {
 
   const onContextMenuRef = useRef(onContextMenu);
   onContextMenuRef.current = onContextMenu;
-
-  const isInteractionsDisabled = uiState.mode.type === 'INTERACTIONS_DISABLED';
 
   useEffect(() => {
     if (isInteractionsDisabled) return;
@@ -458,9 +490,9 @@ export const useInteractionManager = () => {
 
     const onScroll = (e: WheelEvent) => {
       if (e.deltaY > 0) {
-        uiState.actions.decrementZoom();
+        uiStateActions.decrementZoom();
       } else {
-        uiState.actions.incrementZoom();
+        uiStateActions.incrementZoom();
       }
     };
 
@@ -471,7 +503,7 @@ export const useInteractionManager = () => {
     el.addEventListener('touchstart', onTouchStart);
     el.addEventListener('touchmove', onTouchMove);
     el.addEventListener('touchend', onTouchEnd);
-    uiState.rendererEl?.addEventListener('wheel', onScroll);
+    rendererEl?.addEventListener('wheel', onScroll);
 
     return () => {
       el.removeEventListener('mousemove', handleMouse);
@@ -481,14 +513,9 @@ export const useInteractionManager = () => {
       el.removeEventListener('touchstart', onTouchStart);
       el.removeEventListener('touchmove', onTouchMove);
       el.removeEventListener('touchend', onTouchEnd);
-      uiState.rendererEl?.removeEventListener('wheel', onScroll);
+      rendererEl?.removeEventListener('wheel', onScroll);
     };
-  }, [
-    uiState.editorMode,
-    isInteractionsDisabled,
-    uiState.actions,
-    uiState.rendererEl
-  ]);
+  }, [editorMode, isInteractionsDisabled, uiStateActions, rendererEl]);
 
   const setInteractionsElement = useCallback((element: HTMLElement) => {
     rendererRef.current = element;
