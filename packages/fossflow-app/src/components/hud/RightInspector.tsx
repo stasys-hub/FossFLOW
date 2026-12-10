@@ -1,0 +1,952 @@
+import type {
+  Connector,
+  ConnectorDirection,
+  ConnectorStyle,
+  DiagramColor,
+  DiagramView,
+  NodeItem,
+  TextBox,
+  ViewNode,
+  Zone
+} from '@fossflow/core';
+import DOMPurify from 'dompurify';
+import { Copy, Eye, Pencil, Trash2 } from 'lucide-react';
+import type React from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { Badge, Button, Input, Separator } from '@/components/ui/primitives';
+import { cn } from '@/lib/cn';
+import { getAllCatalogIcons } from '@/services/iconPacks';
+import { useEditorStore } from '@/store/editorStore';
+import type { SelectionState } from '@/types/editor';
+
+const escapeHtml = (raw: string): string =>
+  raw
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+
+const formatInlineMarkdown = (escapedLine: string): string =>
+  escapedLine
+    .replace(
+      /`([^`]+)`/g,
+      '<code class="rounded bg-black/20 px-1 py-0.5 font-mono text-[11px]">$1</code>'
+    )
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/\*([^*]+)\*/g, '<em>$1</em>')
+    .replace(
+      /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,
+      '<a href="$2" target="_blank" rel="noreferrer noopener" class="underline text-[var(--accent)]">$1</a>'
+    );
+
+const SAFE_TAGS = new Set(['p', 'h2', 'h3', 'h4', 'strong', 'em', 'code', 'a']);
+
+const domNodeToReact = (node: ChildNode, key: string): React.ReactNode => {
+  if (node.nodeType === Node.TEXT_NODE) {
+    return node.textContent;
+  }
+  if (node.nodeType !== Node.ELEMENT_NODE) {
+    return null;
+  }
+  const el = node as Element;
+  const tag = el.tagName.toLowerCase();
+  if (!SAFE_TAGS.has(tag)) {
+    return el.textContent;
+  }
+
+  const children = Array.from(el.childNodes).map((child, idx) =>
+    domNodeToReact(child, `${key}-${idx}`)
+  );
+
+  if (tag === 'a') {
+    const href = el.getAttribute('href') ?? '#';
+    return (
+      <a
+        key={key}
+        href={href}
+        target="_blank"
+        rel="noreferrer noopener"
+        className="text-[var(--accent)] underline"
+      >
+        {children}
+      </a>
+    );
+  }
+  if (tag === 'code') {
+    return (
+      <code key={key} className="rounded bg-black/20 px-1 py-0.5 font-mono text-[11px]">
+        {children}
+      </code>
+    );
+  }
+  if (tag === 'h2') {
+    return (
+      <h2 key={key} className="text-sm font-semibold">
+        {children}
+      </h2>
+    );
+  }
+  if (tag === 'h3') {
+    return (
+      <h3 key={key} className="text-xs font-semibold">
+        {children}
+      </h3>
+    );
+  }
+  if (tag === 'h4') {
+    return (
+      <h4 key={key} className="text-xs font-semibold">
+        {children}
+      </h4>
+    );
+  }
+  if (tag === 'strong') {
+    return <strong key={key}>{children}</strong>;
+  }
+  if (tag === 'em') {
+    return <em key={key}>{children}</em>;
+  }
+  return <p key={key}>{children}</p>;
+};
+
+const renderSanitizedMarkdownNodes = (markdown: string): React.ReactNode => {
+  if (markdown.trim().length === 0) {
+    return <p className="italic text-[var(--text-muted)]">No description</p>;
+  }
+
+  const lines = markdown.split('\n');
+  const htmlParts: string[] = [];
+
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+
+    if (trimmed.startsWith('### ')) {
+      htmlParts.push(`<h4>${formatInlineMarkdown(escapeHtml(trimmed.slice(4)))}</h4>`);
+    } else if (trimmed.startsWith('## ')) {
+      htmlParts.push(`<h3>${formatInlineMarkdown(escapeHtml(trimmed.slice(3)))}</h3>`);
+    } else if (trimmed.startsWith('# ')) {
+      htmlParts.push(`<h2>${formatInlineMarkdown(escapeHtml(trimmed.slice(2)))}</h2>`);
+    } else if (trimmed.startsWith('- ') || trimmed.startsWith('* ')) {
+      htmlParts.push(`<p>• ${formatInlineMarkdown(escapeHtml(trimmed.slice(2)))}</p>`);
+    } else {
+      htmlParts.push(`<p>${formatInlineMarkdown(escapeHtml(trimmed))}</p>`);
+    }
+  }
+
+  const sanitizedHtml = DOMPurify.sanitize(htmlParts.join(''));
+  if (typeof DOMParser === 'undefined') {
+    return sanitizedHtml;
+  }
+  const parsed = new DOMParser().parseFromString(sanitizedHtml, 'text/html');
+  return Array.from(parsed.body.childNodes).map((child, idx) => domNodeToReact(child, `md-${idx}`));
+};
+
+interface ColorSwatchesProps {
+  colors: readonly DiagramColor[];
+  selectedColor?: string;
+  onSelect: (colorId: string) => void;
+}
+
+const ColorSwatches = ({ colors, selectedColor, onSelect }: ColorSwatchesProps) => (
+  <div className="flex flex-col gap-1.5">
+    <span className="text-[11px] font-medium text-[var(--text-muted)]">Color</span>
+    <div className="flex flex-wrap gap-1.5">
+      {colors.map((color) => {
+        const active = selectedColor === color.id || selectedColor === color.value;
+        return (
+          <button
+            key={color.id}
+            type="button"
+            onClick={() => onSelect(color.id)}
+            aria-label={`Color ${color.id}`}
+            aria-pressed={active}
+            style={{ backgroundColor: color.value }}
+            className={cn(
+              'h-6 w-6 rounded-full border-2 transition-transform cursor-pointer',
+              active
+                ? 'scale-110 border-[var(--text-primary)] ring-2 ring-[var(--accent)]'
+                : 'border-transparent hover:scale-105'
+            )}
+          />
+        );
+      })}
+    </div>
+  </div>
+);
+
+interface NodeInspectorProps {
+  viewId: string;
+  nodeItem: NodeItem;
+  viewNode: ViewNode;
+}
+
+const NodeInspector = ({ viewId, nodeItem, viewNode }: NodeInspectorProps) => {
+  const customIcons = useEditorStore((s) => s.document.customIcons);
+  const executeCommand = useEditorStore((s) => s.executeCommand);
+  const duplicateSelection = useEditorStore((s) => s.duplicateSelection);
+  const deleteSelection = useEditorStore((s) => s.deleteSelection);
+
+  const [nameDraft, setNameDraft] = useState(nodeItem.name);
+  const [descDraft, setDescDraft] = useState(nodeItem.description ?? '');
+  const [previewMarkdown, setPreviewMarkdown] = useState(false);
+  const [tileXDraft, setTileXDraft] = useState(String(viewNode.tile.x));
+  const [tileYDraft, setTileYDraft] = useState(String(viewNode.tile.y));
+
+  useEffect(() => {
+    setNameDraft(nodeItem.name);
+    setDescDraft(nodeItem.description ?? '');
+  }, [nodeItem.name, nodeItem.description]);
+
+  useEffect(() => {
+    setTileXDraft(String(viewNode.tile.x));
+    setTileYDraft(String(viewNode.tile.y));
+  }, [viewNode.tile.x, viewNode.tile.y]);
+
+  const catalogIcons = useMemo(() => getAllCatalogIcons(customIcons), [customIcons]);
+  const activeIconEntry = catalogIcons.find((entry) => entry.id === nodeItem.icon);
+
+  const commitNodeFields = (patch: { name?: string; icon?: string; description?: string }) => {
+    const nextName = (patch.name ?? nameDraft).trim();
+    if (!nextName) {
+      setNameDraft(nodeItem.name);
+      return;
+    }
+    executeCommand({
+      type: 'upsertNode',
+      viewId,
+      id: nodeItem.id,
+      name: nextName,
+      icon: patch.icon ?? nodeItem.icon,
+      description: patch.description ?? descDraft,
+      ...(nodeItem.tags ? { tags: nodeItem.tags } : {}),
+      tile: viewNode.tile,
+      ...(viewNode.labelHeight !== undefined ? { labelHeight: viewNode.labelHeight } : {})
+    });
+  };
+
+  const commitTileCoords = () => {
+    const nextX = Number.parseInt(tileXDraft, 10);
+    const nextY = Number.parseInt(tileYDraft, 10);
+    if (!Number.isInteger(nextX) || !Number.isInteger(nextY)) {
+      setTileXDraft(String(viewNode.tile.x));
+      setTileYDraft(String(viewNode.tile.y));
+      return;
+    }
+    if (nextX !== viewNode.tile.x || nextY !== viewNode.tile.y) {
+      executeCommand({
+        type: 'moveNodes',
+        viewId,
+        moves: [{ id: viewNode.id, tile: { x: nextX, y: nextY } }]
+      });
+    }
+  };
+
+  const sanitizedPreviewNodes = useMemo(() => renderSanitizedMarkdownNodes(descDraft), [descDraft]);
+
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-1">
+        <label
+          htmlFor="inspector-node-name"
+          className="text-[11px] font-medium text-[var(--text-muted)]"
+        >
+          Name
+        </label>
+        <Input
+          id="inspector-node-name"
+          value={nameDraft}
+          onChange={(event) => setNameDraft(event.target.value)}
+          onBlur={() => commitNodeFields({ name: nameDraft })}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              event.preventDefault();
+              commitNodeFields({ name: nameDraft });
+            }
+          }}
+        />
+      </div>
+
+      <div className="flex flex-col gap-1">
+        <label
+          htmlFor="inspector-node-icon"
+          className="text-[11px] font-medium text-[var(--text-muted)]"
+        >
+          Icon
+        </label>
+        <div className="flex items-center gap-2">
+          <span
+            style={
+              activeIconEntry
+                ? {
+                    backgroundColor: `${activeIconEntry.accentColor}22`,
+                    borderColor: `${activeIconEntry.accentColor}66`,
+                    color: activeIconEntry.accentColor
+                  }
+                : undefined
+            }
+            className="flex h-8 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-subtle)] font-mono text-[10px] font-bold"
+          >
+            {activeIconEntry?.url ? (
+              <img
+                src={activeIconEntry.url}
+                alt={activeIconEntry.name}
+                className="h-5 w-5 object-contain"
+              />
+            ) : (
+              (activeIconEntry?.glyph ?? 'ICO')
+            )}
+          </span>
+          <select
+            id="inspector-node-icon"
+            value={nodeItem.icon}
+            onChange={(event) => commitNodeFields({ icon: event.target.value })}
+            className={cn(
+              'h-8 flex-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-subtle)] px-2 text-xs',
+              'text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none'
+            )}
+          >
+            {catalogIcons.map((icon) => (
+              <option key={icon.id} value={icon.id}>
+                {icon.name}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      <div className="flex flex-col gap-1">
+        <div className="flex items-center justify-between">
+          <span className="text-[11px] font-medium text-[var(--text-muted)]">Description</span>
+          <button
+            type="button"
+            onClick={() => {
+              if (!previewMarkdown && descDraft !== (nodeItem.description ?? '')) {
+                commitNodeFields({ description: descDraft });
+              }
+              setPreviewMarkdown((prev) => !prev);
+            }}
+            className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-medium text-[var(--accent)] hover:bg-[var(--accent-soft)] cursor-pointer"
+          >
+            {previewMarkdown ? (
+              <>
+                <Pencil className="h-3 w-3" />
+                Edit
+              </>
+            ) : (
+              <>
+                <Eye className="h-3 w-3" />
+                Preview
+              </>
+            )}
+          </button>
+        </div>
+
+        {previewMarkdown ? (
+          <div
+            data-testid="node-description-preview"
+            className="min-h-[76px] space-y-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-subtle)] p-2 text-xs text-[var(--text-primary)]"
+          >
+            {sanitizedPreviewNodes}
+          </div>
+        ) : (
+          <textarea
+            aria-label="Node description"
+            value={descDraft}
+            onChange={(event) => setDescDraft(event.target.value)}
+            onBlur={() => commitNodeFields({ description: descDraft })}
+            placeholder="Supports Markdown (**bold**, `code`, - lists)..."
+            rows={3}
+            className={cn(
+              'w-full resize-y rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-subtle)] p-2 text-xs',
+              'text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none'
+            )}
+          />
+        )}
+      </div>
+
+      <div className="grid grid-cols-2 gap-2">
+        <div className="flex flex-col gap-1">
+          <label
+            htmlFor="inspector-node-x"
+            className="text-[11px] font-medium text-[var(--text-muted)]"
+          >
+            Tile X
+          </label>
+          <Input
+            id="inspector-node-x"
+            type="number"
+            step={1}
+            value={tileXDraft}
+            onChange={(event) => setTileXDraft(event.target.value)}
+            onBlur={commitTileCoords}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                event.preventDefault();
+                commitTileCoords();
+              }
+            }}
+          />
+        </div>
+        <div className="flex flex-col gap-1">
+          <label
+            htmlFor="inspector-node-y"
+            className="text-[11px] font-medium text-[var(--text-muted)]"
+          >
+            Tile Y
+          </label>
+          <Input
+            id="inspector-node-y"
+            type="number"
+            step={1}
+            value={tileYDraft}
+            onChange={(event) => setTileYDraft(event.target.value)}
+            onBlur={commitTileCoords}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                event.preventDefault();
+                commitTileCoords();
+              }
+            }}
+          />
+        </div>
+      </div>
+
+      <Separator />
+
+      <div className="flex items-center gap-2">
+        <Button variant="secondary" size="sm" className="flex-1" onClick={duplicateSelection}>
+          <Copy className="h-3.5 w-3.5" />
+          Duplicate
+        </Button>
+        <Button variant="danger" size="sm" className="flex-1" onClick={deleteSelection}>
+          <Trash2 className="h-3.5 w-3.5" />
+          Delete
+        </Button>
+      </div>
+    </div>
+  );
+};
+
+interface ZoneInspectorProps {
+  viewId: string;
+  zone: Zone;
+  colors: readonly DiagramColor[];
+}
+
+const ZoneInspector = ({ viewId, zone, colors }: ZoneInspectorProps) => {
+  const executeCommand = useEditorStore((s) => s.executeCommand);
+  const deleteSelection = useEditorStore((s) => s.deleteSelection);
+  const [labelDraft, setLabelDraft] = useState(zone.label ?? '');
+
+  useEffect(() => {
+    setLabelDraft(zone.label ?? '');
+  }, [zone.label]);
+
+  const commitZone = (patch: { label?: string; color?: string }) => {
+    executeCommand({
+      type: 'upsertZone',
+      viewId,
+      id: zone.id,
+      from: zone.from,
+      to: zone.to,
+      label: patch.label ?? labelDraft,
+      ...(patch.color !== undefined || zone.color !== undefined
+        ? { color: patch.color ?? zone.color }
+        : {})
+    });
+  };
+
+  const widthTiles = Math.abs(zone.to.x - zone.from.x) + 1;
+  const heightTiles = Math.abs(zone.to.y - zone.from.y) + 1;
+
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-1">
+        <label
+          htmlFor="inspector-zone-label"
+          className="text-[11px] font-medium text-[var(--text-muted)]"
+        >
+          Zone Label
+        </label>
+        <Input
+          id="inspector-zone-label"
+          value={labelDraft}
+          onChange={(event) => setLabelDraft(event.target.value)}
+          onBlur={() => commitZone({ label: labelDraft })}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              event.preventDefault();
+              commitZone({ label: labelDraft });
+            }
+          }}
+          placeholder="e.g. VPC / Production"
+        />
+      </div>
+
+      <ColorSwatches
+        colors={colors}
+        selectedColor={zone.color}
+        onSelect={(colorId) => commitZone({ color: colorId })}
+      />
+
+      <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-subtle)] p-2.5 text-[11px] text-[var(--text-secondary)]">
+        <div className="flex justify-between">
+          <span className="text-[var(--text-muted)]">Bounds</span>
+          <span className="font-mono">
+            ({zone.from.x}, {zone.from.y}) → ({zone.to.x}, {zone.to.y})
+          </span>
+        </div>
+        <div className="mt-1 flex justify-between">
+          <span className="text-[var(--text-muted)]">Size</span>
+          <span className="font-mono">
+            {widthTiles} × {heightTiles} tiles
+          </span>
+        </div>
+      </div>
+
+      <Separator />
+
+      <Button variant="danger" size="sm" className="w-full" onClick={deleteSelection}>
+        <Trash2 className="h-3.5 w-3.5" />
+        Delete Zone
+      </Button>
+    </div>
+  );
+};
+
+const CONNECTOR_STYLES: readonly ConnectorStyle[] = ['SOLID', 'DASHED', 'DOTTED'];
+const CONNECTOR_DIRECTIONS: readonly { id: ConnectorDirection; label: string }[] = [
+  { id: 'FORWARD', label: 'Forward' },
+  { id: 'BACKWARD', label: 'Back' },
+  { id: 'BIDIRECTIONAL', label: 'Both' },
+  { id: 'NONE', label: 'None' }
+];
+
+interface ConnectorInspectorProps {
+  viewId: string;
+  connector: Connector;
+  colors: readonly DiagramColor[];
+}
+
+const ConnectorInspector = ({ viewId, connector, colors }: ConnectorInspectorProps) => {
+  const executeCommand = useEditorStore((s) => s.executeCommand);
+  const deleteSelection = useEditorStore((s) => s.deleteSelection);
+  const [descDraft, setDescDraft] = useState(connector.description ?? '');
+
+  useEffect(() => {
+    setDescDraft(connector.description ?? '');
+  }, [connector.description]);
+
+  const sourceItemId = connector.anchors[0]?.ref.item;
+  const targetItemId = connector.anchors[connector.anchors.length - 1]?.ref.item;
+  const waypoints = connector.anchors
+    .slice(1, -1)
+    .flatMap((anchor) => (anchor.ref.tile ? [anchor.ref.tile] : []));
+
+  const canEditEndpoints = Boolean(sourceItemId && targetItemId);
+
+  const commitConnector = (patch: {
+    description?: string;
+    style?: ConnectorStyle;
+    direction?: ConnectorDirection;
+    color?: string;
+  }) => {
+    if (!sourceItemId || !targetItemId) return;
+    executeCommand({
+      type: 'connectNodes',
+      viewId,
+      id: connector.id,
+      sourceItemId,
+      targetItemId,
+      waypoints,
+      width: connector.width,
+      style: patch.style ?? connector.style,
+      direction: patch.direction ?? connector.direction,
+      description: patch.description ?? descDraft,
+      ...(patch.color !== undefined || connector.color !== undefined
+        ? { color: patch.color ?? connector.color }
+        : {})
+    });
+  };
+
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-1">
+        <label
+          htmlFor="inspector-conn-label"
+          className="text-[11px] font-medium text-[var(--text-muted)]"
+        >
+          Label / Protocol
+        </label>
+        <Input
+          id="inspector-conn-label"
+          value={descDraft}
+          disabled={!canEditEndpoints}
+          onChange={(event) => setDescDraft(event.target.value)}
+          onBlur={() => commitConnector({ description: descDraft })}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              event.preventDefault();
+              commitConnector({ description: descDraft });
+            }
+          }}
+          placeholder="e.g. HTTPS / gRPC"
+        />
+      </div>
+
+      <div className="flex flex-col gap-1.5">
+        <span className="text-[11px] font-medium text-[var(--text-muted)]">Line Style</span>
+        <div className="grid grid-cols-3 gap-1 rounded-xl bg-[var(--surface-subtle)] p-1">
+          {CONNECTOR_STYLES.map((style) => (
+            <button
+              key={style}
+              type="button"
+              disabled={!canEditEndpoints}
+              onClick={() => commitConnector({ style })}
+              aria-pressed={connector.style === style}
+              className={cn(
+                'rounded-lg py-1 text-[10px] font-semibold transition-colors cursor-pointer',
+                connector.style === style
+                  ? 'bg-[var(--accent)] text-[var(--accent-foreground)]'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              )}
+            >
+              {style}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="flex flex-col gap-1.5">
+        <span className="text-[11px] font-medium text-[var(--text-muted)]">Direction</span>
+        <div className="grid grid-cols-2 gap-1 rounded-xl bg-[var(--surface-subtle)] p-1">
+          {CONNECTOR_DIRECTIONS.map((dir) => (
+            <button
+              key={dir.id}
+              type="button"
+              disabled={!canEditEndpoints}
+              onClick={() => commitConnector({ direction: dir.id })}
+              aria-pressed={connector.direction === dir.id}
+              className={cn(
+                'rounded-lg py-1 text-[10px] font-semibold transition-colors cursor-pointer',
+                connector.direction === dir.id
+                  ? 'bg-[var(--accent)] text-[var(--accent-foreground)]'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              )}
+            >
+              {dir.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <ColorSwatches
+        colors={colors}
+        selectedColor={connector.color}
+        onSelect={(colorId) => commitConnector({ color: colorId })}
+      />
+
+      <Separator />
+
+      <Button variant="danger" size="sm" className="w-full" onClick={deleteSelection}>
+        <Trash2 className="h-3.5 w-3.5" />
+        Delete Connector
+      </Button>
+    </div>
+  );
+};
+
+interface TextBoxInspectorProps {
+  viewId: string;
+  textBox: TextBox;
+}
+
+const TextBoxInspector = ({ viewId, textBox }: TextBoxInspectorProps) => {
+  const executeCommand = useEditorStore((s) => s.executeCommand);
+  const deleteSelection = useEditorStore((s) => s.deleteSelection);
+  const [contentDraft, setContentDraft] = useState(textBox.content);
+  const [sizeDraft, setSizeDraft] = useState(String(textBox.fontSize));
+
+  useEffect(() => {
+    setContentDraft(textBox.content);
+    setSizeDraft(String(textBox.fontSize));
+  }, [textBox.content, textBox.fontSize]);
+
+  const commitTextBox = (patch: {
+    content?: string;
+    fontSize?: number;
+    orientation?: 'X' | 'Y';
+  }) => {
+    const nextContent = (patch.content ?? contentDraft).trim();
+    if (!nextContent) {
+      setContentDraft(textBox.content);
+      return;
+    }
+    executeCommand({
+      type: 'upsertTextBox',
+      viewId,
+      id: textBox.id,
+      tile: textBox.tile,
+      content: nextContent,
+      fontSize: patch.fontSize ?? textBox.fontSize,
+      orientation: patch.orientation ?? textBox.orientation
+    });
+  };
+
+  const commitFontSize = () => {
+    const parsed = Number.parseInt(sizeDraft, 10);
+    if (!Number.isFinite(parsed)) {
+      setSizeDraft(String(textBox.fontSize));
+      return;
+    }
+    const clamped = Math.min(120, Math.max(8, parsed));
+    setSizeDraft(String(clamped));
+    if (clamped !== textBox.fontSize) {
+      commitTextBox({ fontSize: clamped });
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-1">
+        <label
+          htmlFor="inspector-tb-content"
+          className="text-[11px] font-medium text-[var(--text-muted)]"
+        >
+          Content
+        </label>
+        <textarea
+          id="inspector-tb-content"
+          value={contentDraft}
+          onChange={(event) => setContentDraft(event.target.value)}
+          onBlur={() => commitTextBox({ content: contentDraft })}
+          rows={3}
+          className={cn(
+            'w-full resize-y rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-subtle)] p-2 text-xs',
+            'text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none'
+          )}
+        />
+      </div>
+
+      <div className="grid grid-cols-2 gap-2">
+        <div className="flex flex-col gap-1">
+          <label
+            htmlFor="inspector-tb-size"
+            className="text-[11px] font-medium text-[var(--text-muted)]"
+          >
+            Font Size
+          </label>
+          <Input
+            id="inspector-tb-size"
+            type="number"
+            min={8}
+            max={120}
+            value={sizeDraft}
+            onChange={(event) => setSizeDraft(event.target.value)}
+            onBlur={commitFontSize}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                event.preventDefault();
+                commitFontSize();
+              }
+            }}
+          />
+        </div>
+
+        <div className="flex flex-col gap-1">
+          <span className="text-[11px] font-medium text-[var(--text-muted)]">Orientation</span>
+          <div className="grid h-8 grid-cols-2 gap-1 rounded-lg bg-[var(--surface-subtle)] p-1">
+            {(['X', 'Y'] as const).map((axis) => (
+              <button
+                key={axis}
+                type="button"
+                onClick={() => commitTextBox({ orientation: axis })}
+                aria-pressed={textBox.orientation === axis}
+                className={cn(
+                  'rounded text-xs font-semibold transition-colors cursor-pointer',
+                  textBox.orientation === axis
+                    ? 'bg-[var(--accent)] text-[var(--accent-foreground)]'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                )}
+              >
+                {axis}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <Separator />
+
+      <Button variant="danger" size="sm" className="w-full" onClick={deleteSelection}>
+        <Trash2 className="h-3.5 w-3.5" />
+        Delete Text Box
+      </Button>
+    </div>
+  );
+};
+
+interface MultiSelectionInspectorProps {
+  selection: SelectionState;
+  totalCount: number;
+}
+
+const MultiSelectionInspector = ({ selection, totalCount }: MultiSelectionInspectorProps) => {
+  const duplicateSelection = useEditorStore((s) => s.duplicateSelection);
+  const deleteSelection = useEditorStore((s) => s.deleteSelection);
+
+  const parts = [
+    { label: 'Nodes', count: selection.nodeIds.length },
+    { label: 'Zones', count: selection.zoneIds.length },
+    { label: 'Connectors', count: selection.connectorIds.length },
+    { label: 'Text Boxes', count: selection.textBoxIds.length }
+  ].filter((part) => part.count > 0);
+
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-subtle)] p-3">
+        <p className="text-xs font-semibold text-[var(--text-primary)]">
+          {totalCount} items selected
+        </p>
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {parts.map((part) => (
+            <Badge key={part.label} variant="neutral">
+              {part.count} {part.label}
+            </Badge>
+          ))}
+        </div>
+      </div>
+
+      <div className="flex flex-col gap-2">
+        <Button variant="secondary" size="sm" className="w-full" onClick={duplicateSelection}>
+          <Copy className="h-3.5 w-3.5" />
+          Duplicate Selection
+        </Button>
+        <Button variant="danger" size="sm" className="w-full" onClick={deleteSelection}>
+          <Trash2 className="h-3.5 w-3.5" />
+          Delete Selection
+        </Button>
+      </div>
+    </div>
+  );
+};
+
+const resolveInspectorContent = (
+  selection: SelectionState,
+  activeView: DiagramView,
+  items: readonly NodeItem[],
+  colors: readonly DiagramColor[]
+): { title: string; body: React.ReactNode } | null => {
+  const totalCount =
+    selection.nodeIds.length +
+    selection.zoneIds.length +
+    selection.connectorIds.length +
+    selection.textBoxIds.length;
+
+  if (totalCount === 0) {
+    return null;
+  }
+
+  if (totalCount > 1) {
+    return {
+      title: 'Multi-Selection',
+      body: <MultiSelectionInspector selection={selection} totalCount={totalCount} />
+    };
+  }
+
+  const singleNodeId = selection.nodeIds[0];
+  if (singleNodeId) {
+    const nodeItem = items.find((item) => item.id === singleNodeId);
+    const viewNode = activeView.items.find((vi) => vi.id === singleNodeId);
+    if (!nodeItem || !viewNode) return null;
+    return {
+      title: 'Node Properties',
+      body: (
+        <NodeInspector
+          key={nodeItem.id}
+          viewId={activeView.id}
+          nodeItem={nodeItem}
+          viewNode={viewNode}
+        />
+      )
+    };
+  }
+
+  const singleZoneId = selection.zoneIds[0];
+  if (singleZoneId) {
+    const zone = activeView.zones.find((z) => z.id === singleZoneId);
+    if (!zone) return null;
+    return {
+      title: 'Zone Properties',
+      body: <ZoneInspector key={zone.id} viewId={activeView.id} zone={zone} colors={colors} />
+    };
+  }
+
+  const singleConnId = selection.connectorIds[0];
+  if (singleConnId) {
+    const connector = activeView.connectors.find((c) => c.id === singleConnId);
+    if (!connector) return null;
+    return {
+      title: 'Connector Properties',
+      body: (
+        <ConnectorInspector
+          key={connector.id}
+          viewId={activeView.id}
+          connector={connector}
+          colors={colors}
+        />
+      )
+    };
+  }
+
+  const singleTextBoxId = selection.textBoxIds[0];
+  if (singleTextBoxId) {
+    const textBox = activeView.textBoxes.find((tb) => tb.id === singleTextBoxId);
+    if (!textBox) return null;
+    return {
+      title: 'Text Box Properties',
+      body: <TextBoxInspector key={textBox.id} viewId={activeView.id} textBox={textBox} />
+    };
+  }
+
+  return null;
+};
+
+/**
+ * Floating contextual top-right inspector panel; completely hidden when nothing is selected.
+ */
+export const RightInspector = () => {
+  const selection = useEditorStore((s) => s.selection);
+  const document = useEditorStore((s) => s.document);
+  const activeViewId = useEditorStore((s) => s.activeViewId);
+
+  const activeView = document.views.find((v) => v.id === activeViewId) ?? document.views[0];
+  if (!activeView) {
+    return null;
+  }
+
+  const resolved = resolveInspectorContent(selection, activeView, document.items, document.colors);
+
+  if (!resolved) {
+    return null;
+  }
+
+  return (
+    <aside
+      aria-label="Selection inspector"
+      className={cn(
+        'fixed right-3 top-3 z-30 flex max-h-[calc(100vh-84px)] w-[276px] flex-col rounded-2xl',
+        'border border-[var(--border-subtle)] bg-[var(--surface-rail)] shadow-2xl'
+      )}
+    >
+      <header className="border-b border-[var(--border-subtle)] px-3.5 py-2.5">
+        <h2 className="text-xs font-semibold tracking-wide text-[var(--text-primary)]">
+          {resolved.title}
+        </h2>
+      </header>
+      <div className="flex-1 overflow-y-auto p-3">{resolved.body}</div>
+    </aside>
+  );
+};

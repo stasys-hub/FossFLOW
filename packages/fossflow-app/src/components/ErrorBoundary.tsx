@@ -1,100 +1,37 @@
-import './ErrorBoundary.css';
+import type { FallbackProps } from 'react-error-boundary';
+import { Button } from '@/components/ui/primitives';
 
-interface ErrorBoundaryFallbackUIProps {
-  error: Error;
-}
-
-export default function ErrorBoundaryFallbackUI({ error }: ErrorBoundaryFallbackUIProps) {
-  const onRefreshButtonPressed = () => {
-    window.location.reload();
-  };
-
-  const onReportButtonPressed = () => {
-    const errorDetails = {
-      message: error.message,
-      stack: error.stack,
-      userAgent: navigator.userAgent,
-      url: window.location.href,
-      timestamp: new Date().toISOString()
-    };
-
-    const githubUrl = new URL('https://github.com/stan-smith/FossFLOW/issues/new');
-    githubUrl.searchParams.set('title', `Error: ${error.message}`);
-    githubUrl.searchParams.set(
-      'body',
-      `## Error Details\n\n\`\`\`\n${JSON.stringify(errorDetails, null, 2)}\n\`\`\`\n\n## Steps to Reproduce\n1. \n2. \n3. \n\n## Expected Behavior\n\n## Actual Behavior\n\n## Environment\n- Browser: ${navigator.userAgent}\n- URL: ${window.location.href}\n- Timestamp: ${new Date().toISOString()}`
-    );
-
-    window.open(githubUrl.toString(), '_blank');
-  };
+/**
+ * Theme-aware error boundary fallback displayed on uncaught React render errors.
+ */
+export default function ErrorBoundaryFallbackUI({ error, resetErrorBoundary }: FallbackProps) {
+  const message = error instanceof Error ? error.message : String(error);
+  const stack = error instanceof Error ? error.stack : undefined;
 
   return (
-    <div className="error-page-container">
-      <div className="error-container">
-        <div className="error-header">
-          <p>⚠️ Something went wrong!</p>
-        </div>
-        <div className="error-content">
-          <p>
-            <strong>Error:</strong> {error.message}
-          </p>
-          {error.stack && (
-            <details style={{ marginTop: '10px' }}>
-              <summary style={{ cursor: 'pointer', fontSize: '12px', color: '#666' }}>
-                Show technical details
-              </summary>
-              <pre
-                style={{
-                  fontSize: '11px',
-                  color: '#666',
-                  margin: '10px 0 0 0',
-                  whiteSpace: 'pre-wrap',
-                  wordBreak: 'break-word',
-                  maxHeight: '200px',
-                  overflow: 'auto'
-                }}
-              >
-                {error.stack}
-              </pre>
-            </details>
-          )}
-        </div>
+    <div className="flex h-screen w-screen items-center justify-center bg-[var(--surface-canvas)] p-6 text-[var(--text-primary)]">
+      <div className="w-full max-w-md rounded-2xl border border-[var(--border-strong)] bg-[var(--surface-rail)] p-6 shadow-2xl">
+        <h1 className="text-base font-semibold">Something went wrong</h1>
+        <p className="mt-2 text-xs text-[var(--text-secondary)]">{message}</p>
 
-        <div
-          style={{
-            backgroundColor: '#d1ecf1',
-            border: '1px solid #bee5eb',
-            borderRadius: '4px',
-            padding: '15px',
-            marginBottom: '20px',
-            fontSize: '14px',
-            color: '#0c5460'
-          }}
-        >
-          <p style={{ margin: '0 0 10px 0', fontWeight: '600' }}>📋 Before reporting this error:</p>
-          <ul style={{ margin: '0 0 10px 0', paddingLeft: '20px' }}>
-            <li>
-              Check if this error has already been reported{' '}
-              <a href="https://github.com/stan-smith/FossFLOW/issues" target="_">
-                here👀
-              </a>
-            </li>
-            <li>Try refreshing the page first</li>
-            <li>Only report if this is a new, unreported issue</li>
-          </ul>
-          <p style={{ margin: 0, fontSize: '13px' }}>
-            <strong>Note:</strong> If you can't find a similar issue, please report it with the
-            details below.
-          </p>
-        </div>
+        {stack && (
+          <details className="mt-3">
+            <summary className="cursor-pointer text-xs text-[var(--text-muted)]">
+              Technical details
+            </summary>
+            <pre className="mt-2 max-h-44 overflow-auto rounded-lg bg-[var(--surface-subtle)] p-2.5 text-[11px] text-[var(--text-secondary)]">
+              {stack}
+            </pre>
+          </details>
+        )}
 
-        <div className="error-footer">
-          <button className="error-button" onClick={onReportButtonPressed}>
-            📋 Report Issue
-          </button>
-          <button className="error-button refresh-button" onClick={onRefreshButtonPressed}>
-            🔄 Refresh Page
-          </button>
+        <div className="mt-5 flex justify-end gap-2">
+          <Button variant="secondary" onClick={resetErrorBoundary}>
+            Try again
+          </Button>
+          <Button variant="default" onClick={() => window.location.reload()}>
+            Reload
+          </Button>
         </div>
       </div>
     </div>

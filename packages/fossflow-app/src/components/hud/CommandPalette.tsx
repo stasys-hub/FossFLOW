@@ -1,0 +1,340 @@
+import {
+  Box,
+  Boxes,
+  FileCode2,
+  FileImage,
+  FileJson,
+  FolderPlus,
+  Grid3x3,
+  HelpCircle,
+  type LucideIcon,
+  Save,
+  Search,
+  Sparkles,
+  SunMoon
+} from 'lucide-react';
+import type React from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Badge, Input, ModalDialog } from '@/components/ui/primitives';
+import { cn } from '@/lib/cn';
+import {
+  exportDiagramJsonFile,
+  exportDiagramPngFile,
+  exportDiagramSvgFile
+} from '@/services/exportService';
+import { searchCatalogIcons } from '@/services/iconPacks';
+import { useEditorStore } from '@/store/editorStore';
+
+interface PaletteItem {
+  id: string;
+  category: 'Action' | 'Node' | 'Icon';
+  label: string;
+  subtitle?: string;
+  icon: LucideIcon;
+  run: () => void;
+}
+
+/**
+ * Accessible Cmd/Ctrl+K command palette searching quick actions, canvas nodes, and icons.
+ */
+export const CommandPalette = () => {
+  const open = useEditorStore((s) => s.commandPaletteOpen);
+  const setOpen = useEditorStore((s) => s.setCommandPaletteOpen);
+  const document = useEditorStore((s) => s.document);
+  const activeViewId = useEditorStore((s) => s.activeViewId);
+  const settings = useEditorStore((s) => s.settings);
+
+  const createNewDiagram = useEditorStore((s) => s.createNewDiagram);
+  const saveCurrentDiagram = useEditorStore((s) => s.saveCurrentDiagram);
+  const runAutoLayout = useEditorStore((s) => s.runAutoLayout);
+  const updateSettings = useEditorStore((s) => s.updateSettings);
+  const setShortcutsOpen = useEditorStore((s) => s.setShortcutsOpen);
+  const setSelection = useEditorStore((s) => s.setSelection);
+  const setActiveIconId = useEditorStore((s) => s.setActiveIconId);
+  const setTool = useEditorStore((s) => s.setTool);
+
+  const [query, setQuery] = useState('');
+  const [activeIndex, setActiveIndex] = useState(0);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (open) {
+      setQuery('');
+      setActiveIndex(0);
+      const timer = setTimeout(() => {
+        inputRef.current?.focus();
+      }, 0);
+      return () => clearTimeout(timer);
+    }
+    return undefined;
+  }, [open]);
+
+  const items = useMemo<PaletteItem[]>(() => {
+    const normalized = query.trim().toLowerCase();
+
+    const allActions: PaletteItem[] = [
+      {
+        id: 'action:new',
+        category: 'Action',
+        label: 'New Diagram',
+        subtitle: 'Create an empty workspace',
+        icon: FolderPlus,
+        run: () => void createNewDiagram()
+      },
+      {
+        id: 'action:save',
+        category: 'Action',
+        label: 'Save Diagram',
+        subtitle: 'Persist current diagram',
+        icon: Save,
+        run: () => void saveCurrentDiagram()
+      },
+      {
+        id: 'action:layout-layered',
+        category: 'Action',
+        label: 'Auto-Layout: Layered Flow',
+        subtitle: 'Arrange connected nodes by tier',
+        icon: Sparkles,
+        run: () => runAutoLayout('layered')
+      },
+      {
+        id: 'action:layout-zone',
+        category: 'Action',
+        label: 'Auto-Layout: Zone-Grouped',
+        subtitle: 'Cluster nodes inside zones',
+        icon: Sparkles,
+        run: () => runAutoLayout('zone-grouped')
+      },
+      {
+        id: 'action:layout-grid',
+        category: 'Action',
+        label: 'Auto-Layout: Compact Grid',
+        subtitle: 'Arrange nodes into an isometric grid',
+        icon: Sparkles,
+        run: () => runAutoLayout('grid')
+      },
+      {
+        id: 'action:export-svg',
+        category: 'Action',
+        label: 'Export SVG',
+        subtitle: 'Download vector diagram',
+        icon: FileCode2,
+        run: () =>
+          exportDiagramSvgFile(document, {
+            viewId: activeViewId,
+            theme: settings.theme,
+            showGrid: settings.showGrid
+          })
+      },
+      {
+        id: 'action:export-png',
+        category: 'Action',
+        label: 'Export PNG (2x)',
+        subtitle: 'Download high-DPI raster image',
+        icon: FileImage,
+        run: () =>
+          void exportDiagramPngFile(document, {
+            viewId: activeViewId,
+            theme: settings.theme,
+            showGrid: settings.showGrid,
+            scale: 2
+          })
+      },
+      {
+        id: 'action:export-json',
+        category: 'Action',
+        label: 'Export JSON v2',
+        subtitle: 'Download portable v2 schema JSON',
+        icon: FileJson,
+        run: () => exportDiagramJsonFile(document)
+      },
+      {
+        id: 'action:toggle-theme',
+        category: 'Action',
+        label: `Switch to ${settings.theme === 'dark' ? 'Light' : 'Dark'} Theme`,
+        subtitle: 'Toggle UI & canvas color scheme',
+        icon: SunMoon,
+        run: () => updateSettings({ theme: settings.theme === 'dark' ? 'light' : 'dark' })
+      },
+      {
+        id: 'action:toggle-grid',
+        category: 'Action',
+        label: `${settings.showGrid ? 'Hide' : 'Show'} Isometric Grid`,
+        subtitle: 'Toggle background tile guidelines',
+        icon: Grid3x3,
+        run: () => updateSettings({ showGrid: !settings.showGrid })
+      },
+      {
+        id: 'action:shortcuts',
+        category: 'Action',
+        label: 'Keyboard Shortcuts',
+        subtitle: 'View shortcut cheat sheet',
+        icon: HelpCircle,
+        run: () => setShortcutsOpen(true)
+      }
+    ];
+
+    const actions = allActions.filter(
+      (item) =>
+        !normalized ||
+        item.label.toLowerCase().includes(normalized) ||
+        (item.subtitle?.toLowerCase().includes(normalized) ?? false)
+    );
+
+    const activeView = document.views.find((v) => v.id === activeViewId) ?? document.views[0];
+    const itemMap = new Map(document.items.map((item) => [item.id, item]));
+    const nodeEntries: PaletteItem[] = (activeView?.items ?? [])
+      .map((viewNode) => {
+        const item = itemMap.get(viewNode.id);
+        const name = item?.name ?? viewNode.id;
+        return {
+          id: `node:${viewNode.id}`,
+          category: 'Node' as const,
+          label: name,
+          subtitle: `Select node at (${viewNode.tile.x}, ${viewNode.tile.y})`,
+          icon: Box,
+          run: () =>
+            setSelection({
+              nodeIds: [viewNode.id],
+              zoneIds: [],
+              connectorIds: [],
+              textBoxIds: []
+            })
+        };
+      })
+      .filter(
+        (entry) =>
+          !normalized ||
+          entry.label.toLowerCase().includes(normalized) ||
+          entry.id.toLowerCase().includes(normalized)
+      );
+
+    const iconEntries: PaletteItem[] = searchCatalogIcons(query, document.customIcons)
+      .slice(0, 12)
+      .map((iconEntry) => ({
+        id: `icon:${iconEntry.id}`,
+        category: 'Icon' as const,
+        label: iconEntry.name,
+        subtitle: `Place ${iconEntry.category} icon`,
+        icon: Boxes,
+        run: () => {
+          setActiveIconId(iconEntry.id);
+          setTool('node');
+        }
+      }));
+
+    return [...actions, ...nodeEntries, ...iconEntries];
+  }, [
+    query,
+    document,
+    activeViewId,
+    settings.theme,
+    settings.showGrid,
+    createNewDiagram,
+    saveCurrentDiagram,
+    runAutoLayout,
+    updateSettings,
+    setShortcutsOpen,
+    setSelection,
+    setActiveIconId,
+    setTool
+  ]);
+
+  const executeItem = (item: PaletteItem) => {
+    setOpen(false);
+    item.run();
+  };
+
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (items.length === 0) return;
+
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      setActiveIndex((prev) => (prev + 1) % items.length);
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      setActiveIndex((prev) => (prev - 1 + items.length) % items.length);
+    } else if (event.key === 'Enter') {
+      event.preventDefault();
+      const target = items[activeIndex] ?? items[0];
+      if (target) {
+        executeItem(target);
+      }
+    }
+  };
+
+  return (
+    <ModalDialog
+      open={open}
+      onOpenChange={setOpen}
+      title="Command Palette"
+      description="Quick actions, canvas nodes, and icons"
+      className="p-3.5"
+    >
+      <div className="flex flex-col gap-2.5">
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-[var(--text-muted)]" />
+          <Input
+            ref={inputRef}
+            value={query}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setActiveIndex(0);
+            }}
+            onKeyDown={handleKeyDown}
+            placeholder="Type a command, node name, or icon..."
+            aria-label="Search commands"
+            className="h-9 pl-8 text-xs"
+          />
+        </div>
+
+        <div className="max-h-72 overflow-y-auto pr-0.5">
+          {items.length === 0 ? (
+            <p className="py-6 text-center text-xs text-[var(--text-muted)]">
+              No matching commands, nodes, or icons.
+            </p>
+          ) : (
+            <ul aria-label="Command results" className="flex flex-col gap-1">
+              {items.map((item, idx) => {
+                const Icon = item.icon;
+                const active = idx === activeIndex;
+                return (
+                  <li key={item.id}>
+                    <button
+                      type="button"
+                      onClick={() => executeItem(item)}
+                      onMouseEnter={() => setActiveIndex(idx)}
+                      className={cn(
+                        'flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left transition-colors cursor-pointer',
+                        active
+                          ? 'bg-[var(--accent-soft)] text-[var(--text-primary)]'
+                          : 'hover:bg-[var(--surface-subtle)] text-[var(--text-secondary)]'
+                      )}
+                    >
+                      <span className="flex min-w-0 items-center gap-2.5">
+                        <Icon className="h-4 w-4 shrink-0 text-[var(--accent)]" />
+                        <span className="min-w-0">
+                          <span className="block truncate text-xs font-medium text-[var(--text-primary)]">
+                            {item.label}
+                          </span>
+                          {item.subtitle && (
+                            <span className="block truncate text-[11px] text-[var(--text-muted)]">
+                              {item.subtitle}
+                            </span>
+                          )}
+                        </span>
+                      </span>
+                      <Badge variant="neutral" className="shrink-0 text-[10px]">
+                        {item.category}
+                      </Badge>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      </div>
+    </ModalDialog>
+  );
+};

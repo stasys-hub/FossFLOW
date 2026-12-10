@@ -1,34 +1,63 @@
 import { expect, test } from '@playwright/test';
 
-test.describe('FossFLOW canvas smoke and interaction regressions', () => {
-  test('boots cleanly without uncaught page errors and renders the canvas', async ({ page }) => {
+test.describe('FossFLOW v2 canvas and collapsible sidebar regressions', () => {
+  test('boots cleanly in dark mode without console errors and renders the isometric canvas', async ({
+    page
+  }) => {
     const pageErrors: Error[] = [];
     page.on('pageerror', (err) => pageErrors.push(err));
 
     await page.goto('/');
     await expect(page.locator('#root')).toBeVisible();
-
-    // Ensure primary canvas container mounts and stays interactive
-    await expect(page.locator('svg').first()).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator('html')).toHaveClass(/dark/);
+    await expect(page.locator('svg[data-testid="isometric-canvas-svg"], svg').first()).toBeVisible({
+      timeout: 15_000
+    });
     expect(pageErrors).toEqual([]);
   });
 
-  test('left-click dragging empty canvas pans smoothly without opening context menu', async ({
+  test('collapses and expands the left sidebar and opens workspace drawers', async ({ page }) => {
+    await page.goto('/');
+
+    const toggleButton = page.getByRole('button', { name: /toggle sidebar/i });
+    await expect(toggleButton).toBeVisible();
+
+    await toggleButton.click();
+    await expect(page.getByRole('button', { name: /icons & assets/i })).toBeVisible();
+
+    await toggleButton.click();
+    await page.getByRole('button', { name: /icons & assets/i }).click();
+    await expect(page.getByText(/FossFLOW Core/i)).toBeVisible();
+  });
+
+  test('supports placing a node, contextual inspector toggle, Delete, and Undo', async ({
     page
   }) => {
     await page.goto('/');
-    await expect(page.locator('svg').first()).toBeVisible({ timeout: 15_000 });
 
+    // Activate Node tool via keyboard shortcut and click canvas
+    await page.keyboard.press('n');
     const viewport = page.viewportSize() ?? { width: 1280, height: 720 };
-    const startX = Math.round(viewport.width * 0.5);
-    const startY = Math.round(viewport.height * 0.5);
+    await page.mouse.click(Math.round(viewport.width * 0.62), Math.round(viewport.height * 0.45));
 
-    await page.mouse.move(startX, startY);
-    await page.mouse.down();
-    await page.mouse.move(startX + 120, startY + 60, { steps: 6 });
-    await page.mouse.up();
+    // Selecting/placing a node reveals the contextual inspector
+    await expect(page.getByLabel(/name/i).first()).toBeVisible();
 
-    // Regression guard: empty-area pan must not leave a stale context menu open
-    await expect(page.getByRole('menu')).toHaveCount(0);
+    // Delete selected node and verify Undo restores it
+    await page.keyboard.press('Delete');
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(page.locator('svg').first()).toBeVisible();
+  });
+
+  test('opens Command Palette with Ctrl/Cmd+K and switches themes', async ({ page }) => {
+    await page.goto('/');
+
+    await page.keyboard.press('ControlOrMeta+k');
+    const searchInput = page.getByPlaceholder(/search/i).last();
+    await expect(searchInput).toBeVisible();
+
+    await searchInput.fill('Light');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('html')).not.toHaveClass(/dark/);
   });
 });

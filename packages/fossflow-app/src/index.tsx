@@ -1,14 +1,17 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
-import './index.css';
 import { ErrorBoundary } from 'react-error-boundary';
 import App from './App';
 import ErrorBoundaryFallbackUI from './components/ErrorBoundary';
-import reportWebVitals from './reportWebVitals';
+import './index.css';
 import * as serviceWorkerRegistration from './serviceWorkerRegistration';
 
-const root = ReactDOM.createRoot(document.getElementById('root') as HTMLElement);
-root.render(
+const rootEl = document.getElementById('root');
+if (!rootEl) {
+  throw new Error('Missing #root mount element.');
+}
+
+ReactDOM.createRoot(rootEl).render(
   <React.StrictMode>
     <ErrorBoundary FallbackComponent={ErrorBoundaryFallbackUI}>
       <App />
@@ -16,13 +19,4 @@ root.render(
   </React.StrictMode>
 );
 
-// If you want to start measuring performance in your app, pass a function
-// to log results (for example: reportWebVitals(console.log))
-// or send to an analytics endpoint. Learn more: https://bit.ly/CRA-vitals
-reportWebVitals();
-
-// Register service worker for PWA functionality
-serviceWorkerRegistration.register({
-  onSuccess: () => console.log('Service worker registered successfully'),
-  onUpdate: () => console.log('Service worker update available')
-});
+serviceWorkerRegistration.register({});

@@ -47,13 +47,13 @@ function registerValidSW(swUrl: string, config?: Config) {
                 'New content is available and will be used when all tabs for this page are closed.'
               );
 
-              if (config && config.onUpdate) {
+              if (config?.onUpdate) {
                 config.onUpdate(registration);
               }
             } else {
               console.log('Content is cached for offline use.');
 
-              if (config && config.onSuccess) {
+              if (config?.onSuccess) {
                 config.onSuccess(registration);
               }
             }
