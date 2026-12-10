@@ -1,5 +1,68 @@
+import { getCoreIcon } from './catalog/defaultIcons.js';
 import type { SvgExportOptions } from './contracts.js';
-import type { DiagramDocument } from './schema/diagram.js';
+import {
+  DEFAULT_TILE_SIZE,
+  getDiagramBounds,
+  isoToScreen,
+  normalizeBounds,
+  type ScreenPoint
+} from './geometry.js';
+import { findPath, tileKey } from './pathfinder.js';
+import type {
+  Connector,
+  Coords,
+  CustomIcon,
+  DiagramDocument,
+  DiagramView,
+  NodeItem
+} from './schema/diagram.js';
+
+interface ThemePalette {
+  background: string;
+  gridStroke: string;
+  textPrimary: string;
+  textSecondary: string;
+  labelBg: string;
+  labelBorder: string;
+  defaultZoneColor: string;
+  defaultConnectorColor: string;
+  defaultNodeAccent: string;
+  textBoxBg: string;
+  textBoxBorder: string;
+}
+
+const LIGHT_PALETTE: ThemePalette = {
+  background: '#f8fafc',
+  gridStroke: '#e2e8f0',
+  textPrimary: '#0f172a',
+  textSecondary: '#475569',
+  labelBg: '#ffffff',
+  labelBorder: '#cbd5e1',
+  defaultZoneColor: '#3b82f6',
+  defaultConnectorColor: '#475569',
+  defaultNodeAccent: '#64748b',
+  textBoxBg: '#ffffff',
+  textBoxBorder: '#cbd5e1'
+};
+
+const DARK_PALETTE: ThemePalette = {
+  background: '#0f172a',
+  gridStroke: '#1e293b',
+  textPrimary: '#f8fafc',
+  textSecondary: '#cbd5e1',
+  labelBg: '#1e293b',
+  labelBorder: '#334155',
+  defaultZoneColor: '#60a5fa',
+  defaultConnectorColor: '#94a3b8',
+  defaultNodeAccent: '#64748b',
+  textBoxBg: '#1e293b',
+  textBoxBorder: '#334155'
+};
+
+const SAFE_DATA_IMAGE_URL_REGEX =
+  /^data:image\/(?:png|jpeg|jpg|webp|gif|svg\+xml)(?:;[a-z0-9=+.-]+)*,/i;
+
+const MAX_PATHFINDER_CELLS = 250_000;
 
 const escapeXml = (value: string): string =>
   value
@@ -9,9 +72,262 @@ const escapeXml = (value: string): string =>
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&apos;');
 
+const fmt = (n: number): string => {
+  const rounded = Math.round(n * 100) / 100;
+  return String(rounded === 0 ? 0 : rounded);
+};
+
+const formatPoints = (points: readonly ScreenPoint[]): string =>
+  points.map((pt) => `${fmt(pt.x)},${fmt(pt.y)}`).join(' ');
+
+const parseHexColor = (hex: string): [number, number, number] | null => {
+  const trimmed = hex.trim();
+  const shortMatch = /^#([0-9a-f]{3})$/i.exec(trimmed);
+  if (shortMatch?.[1]) {
+    const [r, g, b] = shortMatch[1].split('');
+    if (r && g && b) {
+      return [Number.parseInt(r + r, 16), Number.parseInt(g + g, 16), Number.parseInt(b + b, 16)];
+    }
+  }
+  const longMatch = /^#([0-9a-f]{6})$/i.exec(trimmed);
+  if (longMatch?.[1]) {
+    const val = longMatch[1];
+    return [
+      Number.parseInt(val.slice(0, 2), 16),
+      Number.parseInt(val.slice(2, 4), 16),
+      Number.parseInt(val.slice(4, 6), 16)
+    ];
+  }
+  return null;
+};
+
+const shadeHexColor = (color: string, factor: number): string => {
+  const rgb = parseHexColor(color);
+  if (!rgb) return color;
+  const clampByte = (v: number): string =>
+    Math.max(0, Math.min(255, Math.round(v)))
+      .toString(16)
+      .padStart(2, '0');
+  return `#${clampByte(rgb[0] * factor)}${clampByte(rgb[1] * factor)}${clampByte(rgb[2] * factor)}`;
+};
+
+const resolveColor = (
+  rawColor: string | undefined,
+  colorMap: ReadonlyMap<string, string>,
+  fallback: string
+): string => {
+  if (!rawColor) return fallback;
+  return colorMap.get(rawColor) ?? rawColor;
+};
+
+interface ScreenBoundsAccumulator {
+  minX: number;
+  minY: number;
+  maxX: number;
+  maxY: number;
+  hasPoints: boolean;
+}
+
+const createBoundsAccumulator = (): ScreenBoundsAccumulator => ({
+  minX: Number.POSITIVE_INFINITY,
+  minY: Number.POSITIVE_INFINITY,
+  maxX: Number.NEGATIVE_INFINITY,
+  maxY: Number.NEGATIVE_INFINITY,
+  hasPoints: false
+});
+
+const includePoint = (acc: ScreenBoundsAccumulator, x: number, y: number): void => {
+  acc.hasPoints = true;
+  if (x < acc.minX) acc.minX = x;
+  if (y < acc.minY) acc.minY = y;
+  if (x > acc.maxX) acc.maxX = x;
+  if (y > acc.maxY) acc.maxY = y;
+};
+
+const resolveConnectorTiles = (
+  connector: Connector,
+  nodeTileMap: ReadonlyMap<string, Coords>,
+  anchorTileMap: ReadonlyMap<string, Coords>
+): Coords[] => {
+  const waypoints: Coords[] = [];
+  for (const anchor of connector.anchors) {
+    if (anchor.ref.tile) {
+      waypoints.push(anchor.ref.tile);
+    } else if (anchor.ref.item) {
+      const nodeTile = nodeTileMap.get(anchor.ref.item);
+      if (!nodeTile) return [];
+      waypoints.push(nodeTile);
+    } else if (anchor.ref.anchor) {
+      const refTile = anchorTileMap.get(anchor.ref.anchor);
+      if (!refTile) return [];
+      waypoints.push(refTile);
+    }
+  }
+  return waypoints.length >= 2 ? waypoints : [];
+};
+
+const routeConnectorTiles = (
+  waypoints: readonly Coords[],
+  allNodeTiles: ReadonlySet<string>,
+  bounds: { minX: number; minY: number; maxX: number; maxY: number }
+): Coords[] => {
+  const offsetX = bounds.minX - 2;
+  const offsetY = bounds.minY - 2;
+  const gridSize = {
+    width: bounds.maxX - bounds.minX + 5,
+    height: bounds.maxY - bounds.minY + 5
+  };
+  const usePathfinder =
+    gridSize.width > 0 &&
+    gridSize.height > 0 &&
+    gridSize.width * gridSize.height <= MAX_PATHFINDER_CELLS;
+
+  const fullPath: Coords[] = [];
+
+  for (let i = 0; i < waypoints.length - 1; i += 1) {
+    const start = waypoints[i];
+    const end = waypoints[i + 1];
+    if (!start || !end) continue;
+
+    let segment: Coords[] = [];
+    if (usePathfinder) {
+      const sFrom = { x: start.x - offsetX, y: start.y - offsetY };
+      const sTo = { x: end.x - offsetX, y: end.y - offsetY };
+      const startKey = tileKey(start);
+      const endKey = tileKey(end);
+
+      const blocked = new Set<string>();
+      for (const rawKey of allNodeTiles) {
+        if (rawKey === startKey || rawKey === endKey) continue;
+        const [rx, ry] = rawKey.split(',').map(Number);
+        if (rx !== undefined && ry !== undefined && Number.isInteger(rx) && Number.isInteger(ry)) {
+          blocked.add(`${rx - offsetX},${ry - offsetY}`);
+        }
+      }
+
+      const found = findPath({ gridSize, from: sFrom, to: sTo, blocked });
+      const resolved = found.length > 0 ? found : findPath({ gridSize, from: sFrom, to: sTo });
+      segment = resolved.map((pt) => ({ x: pt.x + offsetX, y: pt.y + offsetY }));
+    }
+
+    if (segment.length === 0) {
+      segment = [start, end];
+    }
+
+    for (const [segIdx, pt] of segment.entries()) {
+      if (i > 0 && segIdx === 0) continue;
+      fullPath.push(pt);
+    }
+  }
+
+  return fullPath;
+};
+
+const trimEndpoint = (from: ScreenPoint, to: ScreenPoint, trimDistance: number): ScreenPoint => {
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const len = Math.hypot(dx, dy);
+  if (len <= trimDistance * 1.2 || len === 0) {
+    return to;
+  }
+  const ratio = (len - trimDistance) / len;
+  return {
+    x: from.x + dx * ratio,
+    y: from.y + dy * ratio
+  };
+};
+
+const renderArrowPolygon = (
+  tip: ScreenPoint,
+  from: ScreenPoint,
+  color: string,
+  size: number
+): string => {
+  const dx = tip.x - from.x;
+  const dy = tip.y - from.y;
+  const len = Math.hypot(dx, dy);
+  if (len === 0) return '';
+  const ux = dx / len;
+  const uy = dy / len;
+  const px = -uy;
+  const py = ux;
+  const baseX = tip.x - ux * size;
+  const baseY = tip.y - uy * size;
+  const halfWidth = size * 0.48;
+  const p1 = { x: tip.x, y: tip.y };
+  const p2 = { x: baseX + px * halfWidth, y: baseY + py * halfWidth };
+  const p3 = { x: baseX - px * halfWidth, y: baseY - py * halfWidth };
+  return `<polygon points="${formatPoints([p1, p2, p3])}" fill="${escapeXml(color)}" />`;
+};
+
+const getPolylineMidpoint = (points: readonly ScreenPoint[]): ScreenPoint | undefined => {
+  if (points.length === 0) return undefined;
+  if (points.length === 1) return points[0];
+  let totalLen = 0;
+  const segLengths: number[] = [];
+  for (let i = 0; i < points.length - 1; i += 1) {
+    const a = points[i];
+    const b = points[i + 1];
+    if (!a || !b) continue;
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    segLengths.push(len);
+    totalLen += len;
+  }
+  if (totalLen === 0) return points[0];
+  const target = totalLen / 2;
+  let walked = 0;
+  for (let i = 0; i < segLengths.length; i += 1) {
+    const segLen = segLengths[i] ?? 0;
+    const a = points[i];
+    const b = points[i + 1];
+    if (!a || !b) continue;
+    if (walked + segLen >= target && segLen > 0) {
+      const t = (target - walked) / segLen;
+      return {
+        x: a.x + (b.x - a.x) * t,
+        y: a.y + (b.y - a.y) * t
+      };
+    }
+    walked += segLen;
+  }
+  return points[Math.floor(points.length / 2)];
+};
+
+const deriveFallbackGlyph = (name: string): string => {
+  const cleaned = name.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+  return (cleaned.slice(0, 3) || 'ICO').padEnd(1, ' ');
+};
+
+const renderGridLayer = (view: DiagramView, tileSize: number, gridStroke: string): string => {
+  const bounds = getDiagramBounds(view);
+  const minX = (bounds?.minX ?? -4) - 2;
+  const maxX = (bounds?.maxX ?? 4) + 2;
+  const minY = (bounds?.minY ?? -4) - 2;
+  const maxY = (bounds?.maxY ?? 4) + 2;
+
+  const lines: string[] = [];
+  for (let x = minX; x <= maxX + 1; x += 1) {
+    const p1 = isoToScreen({ x: x - 0.5, y: minY - 0.5 }, tileSize);
+    const p2 = isoToScreen({ x: x - 0.5, y: maxY + 0.5 }, tileSize);
+    lines.push(`<line x1="${fmt(p1.x)}" y1="${fmt(p1.y)}" x2="${fmt(p2.x)}" y2="${fmt(p2.y)}" />`);
+  }
+  for (let y = minY; y <= maxY + 1; y += 1) {
+    const p1 = isoToScreen({ x: minX - 0.5, y: y - 0.5 }, tileSize);
+    const p2 = isoToScreen({ x: maxX + 0.5, y: y - 0.5 }, tileSize);
+    lines.push(`<line x1="${fmt(p1.x)}" y1="${fmt(p1.y)}" x2="${fmt(p2.x)}" y2="${fmt(p2.y)}" />`);
+  }
+
+  return `<g class="grid" stroke="${escapeXml(gridStroke)}" stroke-width="1" opacity="0.7">${lines.join('')}</g>`;
+};
+
 /**
- * Renders a `DiagramDocument` into a standalone deterministic SVG string.
- * Baseline contract implementation; replaced with full isometric vector renderer by core worker.
+ * Renders a `DiagramDocument` into a crisp, deterministic, standalone isometric vector SVG string
+ * with zero DOM dependencies and strict XML escaping for XSS safety.
+ *
+ * @param document - Source diagram document to render.
+ * @param options - Optional rendering controls (`viewId`, `theme`, `showGrid`, `padding`, `tileSize`, `background`).
+ * @returns Well-formed standalone SVG markup.
+ * @throws {Error} When the requested `viewId` does not exist in `document.views`.
  */
 export const exportDiagramToSvg = (
   document: DiagramDocument,
@@ -23,6 +339,271 @@ export const exportDiagramToSvg = (
   if (!view) {
     throw new Error(`View "${options.viewId ?? 'default'}" not found.`);
   }
+
+  const theme = options.theme ?? 'light';
+  const palette = theme === 'dark' ? DARK_PALETTE : LIGHT_PALETTE;
+  const background = options.background ?? palette.background;
+  const padding = Math.max(0, options.padding ?? 48);
+  const tileSize = Math.max(24, options.tileSize ?? DEFAULT_TILE_SIZE);
+  const halfW = tileSize / 2;
+  const halfH = tileSize / 4;
+  const showGrid = options.showGrid ?? false;
   const title = escapeXml(document.title);
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" role="img" aria-label="${title}"><title>${title}</title></svg>`;
+
+  const colorMap = new Map<string, string>(document.colors.map((c) => [c.id, c.value]));
+  const itemMap = new Map<string, NodeItem>(document.items.map((item) => [item.id, item]));
+  const customIconMap = new Map<string, CustomIcon>(
+    document.customIcons.map((icon) => [icon.id, icon])
+  );
+  const nodeTileMap = new Map<string, Coords>(view.items.map((vi) => [vi.id, vi.tile]));
+  const allNodeTiles = new Set<string>(view.items.map((vi) => tileKey(vi.tile)));
+
+  const anchorTileMap = new Map<string, Coords>();
+  for (const conn of view.connectors) {
+    for (const anchor of conn.anchors) {
+      if (anchor.ref.tile) {
+        anchorTileMap.set(anchor.id, anchor.ref.tile);
+      } else if (anchor.ref.item) {
+        const tile = nodeTileMap.get(anchor.ref.item);
+        if (tile) anchorTileMap.set(anchor.id, tile);
+      }
+    }
+  }
+
+  const acc = createBoundsAccumulator();
+
+  // 1. Precompute Zones
+  const zoneMarkup: string[] = [];
+  for (const zone of view.zones) {
+    const { from, to } = normalizeBounds(zone.from, zone.to);
+    const topCenter = isoToScreen(from, tileSize);
+    const rightCenter = isoToScreen({ x: to.x, y: from.y }, tileSize);
+    const bottomCenter = isoToScreen(to, tileSize);
+    const leftCenter = isoToScreen({ x: from.x, y: to.y }, tileSize);
+
+    const corners: ScreenPoint[] = [
+      { x: topCenter.x, y: topCenter.y - halfH },
+      { x: rightCenter.x + halfW, y: rightCenter.y },
+      { x: bottomCenter.x, y: bottomCenter.y + halfH },
+      { x: leftCenter.x - halfW, y: leftCenter.y }
+    ];
+    for (const corner of corners) {
+      includePoint(acc, corner.x, corner.y);
+    }
+
+    const zoneColor = resolveColor(zone.color, colorMap, palette.defaultZoneColor);
+    let labelSvg = '';
+    if (zone.label && zone.label.trim().length > 0) {
+      const lx = topCenter.x;
+      const ly = topCenter.y - halfH + 18;
+      const labelWidth = Math.max(48, zone.label.length * 7.2 + 16);
+      includePoint(acc, lx - labelWidth / 2, ly - 14);
+      includePoint(acc, lx + labelWidth / 2, ly + 8);
+      labelSvg =
+        `<rect x="${fmt(lx - labelWidth / 2)}" y="${fmt(ly - 13)}" width="${fmt(labelWidth)}" height="20" rx="4" fill="${escapeXml(palette.labelBg)}" fill-opacity="0.9" stroke="${escapeXml(zoneColor)}" stroke-width="1" />` +
+        `<text x="${fmt(lx)}" y="${fmt(ly + 1)}" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="11" font-weight="600" fill="${escapeXml(palette.textPrimary)}">${escapeXml(zone.label)}</text>`;
+    }
+
+    zoneMarkup.push(
+      `<g class="zone" data-zone-id="${escapeXml(zone.id)}">` +
+        `<polygon points="${formatPoints(corners)}" fill="${escapeXml(zoneColor)}" fill-opacity="0.14" stroke="${escapeXml(zoneColor)}" stroke-width="2" stroke-linejoin="round" />` +
+        labelSvg +
+        '</g>'
+    );
+  }
+
+  // 2. Precompute Routed Connectors
+  const diagramBounds = getDiagramBounds(view) ?? { minX: 0, minY: 0, maxX: 0, maxY: 0 };
+  const connectorMarkup: string[] = [];
+
+  for (const conn of view.connectors) {
+    const waypoints = resolveConnectorTiles(conn, nodeTileMap, anchorTileMap);
+    if (waypoints.length < 2) continue;
+
+    const routedTiles = routeConnectorTiles(waypoints, allNodeTiles, diagramBounds);
+    if (routedTiles.length < 2) continue;
+
+    const screenPts = routedTiles.map((tile) => isoToScreen(tile, tileSize));
+    const firstAnchor = conn.anchors[0];
+    const lastAnchor = conn.anchors[conn.anchors.length - 1];
+    const trimDist = tileSize * 0.24;
+
+    if (screenPts.length >= 2) {
+      const p0 = screenPts[0];
+      const p1 = screenPts[1];
+      if (firstAnchor?.ref.item && p0 && p1) {
+        screenPts[0] = trimEndpoint(p1, p0, trimDist);
+      }
+      const pn = screenPts[screenPts.length - 1];
+      const prev = screenPts[screenPts.length - 2];
+      if (lastAnchor?.ref.item && pn && prev) {
+        screenPts[screenPts.length - 1] = trimEndpoint(prev, pn, trimDist);
+      }
+    }
+
+    for (const pt of screenPts) {
+      includePoint(acc, pt.x, pt.y);
+    }
+
+    const connColor = resolveColor(conn.color, colorMap, palette.defaultConnectorColor);
+    const strokeWidth = Math.max(1.5, Math.min(8, conn.width * 0.28));
+    let dashAttr = '';
+    if (conn.style === 'DASHED') dashAttr = ' stroke-dasharray="10 6"';
+    else if (conn.style === 'DOTTED') dashAttr = ' stroke-dasharray="3 5"';
+
+    const arrowSize = Math.max(8, strokeWidth * 2.8);
+    let arrowsSvg = '';
+    const startPt = screenPts[0];
+    const secondPt = screenPts[1];
+    const endPt = screenPts[screenPts.length - 1];
+    const beforeEndPt = screenPts[screenPts.length - 2];
+
+    if (
+      (conn.direction === 'FORWARD' || conn.direction === 'BIDIRECTIONAL') &&
+      endPt &&
+      beforeEndPt
+    ) {
+      arrowsSvg += renderArrowPolygon(endPt, beforeEndPt, connColor, arrowSize);
+    }
+    if (
+      (conn.direction === 'BACKWARD' || conn.direction === 'BIDIRECTIONAL') &&
+      startPt &&
+      secondPt
+    ) {
+      arrowsSvg += renderArrowPolygon(startPt, secondPt, connColor, arrowSize);
+    }
+
+    let descSvg = '';
+    if (conn.description && conn.description.trim().length > 0) {
+      const mid = getPolylineMidpoint(screenPts);
+      if (mid) {
+        const textWidth = Math.max(40, conn.description.length * 6.8 + 14);
+        includePoint(acc, mid.x - textWidth / 2, mid.y - 12);
+        includePoint(acc, mid.x + textWidth / 2, mid.y + 12);
+        descSvg =
+          `<rect x="${fmt(mid.x - textWidth / 2)}" y="${fmt(mid.y - 10)}" width="${fmt(textWidth)}" height="20" rx="10" fill="${escapeXml(palette.labelBg)}" stroke="${escapeXml(connColor)}" stroke-width="1" />` +
+          `<text x="${fmt(mid.x)}" y="${fmt(mid.y + 4)}" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="10.5" font-weight="500" fill="${escapeXml(palette.textPrimary)}">${escapeXml(conn.description)}</text>`;
+      }
+    }
+
+    connectorMarkup.push(
+      `<g class="connector" data-connector-id="${escapeXml(conn.id)}" data-style="${escapeXml(conn.style)}" data-direction="${escapeXml(conn.direction)}">` +
+        `<polyline points="${formatPoints(screenPts)}" fill="none" stroke="${escapeXml(connColor)}" stroke-width="${fmt(strokeWidth)}" stroke-linecap="round" stroke-linejoin="round"${dashAttr} />` +
+        arrowsSvg +
+        descSvg +
+        '</g>'
+    );
+  }
+
+  // 3. Precompute Depth-Sorted Isometric Nodes
+  const sortedNodes = [...view.items].sort((a, b) => {
+    const depthDiff = a.tile.x + a.tile.y - (b.tile.x + b.tile.y);
+    if (depthDiff !== 0) return depthDiff;
+    if (a.tile.x !== b.tile.x) return a.tile.x - b.tile.x;
+    return a.id.localeCompare(b.id);
+  });
+
+  const blockHalfW = halfW * 0.62;
+  const blockHalfH = halfH * 0.62;
+  const extrudeH = tileSize * 0.34;
+  const nodeMarkup: string[] = [];
+
+  for (const viewNode of sortedNodes) {
+    const item = itemMap.get(viewNode.id);
+    const label = item?.name ?? viewNode.id;
+    const iconId = item?.icon ?? 'core:server';
+    const coreIcon = getCoreIcon(iconId);
+    const customIcon = coreIcon ? undefined : customIconMap.get(iconId);
+
+    const accentColor = coreIcon?.accentColor ?? palette.defaultNodeAccent;
+    const topFill = accentColor;
+    const leftFill = shadeHexColor(accentColor, 0.82);
+    const rightFill = shadeHexColor(accentColor, 0.64);
+    const strokeColor = shadeHexColor(accentColor, 0.48);
+
+    const c = isoToScreen(viewNode.tile, tileSize);
+
+    // Base diamond corners
+    const bRight = { x: c.x + blockHalfW, y: c.y };
+    const bBottom = { x: c.x, y: c.y + blockHalfH };
+    const bLeft = { x: c.x - blockHalfW, y: c.y };
+
+    // Top diamond corners (shifted up by extrudeH)
+    const tTop = { x: c.x, y: c.y - blockHalfH - extrudeH };
+    const tRight = { x: c.x + blockHalfW, y: c.y - extrudeH };
+    const tBottom = { x: c.x, y: c.y + blockHalfH - extrudeH };
+    const tLeft = { x: c.x - blockHalfW, y: c.y - extrudeH };
+
+    includePoint(acc, bLeft.x, tTop.y);
+    includePoint(acc, bRight.x, bBottom.y);
+
+    const leftFace = formatPoints([tLeft, tBottom, bBottom, bLeft]);
+    const rightFace = formatPoints([tBottom, tRight, bRight, bBottom]);
+    const topFace = formatPoints([tTop, tRight, tBottom, tLeft]);
+
+    let badgeSvg: string;
+    if (customIcon && SAFE_DATA_IMAGE_URL_REGEX.test(customIcon.url.trim())) {
+      const imgSize = tileSize * 0.36;
+      badgeSvg = `<image href="${escapeXml(customIcon.url.trim())}" x="${fmt(c.x - imgSize / 2)}" y="${fmt(c.y - extrudeH - imgSize / 2)}" width="${fmt(imgSize)}" height="${fmt(imgSize)}" preserveAspectRatio="xMidYMid meet" />`;
+    } else {
+      const glyph = coreIcon?.glyph ?? deriveFallbackGlyph(customIcon?.name ?? label);
+      badgeSvg = `<text x="${fmt(c.x)}" y="${fmt(c.y - extrudeH + 3.5)}" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="${fmt(Math.max(9, tileSize * 0.11))}" font-weight="700" fill="#ffffff">${escapeXml(glyph)}</text>`;
+    }
+
+    const labelY = c.y + blockHalfH + 15;
+    const pillWidth = Math.max(44, label.length * 7 + 16);
+    includePoint(acc, c.x - pillWidth / 2, labelY - 12);
+    includePoint(acc, c.x + pillWidth / 2, labelY + 10);
+
+    nodeMarkup.push(
+      `<g class="node" data-node-id="${escapeXml(viewNode.id)}">` +
+        `<polygon points="${leftFace}" fill="${escapeXml(leftFill)}" stroke="${escapeXml(strokeColor)}" stroke-width="1.2" stroke-linejoin="round" />` +
+        `<polygon points="${rightFace}" fill="${escapeXml(rightFill)}" stroke="${escapeXml(strokeColor)}" stroke-width="1.2" stroke-linejoin="round" />` +
+        `<polygon points="${topFace}" fill="${escapeXml(topFill)}" stroke="${escapeXml(strokeColor)}" stroke-width="1.2" stroke-linejoin="round" />` +
+        badgeSvg +
+        `<rect x="${fmt(c.x - pillWidth / 2)}" y="${fmt(labelY - 11)}" width="${fmt(pillWidth)}" height="18" rx="4" fill="${escapeXml(palette.labelBg)}" fill-opacity="0.94" stroke="${escapeXml(palette.labelBorder)}" stroke-width="1" />` +
+        `<text x="${fmt(c.x)}" y="${fmt(labelY + 2)}" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="11" font-weight="600" fill="${escapeXml(palette.textPrimary)}">${escapeXml(label)}</text>` +
+        '</g>'
+    );
+  }
+
+  // 4. Precompute Text Boxes
+  const textBoxMarkup: string[] = [];
+  for (const tb of view.textBoxes) {
+    const center = isoToScreen(tb.tile, tileSize);
+    const fontSize = Math.max(10, Math.min(48, tb.fontSize));
+    const boxWidth = Math.max(52, tb.content.length * (fontSize * 0.58) + 20);
+    const boxHeight = fontSize + 14;
+    const x = center.x - boxWidth / 2;
+    const y = center.y - boxHeight / 2;
+
+    includePoint(acc, x, y);
+    includePoint(acc, x + boxWidth, y + boxHeight);
+
+    textBoxMarkup.push(
+      `<g class="text-box" data-textbox-id="${escapeXml(tb.id)}" data-orientation="${escapeXml(tb.orientation)}">` +
+        `<rect x="${fmt(x)}" y="${fmt(y)}" width="${fmt(boxWidth)}" height="${fmt(boxHeight)}" rx="6" fill="${escapeXml(palette.textBoxBg)}" fill-opacity="0.95" stroke="${escapeXml(palette.textBoxBorder)}" stroke-width="1.2" />` +
+        `<text x="${fmt(center.x)}" y="${fmt(center.y + fontSize * 0.35)}" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="${fmt(fontSize)}" font-weight="600" fill="${escapeXml(palette.textPrimary)}">${escapeXml(tb.content)}</text>` +
+        '</g>'
+    );
+  }
+
+  const vx = acc.hasPoints ? acc.minX - padding : 0;
+  const vy = acc.hasPoints ? acc.minY - padding : 0;
+  const vw = acc.hasPoints ? Math.max(100, acc.maxX - acc.minX + padding * 2) : 800;
+  const vh = acc.hasPoints ? Math.max(100, acc.maxY - acc.minY + padding * 2) : 600;
+
+  const gridSvg = showGrid ? renderGridLayer(view, tileSize, palette.gridStroke) : '';
+
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${fmt(vx)} ${fmt(vy)} ${fmt(vw)} ${fmt(vh)}" width="${fmt(vw)}" height="${fmt(vh)}" role="img" aria-label="${title}" data-theme="${escapeXml(theme)}">` +
+    `<title>${title}</title>` +
+    `<rect x="${fmt(vx)}" y="${fmt(vy)}" width="${fmt(vw)}" height="${fmt(vh)}" fill="${escapeXml(background)}" />` +
+    gridSvg +
+    `<g class="zones">${zoneMarkup.join('')}</g>` +
+    `<g class="connectors">${connectorMarkup.join('')}</g>` +
+    `<g class="nodes">${nodeMarkup.join('')}</g>` +
+    `<g class="text-boxes">${textBoxMarkup.join('')}</g>` +
+    '</svg>'
+  );
 };
