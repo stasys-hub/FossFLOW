@@ -1,6 +1,7 @@
 {
   "name": "fossflow-backend",
   "version": "1.0.0",
+  "license": "MIT",
   "description": "Optional backend server for FossFLOW persistent storage",
   "main": "server.js",
   "type": "module",

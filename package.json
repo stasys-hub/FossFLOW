@@ -2,6 +2,7 @@
   "name": "fossflow-monorepo",
   "version": "1.0.0",
   "private": true,
+  "license": "MIT",
   "description": "Monorepo for FossFLOW diagram editor and library",
   "workspaces": [
     "packages/*"

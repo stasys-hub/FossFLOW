@@ -1,7 +1,6 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import './index.css';
-import 'fossflow/dist/styles.css';
 import { ErrorBoundary } from 'react-error-boundary';
 import App from './App';
 import ErrorBoundaryFallbackUI from './components/ErrorBoundary';

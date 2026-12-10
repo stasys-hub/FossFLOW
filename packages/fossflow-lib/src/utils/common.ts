@@ -1,5 +1,5 @@
-import chroma from 'chroma-js';
 import type { EditorModeEnum, Icon, Mode } from 'src/types';
+import { adjustColorVariant, withAlpha } from './color';
 
 export const generateId = (): string => {
   if (
@@ -52,14 +52,10 @@ export const getColorVariant = (
   variant: 'light' | 'dark',
   { alpha = 1, grade = 1 }: GetColorVariantOpts
 ) => {
-  switch (variant) {
-    case 'light':
-      return chroma(color).brighten(grade).alpha(alpha).css();
-    case 'dark':
-      return chroma(color).darken(grade).saturate(grade).alpha(alpha).css();
-    default:
-      return chroma(color).alpha(alpha).css();
+  if (variant === 'light' || variant === 'dark') {
+    return adjustColorVariant(color, variant, { alpha, grade });
   }
+  return withAlpha(color, alpha);
 };
 
 export const setWindowCursor = (cursor: string) => {

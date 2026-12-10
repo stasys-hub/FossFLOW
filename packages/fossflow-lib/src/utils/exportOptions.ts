@@ -1,5 +1,4 @@
 import domtoimage from 'dom-to-image';
-import FileSaver from 'file-saver';
 import { icons as availableIcons } from '../examples/initialData';
 import type { Model, Size } from '../types';
 
@@ -30,7 +29,17 @@ export const base64ToBlob = (base64: string, contentType: string, sliceSize = 51
 };
 
 export const downloadFile = (data: Blob, filename: string) => {
-  FileSaver.saveAs(data, filename);
+  const url = URL.createObjectURL(data);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.rel = 'noopener';
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  setTimeout(() => {
+    URL.revokeObjectURL(url);
+  }, 0);
 };
 
 export const transformToCompactFormat = (model: Model) => {

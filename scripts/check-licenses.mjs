@@ -20,6 +20,17 @@ const ALLOWLIST = new Set([
   'Python-2.0'
 ]);
 
+/**
+ * Temporary, explicitly tracked exceptions scheduled for removal in the implementation plan.
+ * Any package not listed here MUST satisfy ALLOWLIST.
+ */
+const TRACKED_EXCEPTIONS = new Map([
+  [
+    '@isoflow/isopacks@0.0.10',
+    'ADR-0002 / Phase 5 Stage 3: vendor cloud icon pack scheduled to move behind optional pluggable loader'
+  ]
+]);
+
 const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const LOCKFILE_PATH = path.join(ROOT_DIR, 'package-lock.json');
 
@@ -109,9 +120,18 @@ function main() {
     checkedCount += 1;
     if (!isLicenseAllowed(license)) {
       const name = entry.name ?? pkgPath.replace(/^.*node_modules\//, '');
+      const version = entry.version ?? 'workspace';
+      const exceptionKey = `${name}@${version}`;
+      const exceptionReason = TRACKED_EXCEPTIONS.get(exceptionKey);
+      if (exceptionReason) {
+        console.warn(
+          `[license-check] Tracked exception: ${exceptionKey} (${license ?? 'MISSING'}) - ${exceptionReason}`
+        );
+        continue;
+      }
       violations.push({
         name,
-        version: entry.version ?? 'workspace',
+        version,
         path: pkgPath,
         license: license ?? 'MISSING'
       });

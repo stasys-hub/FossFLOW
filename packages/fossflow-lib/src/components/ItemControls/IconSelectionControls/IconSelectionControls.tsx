@@ -20,6 +20,7 @@ import { useModelStore } from 'src/stores/modelStore';
 import { useUiStateStore } from 'src/stores/uiStateStore';
 import type { Icon } from 'src/types';
 import { generateId } from 'src/utils';
+import { sanitizeSvgDataUrl } from 'src/utils/sanitize';
 import { IconGrid } from './IconGrid';
 import { Icons } from './Icons';
 
@@ -90,9 +91,9 @@ export const IconSelectionControls = () => {
           reader.onload = async (e) => {
             const originalDataUrl = e.target?.result as string;
 
-            // For SVG files, use as-is since they scale naturally
+            // Sanitize SVG files before storing as data URLs to strip scripts and event handlers
             if (file.type === 'image/svg+xml') {
-              resolve(originalDataUrl);
+              resolve(sanitizeSvgDataUrl(originalDataUrl));
               return;
             }
 

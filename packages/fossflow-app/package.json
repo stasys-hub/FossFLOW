@@ -2,6 +2,7 @@
   "name": "fossflow-app",
   "version": "1.0.0",
   "private": true,
+  "license": "MIT",
   "description": "Progressive Web App for creating isometric diagrams",
   "dependencies": {
     "@isoflow/isopacks": "^0.0.10",

@@ -1,9 +1,9 @@
 import { useTheme } from '@mui/material';
-import chroma from 'chroma-js';
 import React from 'react';
 import { IsoTileArea } from 'src/components/IsoTileArea/IsoTileArea';
 import { useScene } from 'src/hooks/useScene';
 import { useUiStateStore } from 'src/stores/uiStateStore';
+import { withAlpha } from 'src/utils/color';
 
 export const Cursor = () => {
   const theme = useTheme();
@@ -34,7 +34,7 @@ export const Cursor = () => {
     <IsoTileArea
       from={tile}
       to={tile}
-      fill={chroma(theme.palette.primary.main).alpha(fillAlpha).css()}
+      fill={withAlpha(theme.palette.primary.main, fillAlpha)}
       cornerRadius={10 * zoom}
     />
   );
