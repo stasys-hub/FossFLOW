@@ -13,7 +13,7 @@ Every phase is gated on approval of its corresponding ADR(s) in [docs/adr/README
 - [x] Author `AGENTS.md` with KISS/SOLID rules, TSDoc/comment standards, branching, and ADR gatekeeping.
 - [x] Author `docs/adr/README.md`, ADR template, and initial 5 proposed ADRs (`ADR-0001` through `ADR-0005`).
 - [x] Author this implementation plan (`docs/IMPLEMENTATION_PLAN.md`).
-- [ ] Maintainer reviews and marks `ADR-0001` through `ADR-0005` as `Accepted` (or requests edits).
+- [x] Maintainer reviews and marks `ADR-0001` through `ADR-0005` as `Accepted` (or requests edits).
 - [ ] Switch GitHub default branch from `master` to `main` and enable PR + CI branch protection.
 
 **Exit criteria:** `AGENTS.md` and approved ADRs merged to `main`.
@@ -119,7 +119,7 @@ Every phase is gated on approval of its corresponding ADR(s) in [docs/adr/README
    - Implement zoom-to-cursor, Spacebar + drag & middle-click pan, marquee multi-select, `Shift+Click` multi-select, `Delete`/`Backspace`, `Ctrl/Cmd+C`/`V`/`D`, `Ctrl/Cmd+A`, arrow-key nudging, improved connector routing/handles, and live WebSocket sync client.
    - Expand Playwright E2E regression suite to lock down every desktop interaction.
 2. **Stage 2 - Modern UI Shell (`feat/ui-overhaul-tailwind`):**
-   - Replace MUI v5 + Emotion with Tailwind CSS v4 + accessible headless primitives (Radix UI / Base UI).
+   - Replace MUI v5 + Emotion with Tailwind CSS v4 + shadcn/ui (Radix UI primitives) + Lucide icons.
    - Build floating canvas HUD: compact top tool dock, searchable collapsible icon/asset sidebar with drag-and-drop custom icon import, contextual right inspector panel, `Ctrl/Cmd+K` command palette, SVG/PNG/JSON export modal, light/dark mode.
 3. **Stage 3 - Pluggable Icon Packs (`feat/pluggable-icon-packs`):**
    - Ship a clean MIT/CC0 default icon set in core; move vendor packs (`@isoflow/isopacks`) behind an optional plugin/pack interface with clear brand attribution.

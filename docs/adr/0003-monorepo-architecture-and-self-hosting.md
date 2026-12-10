@@ -1,6 +1,6 @@
 # ADR-0003 Monorepo Layering, Runtime Language, and Self-Hosting
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-10
 - **Decision Makers:** Maintainer
 

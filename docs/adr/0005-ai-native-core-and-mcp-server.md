@@ -1,6 +1,6 @@
 # ADR-0005 AI-Native Core Model and Native MCP Server
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-10
 - **Decision Makers:** Maintainer
 

@@ -1,6 +1,6 @@
 # ADR-0002 Licensing, Dependency Pruning, and Security Hygiene
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-10
 - **Decision Makers:** Maintainer
 

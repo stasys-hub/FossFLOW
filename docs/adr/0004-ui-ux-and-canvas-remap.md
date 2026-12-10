@@ -1,6 +1,6 @@
 # ADR-0004 UI/UX Overhaul, Canvas Controls, and Native SVG Export
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-10
 - **Decision Makers:** Maintainer
 
@@ -17,7 +17,7 @@ Backwards compatibility with the old UI or state layout is not required.
 
 ## Options Considered
 
-1. **Option A (Recommended) - Single Document Store (Command Pattern) + Full Canvas Control Remap + Native SVG Export + Tailwind CSS v4 + Radix/Base UI (or shadcn-style local primitives)**
+1. **Option A (Recommended) - Single Document Store (Command Pattern) + Full Canvas Control Remap + Native SVG Export + Tailwind CSS v4 + shadcn/ui (Radix UI) + Lucide**
    - Pros: Drastically smaller bundle (removes MUI + Emotion), total design freedom for a modern Figma/Excalidraw-grade floating HUD, accessible primitives out of the box, clean single-store undo/redo command stack, crisp vector SVG export (usable in docs, PRs, slides, and MCP outputs).
    - Cons: Larger UI rewrite effort compared to keeping MUI.
 2. **Option B - Same Document Store + Canvas Remap + Native SVG Export, keeping MUI v6/v7**
@@ -41,7 +41,7 @@ Adopt **Option A** in two clear stages (plumbing first, visual shell second):
 
 ### Stage 2 - Modern UI Shell
 
-- Replace MUI + Emotion with **Tailwind CSS v4 + accessible headless primitives (Radix UI / Base UI)** and a clean floating canvas HUD (compact top tool dock, collapsible left icon/asset library with search + custom icon manager, contextual right inspector panel, command palette `Ctrl/Cmd+K`, light/dark theme).
+- Replace MUI + Emotion with **Tailwind CSS v4 + shadcn/ui (backed by Radix UI primitives, MIT) + Lucide icons (ISC)** and a clean floating canvas HUD (compact top tool dock, collapsible left icon/asset library with search + custom icon manager, contextual right inspector panel, command palette `Ctrl/Cmd+K`, light/dark theme).
 
 ## Consequences
 

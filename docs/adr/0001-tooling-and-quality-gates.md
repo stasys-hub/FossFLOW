@@ -1,6 +1,6 @@
 # ADR-0001 Tooling, Testing, and CI/CD Quality Gates
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-10
 - **Decision Makers:** Maintainer
 
