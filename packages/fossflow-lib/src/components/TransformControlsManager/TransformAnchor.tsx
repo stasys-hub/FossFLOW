@@ -11,6 +11,7 @@ interface Props {
 }
 
 const strokeWidth = 2;
+const HIT_AREA_SIZE = Math.max(28, TRANSFORM_ANCHOR_SIZE + 12);
 
 export const TransformAnchor = ({ position, onMouseDown }: Props) => {
   const [isHovered, setIsHovered] = useState(false);
@@ -24,39 +25,58 @@ export const TransformAnchor = ({ position, onMouseDown }: Props) => {
       onMouseOut={() => {
         setIsHovered(false);
       }}
-      onMouseDown={onMouseDown}
+      onMouseDown={(e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        onMouseDown();
+      }}
       sx={{
         position: 'absolute',
-        transform: getIsoProjectionCss(),
-        width: TRANSFORM_ANCHOR_SIZE,
-        height: TRANSFORM_ANCHOR_SIZE
+        width: HIT_AREA_SIZE,
+        height: HIT_AREA_SIZE,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        cursor: 'grab',
+        '&:active': {
+          cursor: 'grabbing'
+        }
       }}
       style={{
-        left: position.x - TRANSFORM_ANCHOR_SIZE / 2,
-        top: position.y - TRANSFORM_ANCHOR_SIZE / 2
+        left: position.x - HIT_AREA_SIZE / 2,
+        top: position.y - HIT_AREA_SIZE / 2
       }}
     >
-      <Svg
-        style={{
+      <Box
+        sx={{
+          transform: getIsoProjectionCss(),
           width: TRANSFORM_ANCHOR_SIZE,
-          height: TRANSFORM_ANCHOR_SIZE
+          height: TRANSFORM_ANCHOR_SIZE,
+          pointerEvents: 'none'
         }}
       >
-        <g transform={`translate(${strokeWidth}, ${strokeWidth})`}>
-          <rect
-            fill={
-              isHovered
-                ? theme.palette.primary.dark
-                : theme.palette.common.white
-            }
-            width={TRANSFORM_ANCHOR_SIZE - strokeWidth * 2}
-            height={TRANSFORM_ANCHOR_SIZE - strokeWidth * 2}
-            stroke={TRANSFORM_CONTROLS_COLOR}
-            strokeWidth={strokeWidth}
-            rx={3}
-          />
-        </g>
-      </Svg>
+        <Svg
+          style={{
+            width: TRANSFORM_ANCHOR_SIZE,
+            height: TRANSFORM_ANCHOR_SIZE
+          }}
+        >
+          <g transform={`translate(${strokeWidth}, ${strokeWidth})`}>
+            <rect
+              fill={
+                isHovered
+                  ? theme.palette.primary.dark
+                  : theme.palette.common.white
+              }
+              width={TRANSFORM_ANCHOR_SIZE - strokeWidth * 2}
+              height={TRANSFORM_ANCHOR_SIZE - strokeWidth * 2}
+              stroke={TRANSFORM_CONTROLS_COLOR}
+              strokeWidth={strokeWidth}
+              rx={3}
+            />
+          </g>
+        </Svg>
+      </Box>
     </Box>
   );
 };

@@ -6,7 +6,8 @@ export const DrawRectangle: ModeActions = {
   entry: () => {
     setWindowCursor('crosshair');
   },
-  exit: () => {
+  exit: ({ scene }) => {
+    scene.endTransaction();
     setWindowCursor('default');
   },
   mousemove: ({ uiState, scene }) => {
@@ -28,6 +29,8 @@ export const DrawRectangle: ModeActions = {
 
     const newRectangleId = generateId();
 
+    scene.beginTransaction(true);
+
     scene.createRectangle({
       id: newRectangleId,
       color: scene.colors[0].id,
@@ -41,8 +44,10 @@ export const DrawRectangle: ModeActions = {
 
     uiState.actions.setMode(newMode);
   },
-  mouseup: ({ uiState }) => {
+  mouseup: ({ uiState, scene }) => {
     if (uiState.mode.type !== 'RECTANGLE.DRAW' || !uiState.mode.id) return;
+
+    scene.endTransaction();
 
     uiState.actions.setMode({
       type: 'CURSOR',

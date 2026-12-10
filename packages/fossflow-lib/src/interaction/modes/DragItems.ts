@@ -6,7 +6,7 @@ import {
   CoordsUtils,
   hasMovedTile,
   getAnchorParent,
-  getItemAtTile,
+  getItemAtPosition,
   findNearestUnoccupiedTilesForGroup
 } from 'src/utils';
 
@@ -14,7 +14,14 @@ const dragItems = (
   items: ItemReference[],
   tile: Coords,
   delta: Coords,
-  scene: ReturnType<typeof useScene>
+  scene: ReturnType<typeof useScene>,
+  hitContext?: {
+    screen: Coords;
+    rendererRef: HTMLElement;
+    rendererSize: { width: number; height: number };
+    zoom: number;
+    scroll: { position: Coords; offset: Coords };
+  }
 ) => {
   // Separate items from other draggable elements
   const itemRefs = items.filter(item => item.type === 'ITEM');
@@ -67,7 +74,15 @@ const dragItems = (
       const newConnector = produce(connector, (draft) => {
         const anchor = getItemByIdOrThrow(connector.anchors, item.id);
 
-        const itemAtTile = getItemAtTile({ tile, scene });
+        const itemAtTile = getItemAtPosition({
+          tile,
+          screen: hitContext?.screen,
+          scene,
+          rendererRef: hitContext?.rendererRef,
+          rendererSize: hitContext?.rendererSize,
+          zoom: hitContext?.zoom,
+          scroll: hitContext?.scroll
+        });
 
         switch (itemAtTile?.type) {
           case 'ITEM':
@@ -103,18 +118,28 @@ const dragItems = (
 };
 
 export const DragItems: ModeActions = {
-  entry: ({ uiState, rendererRef }) => {
+  entry: ({ uiState, rendererRef, scene }) => {
     if (uiState.mode.type !== 'DRAG_ITEMS' || !uiState.mouse.mousedown) return;
 
     const renderer = rendererRef;
     renderer.style.userSelect = 'none';
+    scene.beginTransaction(true);
   },
-  exit: ({ rendererRef }) => {
+  exit: ({ rendererRef, scene }) => {
     const renderer = rendererRef;
     renderer.style.userSelect = 'auto';
+    scene.endTransaction();
   },
-  mousemove: ({ uiState, scene }) => {
+  mousemove: ({ uiState, scene, rendererRef, rendererSize }) => {
     if (uiState.mode.type !== 'DRAG_ITEMS' || !uiState.mouse.mousedown) return;
+
+    const hitContext = {
+      screen: uiState.mouse.position.screen,
+      rendererRef,
+      rendererSize,
+      zoom: uiState.zoom,
+      scroll: uiState.scroll
+    };
 
     if (uiState.mode.isInitialMovement) {
       const delta = CoordsUtils.subtract(
@@ -122,7 +147,13 @@ export const DragItems: ModeActions = {
         uiState.mouse.mousedown.tile
       );
 
-      dragItems(uiState.mode.items, uiState.mouse.position.tile, delta, scene);
+      dragItems(
+        uiState.mode.items,
+        uiState.mouse.position.tile,
+        delta,
+        scene,
+        hitContext
+      );
 
       uiState.actions.setMode(
         produce(uiState.mode, (draft) => {
@@ -137,9 +168,16 @@ export const DragItems: ModeActions = {
 
     const delta = uiState.mouse.delta.tile;
 
-    dragItems(uiState.mode.items, uiState.mouse.position.tile, delta, scene);
+    dragItems(
+      uiState.mode.items,
+      uiState.mouse.position.tile,
+      delta,
+      scene,
+      hitContext
+    );
   },
-  mouseup: ({ uiState }) => {
+  mouseup: ({ uiState, scene }) => {
+    scene.endTransaction();
     uiState.actions.setItemControls(null);
     uiState.actions.setMode({
       type: 'CURSOR',
