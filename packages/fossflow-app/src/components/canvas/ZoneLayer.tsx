@@ -149,8 +149,8 @@ export function ZoneLayer({
       color: zone.color,
       label: zone.label,
       containedNodes,
-      // Holding Alt moves only the zone boundary without dragging nodes inside it.
-      moveContainedNodes: !event.altKey,
+      // Holding Ctrl/Cmd or Alt moves only the zone boundary without dragging nodes inside it.
+      moveContainedNodes: !(event.ctrlKey || event.metaKey || event.altKey),
       lastDeltaX: 0,
       lastDeltaY: 0,
       didMove: false

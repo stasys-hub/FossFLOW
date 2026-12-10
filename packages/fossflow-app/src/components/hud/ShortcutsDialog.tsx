@@ -50,6 +50,7 @@ const RIGHT_COLUMN: readonly ShortcutGroup[] = [
     entries: [
       { keys: 'Delete / Backspace', description: 'Delete selection' },
       { keys: 'Arrow Keys', description: 'Nudge selection by 1 tile' },
+      { keys: 'Ctrl / Alt + Drag Zone', description: 'Move zone without inner nodes' },
       { keys: '⌘K', description: 'Open Command Palette' },
       { keys: 'Escape', description: 'Cancel tool / deselect' }
     ]

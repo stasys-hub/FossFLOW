@@ -5,6 +5,8 @@
   "license": "MIT",
   "description": "Progressive Web App for creating AI-native isometric architecture diagrams",
   "dependencies": {
+    "@fontsource/roboto": "^5.3.1",
+    "@fontsource/roboto-mono": "^5.3.1",
     "@fossflow/core": "*",
     "clsx": "^2.1.1",
     "dompurify": "^3.2.5",

@@ -17,7 +17,8 @@ const ALLOWLIST = new Set([
   '0BSD',
   'CC0-1.0',
   'Unlicense',
-  'Python-2.0'
+  'Python-2.0',
+  'OFL-1.1' // SIL Open Font License 1.1 for self-hosted Fontsource font packages
 ]);
 
 /**

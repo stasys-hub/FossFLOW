@@ -413,7 +413,7 @@ export const exportDiagramToSvg = (
       includePoint(acc, topVertex.x + approxLen * 0.86, topVertex.y + 10 + approxLen * 0.43);
       labelSvg =
         `<g transform="matrix(0.86, 0.43, -0.86, 0.43, ${fmt(topVertex.x)}, ${fmt(topVertex.y + 10)})">` +
-        `<text x="12" y="10" font-family="Inter, system-ui, -apple-system, sans-serif" font-size="12" font-weight="700" letter-spacing="0.04em" fill="${escapeXml(zoneColor)}">${escapeXml(zone.label)}</text>` +
+        `<text x="12" y="10" font-family="Roboto, system-ui, -apple-system, sans-serif" font-size="12" font-weight="700" letter-spacing="0.04em" fill="${escapeXml(zoneColor)}">${escapeXml(zone.label)}</text>` +
         '</g>';
     }
 
@@ -575,7 +575,7 @@ export const exportDiagramToSvg = (
         `<polygon points="${leftFace}" fill="${escapeXml(leftFill)}" stroke="${escapeXml(strokeColor)}" stroke-width="1.2" stroke-linejoin="round" />` +
         `<polygon points="${rightFace}" fill="${escapeXml(rightFill)}" stroke="${escapeXml(strokeColor)}" stroke-width="1.2" stroke-linejoin="round" />` +
         `<polygon points="${topFace}" fill="${escapeXml(topFill)}" stroke="${escapeXml(strokeColor)}" stroke-width="1.2" stroke-linejoin="round" />` +
-        `<text x="${fmt(c.x)}" y="${fmt(c.y - extrudeH + 3.5)}" text-anchor="middle" font-family="Inter, system-ui, -apple-system, sans-serif" font-size="${fmt(Math.max(9, tileSize * 0.11))}" font-weight="700" fill="#ffffff">${escapeXml(glyph)}</text>`;
+        `<text x="${fmt(c.x)}" y="${fmt(c.y - extrudeH + 3.5)}" text-anchor="middle" font-family="Roboto, system-ui, -apple-system, sans-serif" font-size="${fmt(Math.max(9, tileSize * 0.11))}" font-weight="700" fill="#ffffff">${escapeXml(glyph)}</text>`;
     }
 
     const labelOffsetY = viewNode.labelHeight ?? 15;
@@ -588,7 +588,7 @@ export const exportDiagramToSvg = (
       `<g class="node" data-node-id="${escapeXml(viewNode.id)}">` +
         bodySvg +
         `<rect x="${fmt(c.x - pillWidth / 2)}" y="${fmt(labelY - 11)}" width="${fmt(pillWidth)}" height="18" rx="5" fill="${escapeXml(palette.labelBg)}" fill-opacity="0.94" stroke="${escapeXml(palette.labelBorder)}" stroke-width="1" />` +
-        `<text x="${fmt(c.x)}" y="${fmt(labelY + 2)}" text-anchor="middle" font-family="Inter, system-ui, -apple-system, sans-serif" font-size="11" font-weight="600" fill="${escapeXml(palette.textPrimary)}">${escapeXml(label)}</text>` +
+        `<text x="${fmt(c.x)}" y="${fmt(labelY + 2)}" text-anchor="middle" font-family="Roboto, system-ui, -apple-system, sans-serif" font-size="11" font-weight="600" fill="${escapeXml(palette.textPrimary)}">${escapeXml(label)}</text>` +
         '</g>'
     );
   }
