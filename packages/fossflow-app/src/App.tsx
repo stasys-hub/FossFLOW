@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { Isoflow } from 'fossflow';
 import { flattenCollections } from '@isoflow/isopacks/dist/utils';
 import isoflowIsopack from '@isoflow/isopacks/dist/isoflow';
@@ -19,6 +19,16 @@ const icons = flattenCollections([
   gcpIsopack,
   kubernetesIsopack
 ]);
+
+const DEFAULT_COLORS = [
+  { id: 'blue', value: '#0066cc' },
+  { id: 'green', value: '#00aa00' },
+  { id: 'red', value: '#cc0000' },
+  { id: 'orange', value: '#ff9900' },
+  { id: 'purple', value: '#9900cc' },
+  { id: 'black', value: '#000000' },
+  { id: 'gray', value: '#666666' }
+];
 
 
 interface SavedDiagram {
@@ -47,17 +57,9 @@ function App() {
   const [showDiagramManager, setShowDiagramManager] = useState(false);
   const [serverStorageAvailable, setServerStorageAvailable] = useState(false);
   
-  // Initialize with empty diagram data
-  // Create default colors for connectors
-  const defaultColors = [
-    { id: 'blue', value: '#0066cc' },
-    { id: 'green', value: '#00aa00' },
-    { id: 'red', value: '#cc0000' },
-    { id: 'orange', value: '#ff9900' },
-    { id: 'purple', value: '#9900cc' },
-    { id: 'black', value: '#000000' },
-    { id: 'gray', value: '#666666' }
-  ];
+  const defaultColors = DEFAULT_COLORS;
+  const diagramNameRef = useRef(diagramName);
+  diagramNameRef.current = diagramName;
   
   
   const [diagramData, setDiagramData] = useState<DiagramData>(() => {
@@ -114,14 +116,15 @@ function App() {
         if (lastDiagram) {
           setCurrentDiagram(lastDiagram);
           setDiagramName(lastDiagram.name);
-          // Also set currentModel to match diagramData
+          // Also set currentModel to match initial diagramData
           setCurrentModel(diagramData);
         }
       } catch (e) {
         console.error('Failed to restore last diagram metadata:', e);
       }
     }
-  }, [diagramData]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
     // Save diagrams to localStorage whenever they change
   useEffect(() => {
@@ -283,24 +286,22 @@ function App() {
     }
   };
 
-  const handleModelUpdated = (model: any) => {
-    // Store the current model state whenever it updates
-    // The model from Isoflow contains the COMPLETE state including all icons
-    
-    // Simply store the complete model as-is since it has everything
+  const handleModelUpdated = useCallback((model: any) => {
+    // Store the current model state whenever it updates.
+    // Do NOT mutate `diagramData` here — `diagramData` is passed as `initialData`
+    // to <Isoflow />, and mutating it would trigger a full reload on every edit.
     const updatedModel = {
-      title: model.title || diagramName || 'Untitled',
+      title: model.title || diagramNameRef.current || 'Untitled',
       icons: model.icons || [], // This already includes ALL icons (default + imported)
-      colors: model.colors || defaultColors,
+      colors: model.colors || DEFAULT_COLORS,
       items: model.items || [],
       views: model.views || [],
       fitToScreen: true
     };
-    
+
     setCurrentModel(updatedModel);
-    setDiagramData(updatedModel);
     setHasUnsavedChanges(true);
-  };
+  }, []);
 
   const exportDiagram = () => {
     // Use the most recent model data - prefer currentModel as it gets updated by handleModelUpdated

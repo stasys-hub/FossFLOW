@@ -1,4 +1,5 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
+import { shallow } from 'zustand/shallow';
 import { ThemeProvider } from '@mui/material/styles';
 import { Box } from '@mui/material';
 import { theme } from 'src/styles/theme';
@@ -29,11 +30,26 @@ const App = ({
   const initialDataManager = useInitialDataManager();
   const model = useModelStore((state) => {
     return modelFromModelStore(state);
-  });
+  }, shallow);
 
   const { load } = initialDataManager;
+  const hasLoadedInitialDataRef = useRef(false);
+  const prevInitialDataRef = useRef<IsoflowProps['initialData'] | undefined>(
+    undefined
+  );
+  const onModelUpdatedRef = useRef(onModelUpdated);
+  onModelUpdatedRef.current = onModelUpdated;
 
   useEffect(() => {
+    if (
+      hasLoadedInitialDataRef.current &&
+      prevInitialDataRef.current === initialData
+    ) {
+      return;
+    }
+
+    hasLoadedInitialDataRef.current = true;
+    prevInitialDataRef.current = initialData;
     load({ ...INITIAL_DATA, ...initialData });
   }, [initialData, load]);
 
@@ -49,10 +65,10 @@ const App = ({
   }, []);
 
   useEffect(() => {
-    if (!initialDataManager.isReady || !onModelUpdated) return;
+    if (!initialDataManager.isReady || !onModelUpdatedRef.current) return;
 
-    onModelUpdated(model);
-  }, [model, initialDataManager.isReady, onModelUpdated]);
+    onModelUpdatedRef.current(model);
+  }, [model, initialDataManager.isReady]);
 
   useEffect(() => {
     uiStateActions.setEnableDebugTools(enableDebugTools);

@@ -490,6 +490,23 @@ export const useScene = () => {
     ]
   );
 
+  const beginTransaction = useCallback(
+    (saveHistory = true) => {
+      if (!model?.actions || !scene?.actions) return;
+      if (transactionInProgress.current) return;
+
+      if (saveHistory) {
+        saveToHistoryBeforeChange();
+      }
+      transactionInProgress.current = true;
+    },
+    [saveToHistoryBeforeChange, model?.actions, scene?.actions]
+  );
+
+  const endTransaction = useCallback(() => {
+    transactionInProgress.current = false;
+  }, []);
+
   const transaction = useCallback(
     (operations: () => void) => {
       if (!model?.actions || !scene?.actions) return;
@@ -573,6 +590,8 @@ export const useScene = () => {
     deleteRectangle,
     changeLayerOrder,
     transaction,
+    beginTransaction,
+    endTransaction,
     placeIcon
   };
 };

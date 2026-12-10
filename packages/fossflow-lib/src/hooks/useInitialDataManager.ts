@@ -10,6 +10,7 @@ import {
 } from 'src/utils';
 import * as reducers from 'src/stores/reducers';
 import { useModelStore } from 'src/stores/modelStore';
+import { useSceneStore } from 'src/stores/sceneStore';
 import { useView } from 'src/hooks/useView';
 import { useUiStateStore } from 'src/stores/uiStateStore';
 import { modelSchema } from 'src/schemas/model';
@@ -17,8 +18,11 @@ import { modelSchema } from 'src/schemas/model';
 export const useInitialDataManager = () => {
   const [isReady, setIsReady] = useState(false);
   const prevInitialData = useRef<InitialData>();
-  const model = useModelStore((state) => {
-    return state;
+  const modelActions = useModelStore((state) => {
+    return state.actions;
+  });
+  const sceneActions = useSceneStore((state) => {
+    return state.actions;
   });
   const uiStateActions = useUiStateStore((state) => {
     return state.actions;
@@ -60,7 +64,7 @@ export const useInitialDataManager = () => {
       }
 
       prevInitialData.current = initialData;
-      model.actions.set(initialData);
+      modelActions.set(initialData, true);
 
       const view = getItemByIdOrThrow(
         initialData.views,
@@ -68,6 +72,8 @@ export const useInitialDataManager = () => {
       );
 
       changeView(view.value.id, initialData);
+      modelActions.clearHistory();
+      sceneActions.clearHistory();
 
       if (initialData.fitToView) {
         const rendererSize = rendererEl?.getBoundingClientRect();
@@ -98,13 +104,14 @@ export const useInitialDataManager = () => {
 
       setIsReady(true);
     },
-    [changeView, model.actions, rendererEl, uiStateActions]
+    [changeView, modelActions, sceneActions, rendererEl, uiStateActions]
   );
 
   const clear = useCallback(() => {
-    load({ ...INITIAL_DATA, icons: model.icons, colors: model.colors });
+    const { icons, colors } = modelActions.get();
+    load({ ...INITIAL_DATA, icons, colors });
     uiStateActions.resetUiState();
-  }, [load, model.icons, model.colors, uiStateActions]);
+  }, [load, modelActions, uiStateActions]);
 
   return {
     load,
