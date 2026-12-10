@@ -24,4 +24,4 @@ ReactDOM.createRoot(rootEl).render(
   </React.StrictMode>
 );
 
-serviceWorkerRegistration.register({});
+serviceWorkerRegistration.unregister();
