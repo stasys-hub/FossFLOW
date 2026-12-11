@@ -229,4 +229,177 @@ describe('commands (applyCommand & applyCommands)', () => {
       ['n2', { x: 3, y: 1 }]
     ]);
   });
+
+  it('supports upsertView creation, updates, and deep duplication with unique element IDs', () => {
+    const base = createEmptyDiagram('Views Test');
+    const { document } = applyCommands(base, [
+      { type: 'upsertNode', id: 'gw', name: 'Gateway', icon: 'core:gateway', tile: { x: 1, y: 1 } },
+      {
+        type: 'upsertNode',
+        id: 'db',
+        name: 'Database',
+        icon: 'core:database',
+        tile: { x: 5, y: 1 }
+      },
+      { type: 'upsertZone', id: 'z1', from: { x: 0, y: 0 }, to: { x: 6, y: 4 }, label: 'Core' },
+      {
+        type: 'connectNodes',
+        id: 'c1',
+        sourceItemId: 'gw',
+        targetItemId: 'db',
+        description: 'SQL'
+      },
+      { type: 'upsertTextBox', id: 'tb1', tile: { x: 3, y: 3 }, content: 'Primary' }
+    ]);
+
+    // Create blank view
+    const addedBlank = applyCommand(document, {
+      type: 'upsertView',
+      id: 'empty-view',
+      name: '  Blank View  ',
+      description: 'Overview'
+    });
+    expect(addedBlank.document.views).toHaveLength(2);
+    expect(addedBlank.document.views[1]).toEqual({
+      id: 'empty-view',
+      name: 'Blank View',
+      description: 'Overview',
+      items: [],
+      zones: [],
+      connectors: [],
+      textBoxes: []
+    });
+
+    // Update existing view name & description
+    const updated = applyCommand(addedBlank.document, {
+      type: 'upsertView',
+      id: 'empty-view',
+      name: '  Renamed View  ',
+      description: 'Updated description'
+    });
+    expect(updated.document.views[1]?.name).toBe('Renamed View');
+    expect(updated.document.views[1]?.description).toBe('Updated description');
+
+    // Duplicate from main view
+    const duplicated = applyCommand(updated.document, {
+      type: 'upsertView',
+      id: 'dr-view',
+      name: 'DR Topology',
+      duplicateFromViewId: 'main'
+    });
+    const mainView = duplicated.document.views[0];
+    const drView = duplicated.document.views[2];
+    expect(drView?.items.map((n) => n.id)).toEqual(['gw', 'db']);
+    expect(drView?.zones).toHaveLength(1);
+    expect(drView?.zones[0]?.id).not.toBe(mainView?.zones[0]?.id);
+    expect(drView?.connectors).toHaveLength(1);
+    expect(drView?.connectors[0]?.id).not.toBe(mainView?.connectors[0]?.id);
+    expect(drView?.connectors[0]?.anchors[0]?.id).not.toBe(mainView?.connectors[0]?.anchors[0]?.id);
+    expect(drView?.connectors[0]?.anchors[0]?.ref.item).toBe('gw');
+    expect(drView?.connectors[0]?.anchors[1]?.ref.item).toBe('db');
+    expect(drView?.textBoxes).toHaveLength(1);
+    expect(drView?.textBoxes[0]?.id).not.toBe(mainView?.textBoxes[0]?.id);
+
+    // Mutating duplicated view does not mutate source view
+    if (drView?.items[0]) {
+      drView.items[0].tile.x = 99;
+    }
+    expect(mainView?.items[0]?.tile.x).toBe(1);
+
+    // Rejects blank view name
+    expect(() => applyCommand(document, { type: 'upsertView', id: 'bad', name: '   ' })).toThrow(
+      /View name must not be empty/
+    );
+  });
+
+  it('supports removeView while preserving the non-empty views invariant', () => {
+    const base = createEmptyDiagram('Remove View Test');
+
+    // Cannot remove the only remaining view
+    expect(() =>
+      applyCommand(base, {
+        type: 'removeView',
+        id: 'main'
+      })
+    ).toThrow('Cannot remove the last remaining view.');
+
+    const twoViews = applyCommand(base, {
+      type: 'upsertView',
+      id: 'secondary',
+      name: 'Secondary'
+    });
+    expect(twoViews.document.views).toHaveLength(2);
+
+    const removed = applyCommand(twoViews.document, {
+      type: 'removeView',
+      id: 'secondary'
+    });
+    expect(removed.document.views.map((v) => v.id)).toEqual(['main']);
+    expect(twoViews.document.views).toHaveLength(2);
+
+    expect(() =>
+      applyCommand(twoViews.document, {
+        type: 'removeView',
+        id: 'does-not-exist'
+      })
+    ).toThrow(/View "does-not-exist" not found/);
+  });
+
+  it('reorders zones, nodes, connectors, and textBoxes to front or back preserving relative order', () => {
+    const base = createEmptyDiagram('Reorder Test');
+    const { document } = applyCommands(base, [
+      { type: 'upsertZone', id: 'z1', from: { x: 0, y: 0 }, to: { x: 2, y: 2 } },
+      { type: 'upsertZone', id: 'z2', from: { x: 3, y: 0 }, to: { x: 5, y: 2 } },
+      { type: 'upsertZone', id: 'z3', from: { x: 6, y: 0 }, to: { x: 8, y: 2 } },
+      { type: 'upsertNode', id: 'n1', name: 'N1', tile: { x: 1, y: 1 } },
+      { type: 'upsertNode', id: 'n2', name: 'N2', tile: { x: 4, y: 1 } },
+      { type: 'upsertNode', id: 'n3', name: 'N3', tile: { x: 7, y: 1 } },
+      { type: 'connectNodes', id: 'c1', sourceItemId: 'n1', targetItemId: 'n2' },
+      { type: 'connectNodes', id: 'c2', sourceItemId: 'n2', targetItemId: 'n3' },
+      { type: 'connectNodes', id: 'c3', sourceItemId: 'n1', targetItemId: 'n3' },
+      { type: 'upsertTextBox', id: 'tb1', tile: { x: 0, y: 4 }, content: 'One' },
+      { type: 'upsertTextBox', id: 'tb2', tile: { x: 2, y: 4 }, content: 'Two' },
+      { type: 'upsertTextBox', id: 'tb3', tile: { x: 4, y: 4 }, content: 'Three' }
+    ]);
+
+    const frontZones = applyCommand(document, {
+      type: 'reorderElements',
+      elementType: 'zone',
+      ids: ['z3', 'z1'],
+      position: 'front'
+    });
+    expect(frontZones.document.views[0]?.zones.map((z) => z.id)).toEqual(['z2', 'z1', 'z3']);
+
+    const backNodes = applyCommand(frontZones.document, {
+      type: 'reorderElements',
+      elementType: 'node',
+      ids: ['n3', 'n2'],
+      position: 'back'
+    });
+    expect(backNodes.document.views[0]?.items.map((n) => n.id)).toEqual(['n2', 'n3', 'n1']);
+
+    const frontConnectors = applyCommand(backNodes.document, {
+      type: 'reorderElements',
+      elementType: 'connector',
+      ids: ['c1'],
+      position: 'front'
+    });
+    expect(frontConnectors.document.views[0]?.connectors.map((c) => c.id)).toEqual([
+      'c2',
+      'c3',
+      'c1'
+    ]);
+
+    const backTextBoxes = applyCommand(frontConnectors.document, {
+      type: 'reorderElements',
+      elementType: 'textBox',
+      ids: ['tb3'],
+      position: 'back'
+    });
+    expect(backTextBoxes.document.views[0]?.textBoxes.map((tb) => tb.id)).toEqual([
+      'tb3',
+      'tb1',
+      'tb2'
+    ]);
+  });
 });

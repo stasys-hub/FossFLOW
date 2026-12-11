@@ -26,6 +26,112 @@ const cloneIntegerCoords = (tile: Coords, label: string): Coords => {
   return { x: tile.x, y: tile.y };
 };
 
+const allocateUniqueId = (prefix: string, baseId: string, usedIds: Set<string>): string => {
+  const candidateBase = `${prefix}_${baseId}`;
+  if (!usedIds.has(candidateBase)) {
+    usedIds.add(candidateBase);
+    return candidateBase;
+  }
+  let suffix = 2;
+  while (usedIds.has(`${candidateBase}_${suffix}`)) {
+    suffix += 1;
+  }
+  const uniqueId = `${candidateBase}_${suffix}`;
+  usedIds.add(uniqueId);
+  return uniqueId;
+};
+
+const cloneViewContents = (
+  sourceView: DiagramView,
+  targetViewId: string,
+  allViews: readonly DiagramView[]
+): Pick<DiagramView, 'items' | 'zones' | 'connectors' | 'textBoxes'> => {
+  const usedZoneIds = new Set(allViews.flatMap((v) => v.zones.map((z) => z.id)));
+  const usedConnectorIds = new Set(allViews.flatMap((v) => v.connectors.map((c) => c.id)));
+  const usedAnchorIds = new Set(
+    allViews.flatMap((v) => v.connectors.flatMap((c) => c.anchors.map((a) => a.id)))
+  );
+  const usedTextBoxIds = new Set(allViews.flatMap((v) => v.textBoxes.map((tb) => tb.id)));
+
+  const items = sourceView.items.map((node) => ({
+    id: node.id,
+    tile: { x: node.tile.x, y: node.tile.y },
+    ...(node.labelHeight !== undefined ? { labelHeight: node.labelHeight } : {})
+  }));
+
+  const zones = sourceView.zones.map((zone) => ({
+    id: allocateUniqueId(targetViewId, zone.id, usedZoneIds),
+    from: { x: zone.from.x, y: zone.from.y },
+    to: { x: zone.to.x, y: zone.to.y },
+    ...(zone.color !== undefined ? { color: zone.color } : {}),
+    ...(zone.label !== undefined ? { label: zone.label } : {})
+  }));
+
+  const anchorIdMap = new Map<string, string>();
+  for (const conn of sourceView.connectors) {
+    for (const anchor of conn.anchors) {
+      anchorIdMap.set(anchor.id, allocateUniqueId(targetViewId, anchor.id, usedAnchorIds));
+    }
+  }
+
+  const connectors = sourceView.connectors.map((conn) => ({
+    id: allocateUniqueId(targetViewId, conn.id, usedConnectorIds),
+    anchors: conn.anchors.map((anchor) => {
+      const mappedAnchorId = anchorIdMap.get(anchor.id) ?? anchor.id;
+      const mappedTargetAnchor =
+        anchor.ref.anchor !== undefined
+          ? (anchorIdMap.get(anchor.ref.anchor) ?? anchor.ref.anchor)
+          : undefined;
+      return {
+        id: mappedAnchorId,
+        ref: {
+          ...(anchor.ref.item !== undefined ? { item: anchor.ref.item } : {}),
+          ...(anchor.ref.tile !== undefined
+            ? { tile: { x: anchor.ref.tile.x, y: anchor.ref.tile.y } }
+            : {}),
+          ...(mappedTargetAnchor !== undefined ? { anchor: mappedTargetAnchor } : {})
+        }
+      };
+    }),
+    ...(conn.color !== undefined ? { color: conn.color } : {}),
+    width: conn.width,
+    style: conn.style,
+    direction: conn.direction,
+    ...(conn.description !== undefined ? { description: conn.description } : {})
+  }));
+
+  const textBoxes = sourceView.textBoxes.map((tb) => ({
+    id: allocateUniqueId(targetViewId, tb.id, usedTextBoxIds),
+    tile: { x: tb.tile.x, y: tb.tile.y },
+    content: tb.content,
+    fontSize: tb.fontSize,
+    orientation: tb.orientation
+  }));
+
+  return { items, zones, connectors, textBoxes };
+};
+
+const reorderByIds = <T extends { id: string }>(
+  elements: readonly T[],
+  ids: readonly string[],
+  position: 'front' | 'back'
+): T[] => {
+  if (ids.length === 0) {
+    return [...elements];
+  }
+  const idSet = new Set(ids);
+  const matching: T[] = [];
+  const remaining: T[] = [];
+  for (const element of elements) {
+    if (idSet.has(element.id)) {
+      matching.push(element);
+    } else {
+      remaining.push(element);
+    }
+  }
+  return position === 'front' ? [...remaining, ...matching] : [...matching, ...remaining];
+};
+
 const applyCommandMutable = (next: DiagramDocument, command: DiagramCommand): void => {
   switch (command.type) {
     case 'setTitle': {
@@ -253,6 +359,68 @@ const applyCommandMutable = (next: DiagramDocument, command: DiagramCommand): vo
       }
       if (tbSet.size > 0) {
         view.textBoxes = view.textBoxes.filter((tb) => !tbSet.has(tb.id));
+      }
+      break;
+    }
+    case 'upsertView': {
+      assertNonEmpty(command.id, 'View ID');
+      const name = assertNonEmpty(command.name, 'View name').trim();
+      const existingView = next.views.find((v) => v.id === command.id);
+
+      if (existingView) {
+        existingView.name = name;
+        if (command.description !== undefined) {
+          if (command.description.length > 0) {
+            existingView.description = command.description;
+          } else {
+            delete existingView.description;
+          }
+        }
+        break;
+      }
+
+      const sourceView = command.duplicateFromViewId
+        ? next.views.find((v) => v.id === command.duplicateFromViewId)
+        : undefined;
+      const contents = sourceView
+        ? cloneViewContents(sourceView, command.id, next.views)
+        : { items: [], zones: [], connectors: [], textBoxes: [] };
+
+      next.views.push({
+        id: command.id,
+        name,
+        ...(command.description ? { description: command.description } : {}),
+        ...contents
+      });
+      break;
+    }
+    case 'removeView': {
+      const targetId = assertNonEmpty(command.id, 'View ID');
+      const viewIdx = next.views.findIndex((v) => v.id === targetId);
+      if (viewIdx < 0) {
+        throw new Error(`View "${targetId}" not found in diagram.`);
+      }
+      if (next.views.length <= 1) {
+        throw new Error('Cannot remove the last remaining view.');
+      }
+      next.views.splice(viewIdx, 1);
+      break;
+    }
+    case 'reorderElements': {
+      const view = resolveView(next, command.viewId);
+      switch (command.elementType) {
+        case 'zone':
+          view.zones = reorderByIds(view.zones, command.ids, command.position);
+          break;
+        case 'node':
+          view.items = reorderByIds(view.items, command.ids, command.position);
+          break;
+        case 'connector':
+          view.connectors = reorderByIds(view.connectors, command.ids, command.position);
+          break;
+        case 'textBox':
+          view.textBoxes = reorderByIds(view.textBoxes, command.ids, command.position);
+          break;
       }
       break;
     }

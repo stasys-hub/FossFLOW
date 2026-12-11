@@ -101,6 +101,24 @@ export type DiagramCommand =
       zoneIds?: string[];
       connectorIds?: string[];
       textBoxIds?: string[];
+    }
+  | {
+      type: 'upsertView';
+      id: string;
+      name: string;
+      description?: string;
+      duplicateFromViewId?: string;
+    }
+  | {
+      type: 'removeView';
+      id: string;
+    }
+  | {
+      type: 'reorderElements';
+      viewId?: string;
+      elementType: 'zone' | 'node' | 'connector' | 'textBox';
+      ids: string[];
+      position: 'front' | 'back';
     };
 
 export interface CommandResult {
