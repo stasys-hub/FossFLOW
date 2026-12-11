@@ -5,13 +5,19 @@ on:
     branches: ['main']
   push:
     branches: ['main']
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: docker-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   docker-build:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -26,5 +32,55 @@ jobs:
           file: ./Dockerfile
           platforms: linux/amd64
           push: false
+          load: true
+          tags: fossflow:ci-smoke
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: Smoke test Docker container
+        run: |
+          set -euo pipefail
+          docker volume create fossflow-smoke-data >/dev/null
+          docker run -d \
+            --name fossflow-smoke \
+            -p 127.0.0.1:3000:3000 \
+            -v fossflow-smoke-data:/data \
+            fossflow:ci-smoke
+
+          uid="$(docker exec fossflow-smoke id -u)"
+          echo "Container UID: $uid"
+          if [ "$uid" -eq 0 ]; then
+            echo "ERROR: Container must run as non-root (got uid=0)"
+            exit 1
+          fi
+
+          ready=0
+          for i in $(seq 1 30); do
+            health_code="$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/healthz || true)"
+            ready_code="$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/readyz || true)"
+            if [ "$health_code" = "200" ] && [ "$ready_code" = "200" ]; then
+              ready=1
+              break
+            fi
+            sleep 1
+          done
+
+          if [ "$ready" -ne 1 ]; then
+            echo "ERROR: Timed out waiting for /healthz and /readyz to return HTTP 200"
+            docker logs fossflow-smoke || true
+            exit 1
+          fi
+
+          spa_code="$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/)"
+          echo "GET / -> HTTP $spa_code"
+          if [ "$spa_code" != "200" ]; then
+            echo "ERROR: Expected SPA / to return HTTP 200, got $spa_code"
+            docker logs fossflow-smoke || true
+            exit 1
+          fi
+
+      - name: Clean up smoke test container
+        if: always()
+        run: |
+          docker rm -f fossflow-smoke >/dev/null 2>&1 || true
+          docker volume rm -f fossflow-smoke-data >/dev/null 2>&1 || true

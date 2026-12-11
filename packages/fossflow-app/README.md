@@ -1,163 +1,64 @@
-# FossFLOW - Isometric Diagramming Tool
+# FossFLOW Studio (`fossflow-app`)
 
-FossFLOW is a powerful, open-source Progressive Web App (PWA) for creating beautiful isometric diagrams. Built with React and the Isoflow (Now forked and published to NPM as fossflow) library, it runs entirely in your browser with offline support.
+Web studio frontend for [FossFLOW](../../README.md) — an AI-native, self-hostable isometric architecture diagramming studio powered by `@fossflow/core`.
 
-![Screenshot_20250630_160954](https://github.com/user-attachments/assets/e7f254ad-625f-4b8a-8efc-5293b5be9d55)
+## Architecture & Stack
 
+- **UI & Styling**: React 18, TypeScript, Tailwind CSS v4, Radix UI, Lucide icons, and self-hosted Roboto / Roboto Mono (`@fontsource/roboto`, `@fontsource/roboto-mono`)
+- **State & Domain**: Zustand 5 store backed by `@fossflow/core` immutable commands, Zod v2 schema validation, and 100-step undo/redo history
+- **Security**: `DOMPurify` sanitization for custom SVGs and rendered Markdown node descriptions
+- **Bundler**: Rsbuild (`rsbuild dev`, `rsbuild build`, `rsbuild preview`)
 
+## Studio Capabilities
 
-- **📝 [FOSSFLOW_TODO.md](https://github.com/stan-smith/fossflow-lib/blob/main/ISOFLOW_TODO.md)** - Current issues and roadmap with codebase mappings, most gripes are with the isoflow library itself.
-- **🤝 [CONTRIBUTORS.md](https://github.com/stan-smith/fossflow-lib/blob/main/CONTRIBUTORS.md)** - How to contribute to the project.
+- **Workspace Shell**: Collapsible floating left sidebar (`Diagrams`, `Icons & Assets`, `Layers`, `Auto-Layout & AI`, `Import/Export`, `Validation`, `Settings`), bottom tool dock, contextual right inspector, and `Cmd/Ctrl+K` command palette.
+- **Isometric Canvas**: Zoom-to-cursor, Spacebar/middle-mouse pan, marquee multi-select, drag-and-drop icon placement, whole-zone dragging (`Ctrl`/`Alt` for isolated zone drag), A*-routed connectors, inline text editing, context menu actions, multi-view diagrams, and starter templates.
+- **2.5D & Theme Support**: Light and dark themes plus optional 2.5D isometric tile projection for flat 2D logos (global toggle and per-icon inspector override).
+- **Icons & Assets**: 18 built-in MIT isometric core icons, custom SVG upload/removal, optional curated icon packs (persisted in IndexedDB locally or `DATA_DIR/packs/` on server), and batched open-license Iconify search.
+- **Import, Export & Sync**: Vector SVG, 2x PNG, JSON v1/v2 import/export, clipboard export, and live WebSocket synchronization when connected to `@fossflow/server`.
 
+## Local Development
 
-## Features
-
-- 🎨 **Isometric Diagramming** - Create stunning 3D-style technical diagrams
-- 💾 **Auto-Save** - Your work is automatically saved every 5 seconds
-- 📱 **PWA Support** - Install as a native app on Mac and Linux
-- 🔒 **Privacy-First** - All data stored locally in your browser
-- 📤 **Import/Export** - Share diagrams as JSON files
-- 🎯 **Session Storage** - Quick save without dialogs
-- 🌐 **Offline Support** - Work without internet connection
-
-
-## Try it online
-
-Go to https://stan-smith.github.io/FossFLOW/
-
-
-## Quick start on local environment
+From the monorepo root:
 
 ```bash
-# Clone the repository
-git clone https://github.com/stan-smith/FossFLOW
-cd FossFLOW
-
-# Make sure you have npm installed
-
-# Install dependencies
 npm install
-
-# Start development server
-npm start
+npm run build:core
+npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) in your browser.
-
-## How to Use
-
-
-
-
-
-### Creating Diagrams
-
-1. **Add Items**:
-  - Press the "+" button on the top right menu, the library of components will appear on the left. Drag and drop components from the library onto the canvas
-  - Or, perform a right click on the grid and select "Add node", you can then click on the new node you created and customise it from the left menu
-2. **Connect Items**: Use connectors to show relationships between components
-3. **Customize**: Change colors, labels, and properties of items
-4. **Navigate**: Pan and zoom to work on different areas
-
-### Saving Your Work
-
-- **Auto-Save**: Diagrams are automatically saved to browser storage every 5 seconds
-- **Quick Save**: Click "Quick Save (Session)" for instant saves without popups
-- **Save As**: Use "Save New" to create a copy with a different name
-
-### Managing Diagrams
-
-- **Load**: Click "Load" to see all your saved diagrams
-- **Import**: Load diagrams from JSON files shared by others
-- **Export**: Download your diagrams as JSON files to share or backup
-- **Storage**: Use "Storage Manager" to manage browser storage space
-
-### Keyboard Shortcuts
-
-- `Delete` - Remove selected items
-- Mouse wheel - Zoom in/out
-- Click and drag - Pan around canvas
-- ***NEW*** Crtl+Z undo Ctrl+Y redo
-
-## Building for Production
+Or run scripts directly inside `packages/fossflow-app`:
 
 ```bash
-# Create optimized production build
-npm run build
-
-# Serve the production build locally
-npx serve -s build
+npm start                 # Start Rsbuild dev server on http://localhost:3000
+npm run build             # Build production static bundle into build/
+npm run preview           # Preview production build locally
+npm run typecheck         # Run strict tsc --noEmit
+npm test                  # Run Vitest + Testing Library suite
+npm run test:coverage     # Run Vitest with V8 coverage
 ```
 
-The build folder contains all files needed for deployment.
+To deploy behind a non-root subpath, set `PUBLIC_URL` during build:
 
-If you need the app to be deployed to a custom path (i.e. not root), use instead:
 ```bash
-# Create optimized production build for given path
-PUBLIC_URL="https://mydomain.tld/path/to/app" npm run build
+PUBLIC_URL="/fossflow/" npm run build
 ```
-That will add the defined `PUBLIC_URL` as a prefix to all links to static files.
 
-## Deployment
+## Keyboard Shortcuts
 
-### Static Hosting
-
-Deploy the `build` folder to any static hosting service:
-- GitHub Pages
-- Netlify
-- Vercel
-- AWS S3
-- Any web server
-
-### Important Notes
-
-1. **HTTPS Required**: PWA features require HTTPS (except localhost)
-2. **Browser Storage**: Diagrams are saved in browser localStorage (~5-10MB limit)
-3. **Backup**: Regularly export important diagrams as JSON files
-
-## Browser Support
-
-- Chrome/Edge (Recommended) ✅
-- Firefox ✅
-- Safari ✅
-- Mobile browsers with PWA support ✅
-
-## Troubleshooting
-
-### Storage Full
-- Use Storage Manager to free space
-- Export and delete old diagrams
-- Clear browser data (last resort - will delete all diagrams)
-
-### Can't Install PWA
-- Ensure using HTTPS
-- Try Chrome or Edge browsers
-- Check if already installed
-
-### Lost Diagrams
-- Check browser's localStorage
-- Look for auto-saved versions
-- Always export important work
-
-## Technology Stack
-
-- **React** - UI framework
-- **TypeScript** - Type safety
-- **Isoflow** - Isometric diagram engine
-- **PWA** - Offline-first web app
-
-## Contributing
-
-Contributions are welcome! Please feel free to submit a Pull Request.
+| Shortcut | Action |
+| --- | --- |
+| `V` / `H` / `N` / `R` / `C` / `T` | Select / Pan / Place Node / Draw Zone / Connector / Text Box tool |
+| `Space + Drag` or `Middle Drag` | Pan canvas |
+| `Scroll` / `Pinch` | Zoom to cursor |
+| `Ctrl` / `Alt + Drag Zone` | Move zone without inner nodes |
+| `⌘K` / `Ctrl+K` | Open Command Palette |
+| `⌘Z` / `⇧⌘Z` | Undo / Redo |
+| `⌘C` / `⌘V` / `⌘D` / `⌘A` | Copy / Paste / Duplicate / Select all |
+| `Arrow Keys` | Nudge selection by 1 tile |
+| `Delete` / `Backspace` | Delete selection |
+| `Escape` | Cancel tool / deselect |
 
 ## License
 
-Isoflow is released under the MIT license.
-
-FossFLOW is released under the Unlicense license, do what you want with it.
-
-## Acknowledgments
-
-Built with the [Isoflow](https://github.com/markmanx/isoflow) library.
-
-x0z.co
+MIT — see root [LICENSE](../../LICENSE).
