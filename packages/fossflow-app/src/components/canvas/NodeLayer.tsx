@@ -37,10 +37,16 @@ export interface NodeLayerProps {
   getCanvasRect: () => CanvasRect;
   /** Whether temporary Spacebar panning is currently active. */
   isSpacePanning: boolean;
-  /** Invoked on pointerdown on a node when `tool === 'connector'`. */
+  /** Invoked on pointerdown on a node when `tool === 'connector'` or a connector draft is active. */
   onConnectorNodePointerDown: (node: ViewNode, event: React.PointerEvent<SVGGElement>) => void;
-  /** Invoked on pointerup on a node when `tool === 'connector'`. */
+  /** Invoked on pointerup on a node when `tool === 'connector'` or a connector draft is active. */
   onConnectorNodePointerUp: (node: ViewNode, event: React.PointerEvent<SVGGElement>) => void;
+  /** Invoked on double-click on a node in `select` mode to open inline label editing. */
+  onNodeDoubleClick?: (node: ViewNode, event: React.MouseEvent<SVGGElement>) => void;
+  /** Invoked on right-click (`contextmenu`) on a node. */
+  onNodeContextMenu?: (node: ViewNode, event: React.MouseEvent<SVGGElement>) => void;
+  /** Invoked on pointerdown on a node's quick-connect `+` handle in `select` mode. */
+  onStartQuickConnect?: (node: ViewNode, event: React.PointerEvent<SVGGElement>) => void;
   /** Full horizontal width of one isometric tile in world pixels. */
   tileSize?: number;
   /** When true (default), flat 2D icons (`isIsometric: false`) are projected onto 2.5D isometric tiles. */
@@ -86,6 +92,9 @@ export function NodeLayer({
   isSpacePanning,
   onConnectorNodePointerDown,
   onConnectorNodePointerUp,
+  onNodeDoubleClick,
+  onNodeContextMenu,
+  onStartQuickConnect,
   tileSize = DEFAULT_TILE_SIZE,
   projectFlatIcons = true,
   showNodeDescriptions = true
@@ -140,7 +149,7 @@ export function NodeLayer({
   const handleNodePointerDown = (event: React.PointerEvent<SVGGElement>, viewNode: ViewNode) => {
     if (isSpacePanning || event.button !== 0) return;
 
-    if (isConnectorMode) {
+    if (isConnectorMode || connectorDraft) {
       event.stopPropagation();
       onConnectorNodePointerDown(viewNode, event);
       return;
@@ -295,7 +304,7 @@ export function NodeLayer({
   };
 
   const handleNodePointerUp = (event: React.PointerEvent<SVGGElement>, viewNode: ViewNode) => {
-    if (!isConnectorMode || event.button !== 0) return;
+    if ((!isConnectorMode && !connectorDraft) || event.button !== 0) return;
     event.stopPropagation();
     onConnectorNodePointerUp(viewNode, event);
   };
@@ -326,6 +335,10 @@ export function NodeLayer({
         const isConnectorSource = connectorDraft?.sourceNodeId === viewNode.id;
         const isConnectorTarget =
           Boolean(connectorDraft) && isHovered && connectorDraft?.sourceNodeId !== viewNode.id;
+        const showQuickConnect =
+          isSelectMode &&
+          !connectorDraft &&
+          (isHovered || (isSelected && selectedNodeIds.length === 1));
 
         const ringPoints = formatSvgPoints([
           { x: c.x, y: c.y - ringHalfH },
@@ -377,6 +390,7 @@ export function NodeLayer({
             : 0;
 
         return (
+          // biome-ignore lint/a11y/noStaticElementInteractions: SVG node primitive relies on canvas application keyboard navigation and pointer/context gestures.
           <g
             key={viewNode.id}
             data-node-id={viewNode.id}
@@ -395,6 +409,17 @@ export function NodeLayer({
             }}
             onPointerDown={(event) => handleNodePointerDown(event, viewNode)}
             onPointerUp={(event) => handleNodePointerUp(event, viewNode)}
+            onDoubleClick={(event) => {
+              if (!isSelectMode) return;
+              event.stopPropagation();
+              onNodeDoubleClick?.(viewNode, event);
+            }}
+            onContextMenu={(event) => {
+              if (!onNodeContextMenu) return;
+              event.preventDefault();
+              event.stopPropagation();
+              onNodeContextMenu(viewNode, event);
+            }}
           >
             {/* Subtle hover glow ring */}
             {isHovered && !isSelected && !isConnectorSource && !isConnectorTarget && (
@@ -612,6 +637,37 @@ export function NodeLayer({
                 </g>
               )}
             </g>
+
+            {showQuickConnect && (
+              <g
+                aria-label={`Connect from ${label}`}
+                data-testid={`quick-connect-handle-${viewNode.id}`}
+                transform={`translate(${c.x + ringHalfW * 0.88}, ${c.y - ringHalfH * 0.56})`}
+                style={{ cursor: 'crosshair', pointerEvents: 'auto' }}
+                onPointerDown={(event) => {
+                  if (event.button !== 0) return;
+                  event.stopPropagation();
+                  event.preventDefault();
+                  onStartQuickConnect?.(viewNode, event);
+                }}
+              >
+                <circle
+                  cx={0}
+                  cy={0}
+                  r={8.5}
+                  fill="var(--surface-elevated)"
+                  stroke="var(--accent)"
+                  strokeWidth={1.75}
+                />
+                <path
+                  d="M -3.5 0 L 3.5 0 M 0 -3.5 L 0 3.5"
+                  stroke="var(--accent)"
+                  strokeWidth={1.75}
+                  strokeLinecap="round"
+                  pointerEvents="none"
+                />
+              </g>
+            )}
           </g>
         );
       })}

@@ -1,4 +1,5 @@
-import { FolderPlus, Save, Trash2 } from 'lucide-react';
+import { STARTER_TEMPLATES } from '@fossflow/core';
+import { FolderPlus, LayoutTemplate, Save, Trash2 } from 'lucide-react';
 import type React from 'react';
 import { useState } from 'react';
 import { Badge, Button, Input, Separator } from '@/components/ui/primitives';
@@ -19,23 +20,38 @@ const formatUpdatedAt = (iso: string): string => {
 };
 
 /**
- * Diagrams management panel for creating, saving, switching, and deleting diagrams.
+ * Diagrams management panel for creating, saving, switching, deleting diagrams,
+ * and launching starter architecture templates.
  */
 export const DiagramsPanel = () => {
   const diagramId = useEditorStore((s) => s.diagramId);
   const savedDiagrams = useEditorStore((s) => s.savedDiagrams);
   const createNewDiagram = useEditorStore((s) => s.createNewDiagram);
+  const createFromTemplate = useEditorStore((s) => s.createFromTemplate);
   const openDiagram = useEditorStore((s) => s.openDiagram);
   const saveCurrentDiagram = useEditorStore((s) => s.saveCurrentDiagram);
   const deleteDiagramById = useEditorStore((s) => s.deleteDiagramById);
 
   const [newTitle, setNewTitle] = useState('');
+  const [creatingTemplateId, setCreatingTemplateId] = useState<string | null>(null);
 
   const handleCreate = (event: React.FormEvent) => {
     event.preventDefault();
     const trimmed = newTitle.trim();
     void createNewDiagram(trimmed.length > 0 ? trimmed : undefined);
     setNewTitle('');
+  };
+
+  const handleCreateFromTemplate = async (templateId: string) => {
+    if (creatingTemplateId !== null) return;
+    setCreatingTemplateId(templateId);
+    try {
+      await createFromTemplate(templateId);
+    } catch {
+      // Store surfaces any persistence error via lastError.
+    } finally {
+      setCreatingTemplateId(null);
+    }
   };
 
   return (
@@ -127,6 +143,56 @@ export const DiagramsPanel = () => {
           })}
         </ul>
       )}
+
+      <Separator />
+
+      <div className="flex items-center justify-between text-[11px] font-medium text-[var(--text-muted)]">
+        <span className="inline-flex items-center gap-1.5">
+          <LayoutTemplate className="h-3.5 w-3.5 text-[var(--accent)]" />
+          Starter Templates
+        </span>
+        <span>{STARTER_TEMPLATES.length}</span>
+      </div>
+
+      <div className="flex flex-col gap-1.5">
+        {STARTER_TEMPLATES.map((template) => {
+          const isCreating = creatingTemplateId === template.id;
+          return (
+            <button
+              key={template.id}
+              type="button"
+              disabled={creatingTemplateId !== null}
+              onClick={() => void handleCreateFromTemplate(template.id)}
+              className={cn(
+                'flex flex-col gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-subtle)] p-2.5 text-left',
+                'transition-colors hover:border-[var(--accent)]/50 hover:bg-[var(--surface-hover)]',
+                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]',
+                'disabled:pointer-events-none disabled:opacity-60 cursor-pointer'
+              )}
+            >
+              <div className="flex w-full items-center justify-between gap-2">
+                <span className="truncate text-xs font-semibold text-[var(--text-primary)]">
+                  {template.name}
+                </span>
+                <Badge variant="neutral" className="shrink-0 text-[10px]">
+                  {template.category}
+                </Badge>
+              </div>
+              <p className="line-clamp-2 text-[11px] leading-relaxed text-[var(--text-secondary)]">
+                {template.description}
+              </p>
+              <div className="flex items-center justify-between text-[10px] text-[var(--text-muted)]">
+                <span>
+                  {template.nodeCount} nodes · {template.zoneCount} zones
+                </span>
+                <span className="font-medium text-[var(--accent)]">
+                  {isCreating ? 'Creating...' : 'Use template'}
+                </span>
+              </div>
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 };

@@ -18,6 +18,10 @@ export interface TextBoxLayerProps {
   getCanvasRect: () => CanvasRect;
   /** Whether temporary Spacebar panning is currently active. */
   isSpacePanning: boolean;
+  /** Invoked on double-click on a text box in `select` mode to edit content inline. */
+  onTextBoxDoubleClick?: (textBox: TextBox, event: React.MouseEvent<SVGGElement>) => void;
+  /** Invoked on right-click (`contextmenu`) on a text box. */
+  onTextBoxContextMenu?: (textBox: TextBox, event: React.MouseEvent<SVGGElement>) => void;
   /** Full horizontal width of one isometric tile in world pixels. */
   tileSize?: number;
 }
@@ -40,6 +44,8 @@ export function TextBoxLayer({
   selectedTextBoxIds,
   getCanvasRect,
   isSpacePanning,
+  onTextBoxDoubleClick,
+  onTextBoxContextMenu,
   tileSize = DEFAULT_TILE_SIZE
 }: TextBoxLayerProps) {
   const dragRef = useRef<ActiveTextDrag | null>(null);
@@ -164,6 +170,7 @@ export function TextBoxLayer({
         const isSelected = selectedSet.has(tb.id);
 
         return (
+          // biome-ignore lint/a11y/noStaticElementInteractions: SVG text box primitive relies on canvas application keyboard navigation and pointer/context gestures.
           <g
             key={tb.id}
             data-textbox-id={tb.id}
@@ -173,6 +180,17 @@ export function TextBoxLayer({
               pointerEvents: canInteract ? 'auto' : 'none'
             }}
             onPointerDown={(event) => handlePointerDown(event, tb)}
+            onDoubleClick={(event) => {
+              if (!canInteract) return;
+              event.stopPropagation();
+              onTextBoxDoubleClick?.(tb, event);
+            }}
+            onContextMenu={(event) => {
+              if (!onTextBoxContextMenu) return;
+              event.preventDefault();
+              event.stopPropagation();
+              onTextBoxContextMenu(tb, event);
+            }}
           >
             {isSelected && (
               <rect

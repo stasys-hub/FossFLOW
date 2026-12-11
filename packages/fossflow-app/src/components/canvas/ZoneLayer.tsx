@@ -35,6 +35,10 @@ export interface ZoneLayerProps {
   shouldSuppressClick: () => boolean;
   /** Whether temporary Spacebar panning is currently active. */
   isSpacePanning: boolean;
+  /** Invoked on double-click on a zone in `select` mode to edit its label inline. */
+  onZoneDoubleClick?: (zone: Zone, event: React.MouseEvent<SVGPolygonElement>) => void;
+  /** Invoked on right-click (`contextmenu`) on a zone. */
+  onZoneContextMenu?: (zone: Zone, event: React.MouseEvent<SVGPolygonElement>) => void;
   /** Full horizontal width of one isometric tile in world pixels. */
   tileSize?: number;
 }
@@ -84,6 +88,8 @@ export function ZoneLayer({
   getCanvasRect,
   shouldSuppressClick,
   isSpacePanning,
+  onZoneDoubleClick,
+  onZoneContextMenu,
   tileSize = DEFAULT_TILE_SIZE
 }: ZoneLayerProps) {
   const resizeRef = useRef<ActiveZoneResize | null>(null);
@@ -365,6 +371,7 @@ export function ZoneLayer({
 
         return (
           <g key={zone.id} data-zone-id={zone.id}>
+            {/* biome-ignore lint/a11y/noStaticElementInteractions: SVG zone primitive relies on canvas application keyboard navigation and pointer/context gestures. */}
             <polygon
               points={formatSvgPoints(corners)}
               fill={zoneColor}
@@ -380,6 +387,17 @@ export function ZoneLayer({
               onPointerDown={(event) => {
                 if (shouldSuppressClick()) return;
                 startZoneDrag(event, zone);
+              }}
+              onDoubleClick={(event) => {
+                if (!canInteract) return;
+                event.stopPropagation();
+                onZoneDoubleClick?.(zone, event);
+              }}
+              onContextMenu={(event) => {
+                if (!onZoneContextMenu) return;
+                event.preventDefault();
+                event.stopPropagation();
+                onZoneContextMenu(zone, event);
               }}
             />
 

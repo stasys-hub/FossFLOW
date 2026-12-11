@@ -1,6 +1,11 @@
+import { STARTER_TEMPLATES } from '@fossflow/core';
 import {
+  AlignCenterHorizontal,
+  AlignCenterVertical,
   Box,
   Boxes,
+  Clipboard,
+  Copy,
   FileCode2,
   FileImage,
   FileJson,
@@ -8,10 +13,13 @@ import {
   FolderPlus,
   Grid3x3,
   HelpCircle,
+  LayoutTemplate,
   type LucideIcon,
+  PlusSquare,
   Save,
   Search,
   Sparkles,
+  SquareDashed,
   SunMoon
 } from 'lucide-react';
 import type React from 'react';
@@ -19,6 +27,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Badge, Input, ModalDialog } from '@/components/ui/primitives';
 import { cn } from '@/lib/cn';
 import {
+  copyDiagramPngToClipboard,
+  copyDiagramSvgToClipboard,
   exportDiagramJsonFile,
   exportDiagramPngFile,
   exportDiagramSvgFile
@@ -28,7 +38,7 @@ import { useEditorStore } from '@/store/editorStore';
 
 interface PaletteItem {
   id: string;
-  category: 'Action' | 'Node' | 'Icon';
+  category: 'Action' | 'Template' | 'Node' | 'Icon';
   label: string;
   subtitle?: string;
   icon: LucideIcon;
@@ -36,23 +46,30 @@ interface PaletteItem {
 }
 
 /**
- * Accessible Cmd/Ctrl+K command palette searching quick actions, canvas nodes, and icons.
+ * Accessible Cmd/Ctrl+K command palette searching quick actions, starter templates,
+ * canvas nodes, and icons.
  */
 export const CommandPalette = () => {
   const open = useEditorStore((s) => s.commandPaletteOpen);
   const setOpen = useEditorStore((s) => s.setCommandPaletteOpen);
   const document = useEditorStore((s) => s.document);
   const activeViewId = useEditorStore((s) => s.activeViewId);
+  const selection = useEditorStore((s) => s.selection);
   const settings = useEditorStore((s) => s.settings);
 
   const createNewDiagram = useEditorStore((s) => s.createNewDiagram);
+  const createFromTemplate = useEditorStore((s) => s.createFromTemplate);
+  const createView = useEditorStore((s) => s.createView);
   const saveCurrentDiagram = useEditorStore((s) => s.saveCurrentDiagram);
   const runAutoLayout = useEditorStore((s) => s.runAutoLayout);
+  const wrapSelectionInZone = useEditorStore((s) => s.wrapSelectionInZone);
+  const alignSelectedNodes = useEditorStore((s) => s.alignSelectedNodes);
   const updateSettings = useEditorStore((s) => s.updateSettings);
   const setShortcutsOpen = useEditorStore((s) => s.setShortcutsOpen);
   const setSelection = useEditorStore((s) => s.setSelection);
   const setActiveIconId = useEditorStore((s) => s.setActiveIconId);
   const setTool = useEditorStore((s) => s.setTool);
+  const setServerState = useEditorStore((s) => s.setServerState);
 
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
@@ -72,6 +89,47 @@ export const CommandPalette = () => {
 
   const items = useMemo<PaletteItem[]>(() => {
     const normalized = query.trim().toLowerCase();
+    const exportOptions = {
+      viewId: activeViewId,
+      theme: settings.theme,
+      showGrid: settings.showGrid,
+      projectFlatIcons: settings.projectFlatIcons,
+      showNodeDescriptions: settings.showNodeDescriptions
+    };
+
+    const selectionActions: PaletteItem[] = [];
+    if (selection.nodeIds.length > 0) {
+      selectionActions.push({
+        id: 'action:wrap-selection-zone',
+        category: 'Action',
+        label: 'Wrap Selection in Zone',
+        subtitle: `Group ${selection.nodeIds.length} selected node(s) in a bounding zone`,
+        icon: SquareDashed,
+        run: () => {
+          wrapSelectionInZone();
+        }
+      });
+    }
+    if (selection.nodeIds.length >= 2) {
+      selectionActions.push(
+        {
+          id: 'action:align-iso-x',
+          category: 'Action',
+          label: 'Align Selected Nodes (Iso X)',
+          subtitle: 'Align selected nodes along the isometric X axis',
+          icon: AlignCenterHorizontal,
+          run: () => alignSelectedNodes('x')
+        },
+        {
+          id: 'action:align-iso-y',
+          category: 'Action',
+          label: 'Align Selected Nodes (Iso Y)',
+          subtitle: 'Align selected nodes along the isometric Y axis',
+          icon: AlignCenterVertical,
+          run: () => alignSelectedNodes('y')
+        }
+      );
+    }
 
     const allActions: PaletteItem[] = [
       {
@@ -83,6 +141,16 @@ export const CommandPalette = () => {
         run: () => void createNewDiagram()
       },
       {
+        id: 'action:new-view',
+        category: 'Action',
+        label: 'New View',
+        subtitle: 'Add a new view tab to this diagram',
+        icon: PlusSquare,
+        run: () => {
+          createView();
+        }
+      },
+      {
         id: 'action:save',
         category: 'Action',
         label: 'Save Diagram',
@@ -90,6 +158,7 @@ export const CommandPalette = () => {
         icon: Save,
         run: () => void saveCurrentDiagram()
       },
+      ...selectionActions,
       {
         id: 'action:layout-layered',
         category: 'Action',
@@ -115,19 +184,43 @@ export const CommandPalette = () => {
         run: () => runAutoLayout('grid')
       },
       {
+        id: 'action:copy-svg',
+        category: 'Action',
+        label: 'Copy SVG to Clipboard',
+        subtitle: 'Copy vector SVG markup to clipboard',
+        icon: Copy,
+        run: () => {
+          void copyDiagramSvgToClipboard(document, exportOptions).catch((error) => {
+            setServerState({
+              lastError: error instanceof Error ? error.message : 'Failed to copy SVG to clipboard.'
+            });
+          });
+        }
+      },
+      {
+        id: 'action:copy-png',
+        category: 'Action',
+        label: 'Copy PNG to Clipboard',
+        subtitle: 'Copy high-DPI (2x) PNG image to clipboard',
+        icon: Clipboard,
+        run: () => {
+          void copyDiagramPngToClipboard(document, { ...exportOptions, scale: 2 }).catch(
+            (error) => {
+              setServerState({
+                lastError:
+                  error instanceof Error ? error.message : 'Failed to copy PNG to clipboard.'
+              });
+            }
+          );
+        }
+      },
+      {
         id: 'action:export-svg',
         category: 'Action',
         label: 'Export SVG',
         subtitle: 'Download vector diagram',
         icon: FileCode2,
-        run: () =>
-          exportDiagramSvgFile(document, {
-            viewId: activeViewId,
-            theme: settings.theme,
-            showGrid: settings.showGrid,
-            projectFlatIcons: settings.projectFlatIcons,
-            showNodeDescriptions: settings.showNodeDescriptions
-          })
+        run: () => exportDiagramSvgFile(document, exportOptions)
       },
       {
         id: 'action:export-png',
@@ -137,11 +230,7 @@ export const CommandPalette = () => {
         icon: FileImage,
         run: () =>
           void exportDiagramPngFile(document, {
-            viewId: activeViewId,
-            theme: settings.theme,
-            showGrid: settings.showGrid,
-            projectFlatIcons: settings.projectFlatIcons,
-            showNodeDescriptions: settings.showNodeDescriptions,
+            ...exportOptions,
             scale: 2
           })
       },
@@ -195,6 +284,24 @@ export const CommandPalette = () => {
       }
     ];
 
+    const templateEntries: PaletteItem[] = STARTER_TEMPLATES.map((template) => ({
+      id: `template:${template.id}`,
+      category: 'Template' as const,
+      label: `New from Template: ${template.name}`,
+      subtitle: `${template.category} · ${template.nodeCount} nodes, ${template.zoneCount} zones`,
+      icon: LayoutTemplate,
+      run: () => {
+        void createFromTemplate(template.id).catch(() => {
+          // Store action surfaces server errors via lastError.
+        });
+      }
+    })).filter(
+      (entry) =>
+        !normalized ||
+        entry.label.toLowerCase().includes(normalized) ||
+        (entry.subtitle?.toLowerCase().includes(normalized) ?? false)
+    );
+
     const actions = allActions.filter(
       (item) =>
         !normalized ||
@@ -244,23 +351,29 @@ export const CommandPalette = () => {
         }
       }));
 
-    return [...actions, ...nodeEntries, ...iconEntries];
+    return [...actions, ...templateEntries, ...nodeEntries, ...iconEntries];
   }, [
     query,
     document,
     activeViewId,
+    selection.nodeIds.length,
     settings.theme,
     settings.showGrid,
     settings.projectFlatIcons,
     settings.showNodeDescriptions,
     createNewDiagram,
+    createFromTemplate,
+    createView,
     saveCurrentDiagram,
     runAutoLayout,
+    wrapSelectionInZone,
+    alignSelectedNodes,
     updateSettings,
     setShortcutsOpen,
     setSelection,
     setActiveIconId,
-    setTool
+    setTool,
+    setServerState
   ]);
 
   const executeItem = (item: PaletteItem) => {

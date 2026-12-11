@@ -1,10 +1,16 @@
-import { createEmptyDiagram, type DiagramDocument } from '@fossflow/core';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { createEmptyDiagram, type DiagramDocument, STARTER_TEMPLATES } from '@fossflow/core';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { CommandPalette } from '@/components/hud/CommandPalette';
 import { FloatingToolDock } from '@/components/hud/FloatingToolDock';
+import { MultiSelectBar } from '@/components/hud/MultiSelectBar';
 import { RightInspector } from '@/components/hud/RightInspector';
+import { ViewTabsBar } from '@/components/hud/ViewTabsBar';
 import { ZoomPill } from '@/components/hud/ZoomPill';
 import { CollapsibleSidebar } from '@/components/sidebar/CollapsibleSidebar';
+import { DiagramsPanel } from '@/components/sidebar/panels/DiagramsPanel';
+import { ImportExportPanel } from '@/components/sidebar/panels/ImportExportPanel';
+import * as exportService from '@/services/exportService';
 import { useEditorStore } from '@/store/editorStore';
 
 const buildSampleDocument = (): DiagramDocument => {
@@ -309,6 +315,265 @@ describe('Wave 3 UI Shell', () => {
 
       fireEvent.click(screen.getByRole('button', { name: 'Zoom to fit' }));
       expect(zoomToFit).toHaveBeenCalledWith(expect.any(Number), expect.any(Number));
+    });
+  });
+
+  describe('ViewTabsBar', () => {
+    it('renders views, creates, switches, renames, duplicates, and deletes views while guarding last view', () => {
+      const setActiveView = vi.fn((viewId: string) =>
+        useEditorStore.setState({ activeViewId: viewId })
+      );
+      const createView = vi.fn(() => 'view-2');
+      const renameView = vi.fn();
+      const deleteView = vi.fn();
+
+      useEditorStore.setState({
+        setActiveView,
+        createView,
+        renameView,
+        deleteView
+      });
+
+      render(<ViewTabsBar />);
+
+      expect(screen.getByRole('tablist', { name: 'Diagram views' })).toBeInTheDocument();
+      const mainTab = screen.getByRole('tab', { name: 'Main' });
+      expect(mainTab).toHaveAttribute('aria-selected', 'true');
+
+      // Delete disabled when only one view exists
+      const singleDeleteBtn = screen.getByRole('button', { name: 'Delete view Main' });
+      expect(singleDeleteBtn).toBeDisabled();
+      fireEvent.click(singleDeleteBtn);
+      expect(deleteView).not.toHaveBeenCalled();
+
+      // Add view button
+      fireEvent.click(screen.getByRole('button', { name: 'Add view' }));
+      expect(createView).toHaveBeenCalledWith();
+
+      // Populate two views to test switching, duplicating, renaming, and deleting
+      act(() => {
+        const baseDoc = buildSampleDocument();
+        useEditorStore.setState({
+          document: {
+            ...baseDoc,
+            views: [
+              ...baseDoc.views,
+              {
+                id: 'view-2',
+                name: 'Data Tier',
+                items: [],
+                zones: [],
+                connectors: [],
+                textBoxes: []
+              }
+            ]
+          },
+          activeViewId: 'main'
+        });
+      });
+
+      const dataTab = screen.getByRole('tab', { name: 'Data Tier' });
+      fireEvent.click(dataTab);
+      expect(setActiveView).toHaveBeenCalledWith('view-2');
+
+      // Rename active tab via double-click + Enter
+      fireEvent.doubleClick(screen.getByRole('tab', { name: 'Data Tier' }));
+      const renameInput = screen.getByLabelText('Rename view Data Tier');
+      fireEvent.change(renameInput, { target: { value: 'Storage Layer' } });
+      fireEvent.keyDown(renameInput, { key: 'Enter' });
+      expect(renameView).toHaveBeenCalledWith('view-2', 'Storage Layer');
+
+      // Duplicate active view
+      fireEvent.click(screen.getByRole('button', { name: 'Duplicate view Data Tier' }));
+      expect(createView).toHaveBeenCalledWith(undefined, 'view-2');
+
+      // Delete active view when multiple views exist
+      const deleteDataBtn = screen.getByRole('button', { name: 'Delete view Data Tier' });
+      expect(deleteDataBtn).not.toBeDisabled();
+      fireEvent.click(deleteDataBtn);
+      expect(deleteView).toHaveBeenCalledWith('view-2');
+    });
+  });
+
+  describe('MultiSelectBar', () => {
+    it('stays hidden when < 2 nodes selected and triggers actions when 2+ nodes are selected', () => {
+      const wrapSelectionInZone = vi.fn(() => 'zone-group-1');
+      const alignSelectedNodes = vi.fn();
+      const distributeSelectedNodes = vi.fn();
+      const reorderSelection = vi.fn();
+      const deleteSelection = vi.fn();
+
+      useEditorStore.setState({
+        wrapSelectionInZone,
+        alignSelectedNodes,
+        distributeSelectedNodes,
+        reorderSelection,
+        deleteSelection,
+        selection: { nodeIds: ['api-gw'], zoneIds: [], connectorIds: [], textBoxIds: [] }
+      });
+
+      const { container } = render(<MultiSelectBar />);
+      expect(container).toBeEmptyDOMElement();
+
+      act(() => {
+        useEditorStore.setState({
+          selection: {
+            nodeIds: ['api-gw', 'payments-db'],
+            zoneIds: [],
+            connectorIds: [],
+            textBoxIds: []
+          }
+        });
+      });
+
+      expect(screen.getByRole('toolbar', { name: 'Multi-selection actions' })).toBeInTheDocument();
+      expect(screen.getByText('2 selected')).toBeInTheDocument();
+
+      // Distribute disabled when < 3 nodes
+      expect(screen.getByRole('button', { name: 'Distribute X' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Distribute Y' })).toBeDisabled();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Wrap in Zone' }));
+      expect(wrapSelectionInZone).toHaveBeenCalledTimes(1);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Align Iso X' }));
+      expect(alignSelectedNodes).toHaveBeenCalledWith('x');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Align Iso Y' }));
+      expect(alignSelectedNodes).toHaveBeenCalledWith('y');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Bring to Front' }));
+      expect(reorderSelection).toHaveBeenCalledWith('front');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Send to Back' }));
+      expect(reorderSelection).toHaveBeenCalledWith('back');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+      expect(deleteSelection).toHaveBeenCalledTimes(1);
+
+      // Enable distribute when 3+ nodes selected
+      act(() => {
+        useEditorStore.setState({
+          selection: {
+            nodeIds: ['api-gw', 'payments-db', 'worker-1'],
+            zoneIds: [],
+            connectorIds: [],
+            textBoxIds: []
+          }
+        });
+      });
+
+      expect(screen.getByText('3 selected')).toBeInTheDocument();
+      const distX = screen.getByRole('button', { name: 'Distribute X' });
+      const distY = screen.getByRole('button', { name: 'Distribute Y' });
+      expect(distX).not.toBeDisabled();
+      expect(distY).not.toBeDisabled();
+
+      fireEvent.click(distX);
+      fireEvent.click(distY);
+      expect(distributeSelectedNodes).toHaveBeenCalledWith('x');
+      expect(distributeSelectedNodes).toHaveBeenCalledWith('y');
+    });
+  });
+
+  describe('ImportExportPanel', () => {
+    it('invokes clipboard copy helpers and displays inline feedback or errors', async () => {
+      const copySvgSpy = vi
+        .spyOn(exportService, 'copyDiagramSvgToClipboard')
+        .mockResolvedValue('<svg />');
+      const copyPngSpy = vi.spyOn(exportService, 'copyDiagramPngToClipboard').mockResolvedValue();
+
+      render(<ImportExportPanel />);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Copy SVG' }));
+      await waitFor(() => {
+        expect(screen.getByText('Copied SVG')).toBeInTheDocument();
+      });
+      expect(copySvgSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ title: 'Payment Architecture' }),
+        expect.objectContaining({
+          viewId: 'main',
+          theme: 'dark',
+          showGrid: true,
+          projectFlatIcons: true,
+          showNodeDescriptions: true
+        })
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: /Copy PNG/i }));
+      await waitFor(() => {
+        expect(screen.getByText('Copied PNG')).toBeInTheDocument();
+      });
+      expect(copyPngSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ title: 'Payment Architecture' }),
+        expect.objectContaining({
+          viewId: 'main',
+          scale: 2
+        })
+      );
+
+      copyPngSpy.mockRejectedValueOnce(new Error('Clipboard permission denied.'));
+      fireEvent.click(screen.getByRole('button', { name: /Copied PNG/i }));
+      await waitFor(() => {
+        expect(screen.getByRole('alert')).toHaveTextContent('Clipboard permission denied.');
+      });
+    });
+  });
+
+  describe('DiagramsPanel', () => {
+    it('renders all 4 starter templates and calls createFromTemplate on click', async () => {
+      const createFromTemplate = vi.fn().mockResolvedValue(undefined);
+      useEditorStore.setState({ createFromTemplate });
+
+      render(<DiagramsPanel />);
+
+      expect(screen.getByText('Starter Templates')).toBeInTheDocument();
+      for (const template of STARTER_TEMPLATES) {
+        expect(screen.getByText(template.name)).toBeInTheDocument();
+      }
+
+      const k8sBtn = screen.getByRole('button', { name: /Kubernetes Cluster/i });
+      fireEvent.click(k8sBtn);
+
+      await waitFor(() => {
+        expect(createFromTemplate).toHaveBeenCalledWith('kubernetes-cluster');
+      });
+    });
+  });
+
+  describe('CommandPalette', () => {
+    it('includes clipboard copy, view, selection alignment, and starter template commands', async () => {
+      const createView = vi.fn(() => 'view-2');
+      const wrapSelectionInZone = vi.fn(() => 'zone-1');
+      const alignSelectedNodes = vi.fn();
+      const createFromTemplate = vi.fn().mockResolvedValue(undefined);
+
+      useEditorStore.setState({
+        commandPaletteOpen: true,
+        selection: {
+          nodeIds: ['api-gw', 'payments-db'],
+          zoneIds: [],
+          connectorIds: [],
+          textBoxIds: []
+        },
+        createView,
+        wrapSelectionInZone,
+        alignSelectedNodes,
+        createFromTemplate
+      });
+
+      render(<CommandPalette />);
+
+      expect(screen.getByText('Copy SVG to Clipboard')).toBeInTheDocument();
+      expect(screen.getByText('Copy PNG to Clipboard')).toBeInTheDocument();
+      expect(screen.getByText('New View')).toBeInTheDocument();
+      expect(screen.getByText('Wrap Selection in Zone')).toBeInTheDocument();
+      expect(screen.getByText('Align Selected Nodes (Iso X)')).toBeInTheDocument();
+      expect(screen.getByText('Align Selected Nodes (Iso Y)')).toBeInTheDocument();
+      expect(screen.getByText('New from Template: AI / RAG Agent Stack')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByText('Align Selected Nodes (Iso X)'));
+      expect(alignSelectedNodes).toHaveBeenCalledWith('x');
     });
   });
 });

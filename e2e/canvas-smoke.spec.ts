@@ -35,10 +35,10 @@ test.describe('FossFLOW v2 canvas and collapsible sidebar regressions', () => {
   }) => {
     await page.goto('/');
 
-    // Activate Node tool via keyboard shortcut and click canvas
+    // Activate Node tool via keyboard shortcut and click an unoccupied canvas tile
     await page.keyboard.press('n');
     const viewport = page.viewportSize() ?? { width: 1280, height: 720 };
-    await page.mouse.click(Math.round(viewport.width * 0.62), Math.round(viewport.height * 0.45));
+    await page.mouse.click(Math.round(viewport.width * 0.78), Math.round(viewport.height * 0.25));
 
     // Selecting/placing a node reveals the contextual inspector
     await expect(page.getByLabel(/name/i).first()).toBeVisible();
@@ -53,7 +53,7 @@ test.describe('FossFLOW v2 canvas and collapsible sidebar regressions', () => {
     await page.goto('/');
 
     await page.keyboard.press('ControlOrMeta+k');
-    const searchInput = page.getByPlaceholder(/search/i).last();
+    const searchInput = page.getByRole('textbox', { name: /search commands/i });
     await expect(searchInput).toBeVisible();
 
     await searchInput.fill('Light');

@@ -1,13 +1,19 @@
 import {
+  type Connector,
   type Coords,
   DEFAULT_TILE_SIZE,
   getCoreIcon,
   normalizeBounds,
-  type ViewNode
+  type TextBox,
+  type ViewNode,
+  type Zone
 } from '@fossflow/core';
 import type React from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { copyDiagramPngToClipboard, copyDiagramSvgToClipboard } from '@/services/exportService';
+import { getAllCatalogIcons } from '@/services/iconPacks';
 import { useEditorStore } from '@/store/editorStore';
+import { CanvasContextMenu, type CanvasContextMenuState } from './CanvasContextMenu';
 import { CanvasGrid } from './CanvasGrid';
 import { type ConnectorDraft, ConnectorLayer } from './ConnectorLayer';
 import {
@@ -23,6 +29,7 @@ import {
   screenToWorld,
   tileToWorld
 } from './canvasMath';
+import { type InlineEditTarget, InlineLabelEditor } from './InlineLabelEditor';
 import { NodeLayer } from './NodeLayer';
 import { TextBoxLayer } from './TextBoxLayer';
 import { useCanvasKeyboard } from './useCanvasKeyboard';
@@ -53,6 +60,7 @@ interface ConnectorInteractionState {
   downClientX: number;
   downClientY: number;
   isPointerDown: boolean;
+  dragOnly?: boolean;
 }
 
 const DRAG_THRESHOLD_PX = 4;
@@ -71,8 +79,12 @@ export function IsometricCanvas() {
   const [isPanning, setIsPanning] = useState(false);
   const [marqueeRect, setMarqueeRect] = useState<MarqueeRect | null>(null);
   const [hoverTile, setHoverTile] = useState<Coords | null>(null);
+  const [dragDropTile, setDragDropTile] = useState<Coords | null>(null);
   const [zoneDraft, setZoneDraft] = useState<ZoneDraftState | null>(null);
   const [connectorDraft, setConnectorDraft] = useState<ConnectorDraft | null>(null);
+  const [contextMenu, setContextMenu] = useState<CanvasContextMenuState | null>(null);
+  const [inlineEditTarget, setInlineEditTarget] = useState<InlineEditTarget | null>(null);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const panRef = useRef<ActivePanState | null>(null);
   const marqueeRef = useRef<ActiveMarqueeState | null>(null);
@@ -80,6 +92,7 @@ export function IsometricCanvas() {
   const connectorDraftRef = useRef<ConnectorDraft | null>(null);
   const connectorInteractionRef = useRef<ConnectorInteractionState | null>(null);
   const suppressClickRef = useRef(false);
+  const toastTimerRef = useRef<number | null>(null);
 
   const document = useEditorStore((s) => s.document);
   const activeViewId = useEditorStore((s) => s.activeViewId);
@@ -88,6 +101,7 @@ export function IsometricCanvas() {
   const selection = useEditorStore((s) => s.selection);
   const hoveredNodeId = useEditorStore((s) => s.hoveredNodeId);
   const viewport = useEditorStore((s) => s.viewport);
+  const clipboard = useEditorStore((s) => s.clipboard);
   const settings = useEditorStore((s) => s.settings);
 
   const activeView = useMemo(
@@ -118,6 +132,26 @@ export function IsometricCanvas() {
 
   const { isSpacePanning } = useCanvasKeyboard({ onCancelDraft: cancelActiveDrafts });
 
+  // Clear any pending status toast timer on unmount.
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
+
+  const showToast = useCallback((message: string) => {
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    setToastMessage(message);
+    toastTimerRef.current = window.setTimeout(() => {
+      toastTimerRef.current = null;
+      setToastMessage(null);
+    }, 2200);
+  }, []);
+
   // Reset transient drafts and hover ghost whenever the active tool changes.
   useEffect(() => {
     connectorDraftRef.current = null;
@@ -125,6 +159,7 @@ export function IsometricCanvas() {
     zoneDraftRef.current = null;
     setConnectorDraft(null);
     setZoneDraft(null);
+    setContextMenu(null);
     if (tool !== 'node' && tool !== 'zone' && tool !== 'text') {
       setHoverTile(null);
     }
@@ -276,10 +311,452 @@ export function IsometricCanvas() {
         connectorDraftRef.current = null;
         connectorInteractionRef.current = null;
         setConnectorDraft(null);
+      } else if (interaction.dragOnly) {
+        connectorDraftRef.current = null;
+        connectorInteractionRef.current = null;
+        setConnectorDraft(null);
       }
     },
     [commitConnector]
   );
+
+  const handleStartQuickConnect = useCallback(
+    (node: ViewNode, event: React.PointerEvent<SVGGElement>) => {
+      setContextMenu(null);
+      setInlineEditTarget(null);
+      const nextDraft: ConnectorDraft = {
+        sourceNodeId: node.id,
+        sourceTile: { x: node.tile.x, y: node.tile.y },
+        targetWorld: tileToWorld(node.tile, DEFAULT_TILE_SIZE),
+        hoveredTargetNodeId: null
+      };
+      connectorDraftRef.current = nextDraft;
+      connectorInteractionRef.current = {
+        sourceNodeId: node.id,
+        downClientX: event.clientX,
+        downClientY: event.clientY,
+        isPointerDown: true,
+        dragOnly: true
+      };
+      setConnectorDraft(nextDraft);
+    },
+    []
+  );
+
+  const handleConnectFromNode = useCallback(
+    (nodeId: string) => {
+      const viewNode = activeView?.items.find((vi) => vi.id === nodeId);
+      if (!viewNode) return;
+      const nextDraft: ConnectorDraft = {
+        sourceNodeId: viewNode.id,
+        sourceTile: { x: viewNode.tile.x, y: viewNode.tile.y },
+        targetWorld: tileToWorld(viewNode.tile, DEFAULT_TILE_SIZE),
+        hoveredTargetNodeId: null
+      };
+      connectorDraftRef.current = nextDraft;
+      connectorInteractionRef.current = null;
+      setConnectorDraft(nextDraft);
+    },
+    [activeView]
+  );
+
+  const openNodeInlineEdit = useCallback(
+    (nodeId: string) => {
+      if (!activeView) return;
+      const viewNode = activeView.items.find((vi) => vi.id === nodeId);
+      if (!viewNode) return;
+      const item = document.items.find((entry) => entry.id === nodeId);
+      setInlineEditTarget({
+        kind: 'node',
+        id: nodeId,
+        initialValue: item?.name ?? nodeId,
+        tile: { x: viewNode.tile.x, y: viewNode.tile.y },
+        ...(viewNode.labelHeight !== undefined ? { labelHeight: viewNode.labelHeight } : {})
+      });
+    },
+    [activeView, document.items]
+  );
+
+  const openZoneInlineEdit = useCallback(
+    (zoneId: string) => {
+      if (!activeView) return;
+      const zone = activeView.zones.find((z) => z.id === zoneId);
+      if (!zone) return;
+      setInlineEditTarget({
+        kind: 'zone',
+        id: zone.id,
+        initialValue: zone.label ?? '',
+        from: { x: zone.from.x, y: zone.from.y },
+        to: { x: zone.to.x, y: zone.to.y }
+      });
+    },
+    [activeView]
+  );
+
+  const openTextBoxInlineEdit = useCallback(
+    (textBoxId: string) => {
+      if (!activeView) return;
+      const tb = activeView.textBoxes.find((entry) => entry.id === textBoxId);
+      if (!tb) return;
+      setInlineEditTarget({
+        kind: 'textBox',
+        id: tb.id,
+        initialValue: tb.content,
+        tile: { x: tb.tile.x, y: tb.tile.y },
+        fontSize: tb.fontSize
+      });
+    },
+    [activeView]
+  );
+
+  const handleInlineEditCommit = useCallback(
+    (rawValue: string) => {
+      const target = inlineEditTarget;
+      setInlineEditTarget(null);
+      if (!target) return;
+
+      const store = useEditorStore.getState();
+      const view =
+        store.document.views.find((v) => v.id === store.activeViewId) ?? store.document.views[0];
+      if (!view) return;
+
+      const trimmed = rawValue.trim();
+
+      if (target.kind === 'node') {
+        if (!trimmed || trimmed === target.initialValue) return;
+        const viewNode = view.items.find((vi) => vi.id === target.id);
+        if (!viewNode) return;
+        const item = store.document.items.find((entry) => entry.id === target.id);
+        store.executeCommand({
+          type: 'upsertNode',
+          viewId: view.id,
+          id: target.id,
+          name: trimmed,
+          icon: item?.icon ?? 'core:server',
+          ...(item?.description !== undefined ? { description: item.description } : {}),
+          ...(item?.tags !== undefined ? { tags: [...item.tags] } : {}),
+          tile: viewNode.tile,
+          ...(viewNode.labelHeight !== undefined ? { labelHeight: viewNode.labelHeight } : {})
+        });
+        return;
+      }
+
+      if (target.kind === 'zone') {
+        if (trimmed === target.initialValue) return;
+        const zone = view.zones.find((z) => z.id === target.id);
+        if (!zone) return;
+        store.executeCommand({
+          type: 'upsertZone',
+          viewId: view.id,
+          id: zone.id,
+          from: zone.from,
+          to: zone.to,
+          ...(zone.color !== undefined ? { color: zone.color } : {}),
+          label: trimmed
+        });
+        return;
+      }
+
+      if (!trimmed || trimmed === target.initialValue) return;
+      const tb = view.textBoxes.find((entry) => entry.id === target.id);
+      if (!tb) return;
+      store.executeCommand({
+        type: 'upsertTextBox',
+        viewId: view.id,
+        id: tb.id,
+        tile: tb.tile,
+        content: trimmed,
+        fontSize: tb.fontSize,
+        orientation: tb.orientation
+      });
+    },
+    [inlineEditTarget]
+  );
+
+  const handleAddNodeAtTile = useCallback(
+    (rawTile: Coords) => {
+      if (!activeView) return;
+      const store = useEditorStore.getState();
+      const tile = store.findFreeTileNear(rawTile);
+      const catalogIcons = getAllCatalogIcons(store.document.customIcons);
+      const matched = catalogIcons.find((icon) => icon.id === store.activeIconId);
+      const coreIcon = getCoreIcon(store.activeIconId);
+      const customIcon = store.document.customIcons.find((icon) => icon.id === store.activeIconId);
+      const name = matched?.name ?? coreIcon?.name ?? customIcon?.name ?? 'Node';
+      const id = createElementId('node');
+
+      store.executeCommand({
+        type: 'upsertNode',
+        viewId: activeView.id,
+        id,
+        name,
+        icon: store.activeIconId,
+        tile
+      });
+      store.setSelection({
+        nodeIds: [id],
+        zoneIds: [],
+        connectorIds: [],
+        textBoxIds: []
+      });
+    },
+    [activeView]
+  );
+
+  const handleAddTextBoxAtTile = useCallback(
+    (tile: Coords) => {
+      if (!activeView) return;
+      const store = useEditorStore.getState();
+      const id = createElementId('text');
+      store.executeCommand({
+        type: 'upsertTextBox',
+        viewId: activeView.id,
+        id,
+        tile,
+        content: 'Text',
+        fontSize: 16,
+        orientation: 'X'
+      });
+      store.setSelection({
+        nodeIds: [],
+        zoneIds: [],
+        connectorIds: [],
+        textBoxIds: [id]
+      });
+      setInlineEditTarget({
+        kind: 'textBox',
+        id,
+        initialValue: 'Text',
+        tile,
+        fontSize: 16
+      });
+    },
+    [activeView]
+  );
+
+  const handleCopySvg = useCallback(() => {
+    void copyDiagramSvgToClipboard(useEditorStore.getState().document)
+      .then(() => {
+        showToast('SVG copied to clipboard.');
+      })
+      .catch((error) => {
+        const message = error instanceof Error ? error.message : 'Failed to copy SVG.';
+        useEditorStore.getState().setServerState({ lastError: message });
+      });
+  }, [showToast]);
+
+  const handleCopyPng = useCallback(() => {
+    void copyDiagramPngToClipboard(useEditorStore.getState().document)
+      .then(() => {
+        showToast('PNG copied to clipboard.');
+      })
+      .catch((error) => {
+        const message = error instanceof Error ? error.message : 'Failed to copy PNG.';
+        useEditorStore.getState().setServerState({ lastError: message });
+      });
+  }, [showToast]);
+
+  const handleNodeContextMenu = useCallback(
+    (viewNode: ViewNode, event: React.MouseEvent<SVGGElement>) => {
+      const store = useEditorStore.getState();
+      if (!store.selection.nodeIds.includes(viewNode.id)) {
+        store.setSelection({
+          nodeIds: [viewNode.id],
+          zoneIds: [],
+          connectorIds: [],
+          textBoxIds: []
+        });
+      }
+      setContextMenu({
+        clientX: event.clientX,
+        clientY: event.clientY,
+        target: { kind: 'node', nodeId: viewNode.id }
+      });
+    },
+    []
+  );
+
+  const handleZoneContextMenu = useCallback(
+    (zone: Zone, event: React.MouseEvent<SVGPolygonElement>) => {
+      const store = useEditorStore.getState();
+      if (!store.selection.zoneIds.includes(zone.id)) {
+        store.setSelection({
+          nodeIds: [],
+          zoneIds: [zone.id],
+          connectorIds: [],
+          textBoxIds: []
+        });
+      }
+      setContextMenu({
+        clientX: event.clientX,
+        clientY: event.clientY,
+        target: { kind: 'zone', zoneId: zone.id }
+      });
+    },
+    []
+  );
+
+  const handleConnectorContextMenu = useCallback(
+    (connector: Connector, event: React.MouseEvent<SVGGElement>) => {
+      const store = useEditorStore.getState();
+      if (!store.selection.connectorIds.includes(connector.id)) {
+        store.setSelection({
+          nodeIds: [],
+          zoneIds: [],
+          connectorIds: [connector.id],
+          textBoxIds: []
+        });
+      }
+      setContextMenu({
+        clientX: event.clientX,
+        clientY: event.clientY,
+        target: { kind: 'connector', connectorId: connector.id }
+      });
+    },
+    []
+  );
+
+  const handleTextBoxContextMenu = useCallback(
+    (textBox: TextBox, event: React.MouseEvent<SVGGElement>) => {
+      const store = useEditorStore.getState();
+      if (!store.selection.textBoxIds.includes(textBox.id)) {
+        store.setSelection({
+          nodeIds: [],
+          zoneIds: [],
+          connectorIds: [],
+          textBoxIds: [textBox.id]
+        });
+      }
+      setContextMenu({
+        clientX: event.clientX,
+        clientY: event.clientY,
+        target: { kind: 'textBox', textBoxId: textBox.id }
+      });
+    },
+    []
+  );
+
+  const handleCanvasContextMenu = (event: React.MouseEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    const store = useEditorStore.getState();
+    const tile = screenToTile(
+      { x: event.clientX, y: event.clientY },
+      getCanvasRect(),
+      store.viewport,
+      DEFAULT_TILE_SIZE
+    );
+    setContextMenu({
+      clientX: event.clientX,
+      clientY: event.clientY,
+      target: { kind: 'canvas', tile }
+    });
+  };
+
+  const handleCanvasDragOver = (event: React.DragEvent<HTMLDivElement>) => {
+    const types = Array.from(event.dataTransfer?.types ?? []);
+    const isFileOnlyDrag =
+      types.includes('Files') &&
+      !types.includes('application/x-fossflow-icon') &&
+      !types.includes('text/plain');
+    if (isFileOnlyDrag) {
+      return;
+    }
+
+    event.preventDefault();
+    if (event.dataTransfer) {
+      event.dataTransfer.dropEffect = 'copy';
+    }
+
+    const store = useEditorStore.getState();
+    const rect = getCanvasRect();
+    const clientX = Number.isFinite(event.clientX) ? event.clientX : rect.left + rect.width / 2;
+    const clientY = Number.isFinite(event.clientY) ? event.clientY : rect.top + rect.height / 2;
+    const rawTile = screenToTile(
+      { x: clientX, y: clientY },
+      rect,
+      store.viewport,
+      DEFAULT_TILE_SIZE
+    );
+    const freeTile = store.findFreeTileNear(rawTile);
+    setDragDropTile((prev) =>
+      prev && prev.x === freeTile.x && prev.y === freeTile.y ? prev : freeTile
+    );
+  };
+
+  const handleCanvasDragLeave = (event: React.DragEvent<HTMLDivElement>) => {
+    if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) {
+      return;
+    }
+    setDragDropTile(null);
+  };
+
+  const handleCanvasDrop = (event: React.DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    setDragDropTile(null);
+
+    if (!activeView) return;
+
+    const customPayload = event.dataTransfer?.getData('application/x-fossflow-icon')?.trim() ?? '';
+    const plainPayload = event.dataTransfer?.getData('text/plain')?.trim() ?? '';
+    const store = useEditorStore.getState();
+    const catalogIcons = getAllCatalogIcons(store.document.customIcons);
+
+    const matchedIcon =
+      (customPayload ? catalogIcons.find((icon) => icon.id === customPayload) : undefined) ??
+      (plainPayload ? catalogIcons.find((icon) => icon.id === plainPayload) : undefined);
+
+    if (!matchedIcon) {
+      return;
+    }
+
+    const rect = getCanvasRect();
+    const clientX = Number.isFinite(event.clientX) ? event.clientX : rect.left + rect.width / 2;
+    const clientY = Number.isFinite(event.clientY) ? event.clientY : rect.top + rect.height / 2;
+    const rawTile = screenToTile(
+      { x: clientX, y: clientY },
+      rect,
+      store.viewport,
+      DEFAULT_TILE_SIZE
+    );
+    const tile = store.findFreeTileNear(rawTile);
+    const nodeId = createElementId('node');
+
+    const commands: Parameters<typeof store.executeCommands>[0] = [];
+    if (
+      matchedIcon.url &&
+      matchedIcon.packId !== 'core' &&
+      !store.document.customIcons.some((existing) => existing.id === matchedIcon.id)
+    ) {
+      commands.push({
+        type: 'upsertCustomIcon',
+        icon: {
+          id: matchedIcon.id,
+          name: matchedIcon.name,
+          url: matchedIcon.url,
+          collection: matchedIcon.packId,
+          isIsometric: matchedIcon.isIsometric ?? true
+        }
+      });
+    }
+
+    commands.push({
+      type: 'upsertNode',
+      viewId: activeView.id,
+      id: nodeId,
+      name: matchedIcon.name,
+      icon: matchedIcon.id,
+      tile
+    });
+
+    store.executeCommands(commands);
+    store.setSelection({
+      nodeIds: [nodeId],
+      zoneIds: [],
+      connectorIds: [],
+      textBoxIds: []
+    });
+    store.setActiveIconId(matchedIcon.id);
+  };
 
   const handleCanvasPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
     if (!activeView) return;
@@ -312,6 +789,13 @@ export function IsometricCanvas() {
     if (!isLeftButton) return;
 
     if (tool === 'select') {
+      if (connectorDraftRef.current) {
+        // Clicking empty canvas cancels an active click-mode connector draft (e.g. from context menu).
+        connectorDraftRef.current = null;
+        connectorInteractionRef.current = null;
+        setConnectorDraft(null);
+        return;
+      }
       const targetEl = event.target instanceof Element ? event.target : null;
       const startedOnElement = Boolean(
         targetEl?.closest('[data-zone-id], [data-node-id], [data-connector-id], [data-textbox-id]')
@@ -576,8 +1060,15 @@ export function IsometricCanvas() {
         event.clientX - interaction.downClientX,
         event.clientY - interaction.downClientY
       );
-      // If user dragged far from the source node and released on empty space, cancel the draft.
-      if (draggedDistance > 16) {
+      if (store.hoveredNodeId && store.hoveredNodeId !== interaction.sourceNodeId) {
+        commitConnector(interaction.sourceNodeId, store.hoveredNodeId);
+        connectorDraftRef.current = null;
+        connectorInteractionRef.current = null;
+        setConnectorDraft(null);
+        return;
+      }
+      // Quick-connect drags or far drags released on empty space cancel the draft cleanly.
+      if (interaction.dragOnly || draggedDistance > 16) {
         connectorDraftRef.current = null;
         connectorInteractionRef.current = null;
         setConnectorDraft(null);
@@ -614,14 +1105,25 @@ export function IsometricCanvas() {
   const hoverDiamondPoints = hoverTile
     ? formatSvgPoints(getIsoDiamondPoints(hoverTile, hoverTile, DEFAULT_TILE_SIZE))
     : null;
+  const dragDropDiamondPoints = dragDropTile
+    ? formatSvgPoints(getIsoDiamondPoints(dragDropTile, dragDropTile, DEFAULT_TILE_SIZE))
+    : null;
   const zoneDraftPoints = zoneDraft
     ? formatSvgPoints(
         getIsoDiamondPoints(zoneDraft.startTile, zoneDraft.currentTile, DEFAULT_TILE_SIZE)
       )
     : null;
   const ghostIconAccent = getCoreIcon(activeIconId)?.accentColor ?? 'var(--accent)';
+  const effectiveConnectorDraft = useMemo<ConnectorDraft | null>(() => {
+    if (!connectorDraft) return null;
+    return {
+      ...connectorDraft,
+      hoveredTargetNodeId: hoveredNodeId ?? connectorDraft.hoveredTargetNodeId
+    };
+  }, [connectorDraft, hoveredNodeId]);
 
   return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: Canvas wrapper delegates pointer/context/drop gestures while inner SVG carries role="application".
     <div
       ref={containerRef}
       className={`w-full h-full relative overflow-hidden select-none ${cursorClass}`}
@@ -632,6 +1134,10 @@ export function IsometricCanvas() {
       onPointerUp={handleCanvasPointerUp}
       onPointerCancel={handleCanvasPointerUp}
       onPointerLeave={handleCanvasPointerLeave}
+      onContextMenu={handleCanvasContextMenu}
+      onDragOver={handleCanvasDragOver}
+      onDragLeave={handleCanvasDragLeave}
+      onDrop={handleCanvasDrop}
       onAuxClick={(event) => {
         if (event.button === 1) {
           event.preventDefault();
@@ -666,6 +1172,8 @@ export function IsometricCanvas() {
               getCanvasRect={getCanvasRect}
               shouldSuppressClick={shouldSuppressClick}
               isSpacePanning={isSpacePanning}
+              onZoneDoubleClick={(zone) => openZoneInlineEdit(zone.id)}
+              onZoneContextMenu={handleZoneContextMenu}
               tileSize={DEFAULT_TILE_SIZE}
             />
 
@@ -688,10 +1196,26 @@ export function IsometricCanvas() {
               colorMap={colorMap}
               tool={tool}
               selectedConnectorIds={selection.connectorIds}
-              connectorDraft={connectorDraft}
+              connectorDraft={effectiveConnectorDraft}
               isSpacePanning={isSpacePanning}
+              onConnectorContextMenu={handleConnectorContextMenu}
               tileSize={DEFAULT_TILE_SIZE}
             />
+
+            {/* Drag-and-drop icon ghost tile highlight */}
+            {dragDropDiamondPoints && (
+              <polygon
+                points={dragDropDiamondPoints}
+                fill="var(--accent)"
+                fillOpacity={0.24}
+                stroke="var(--accent)"
+                strokeWidth={2}
+                strokeDasharray="5 3"
+                strokeLinejoin="round"
+                pointerEvents="none"
+                data-drag-ghost-tile="true"
+              />
+            )}
 
             {/* Hover tile preview ghost for placement tools */}
             {hoverDiamondPoints &&
@@ -731,11 +1255,14 @@ export function IsometricCanvas() {
               tool={tool}
               selectedNodeIds={selection.nodeIds}
               hoveredNodeId={hoveredNodeId}
-              connectorDraft={connectorDraft}
+              connectorDraft={effectiveConnectorDraft}
               getCanvasRect={getCanvasRect}
               isSpacePanning={isSpacePanning}
               onConnectorNodePointerDown={handleConnectorNodePointerDown}
               onConnectorNodePointerUp={handleConnectorNodePointerUp}
+              onNodeDoubleClick={(viewNode) => openNodeInlineEdit(viewNode.id)}
+              onNodeContextMenu={handleNodeContextMenu}
+              onStartQuickConnect={handleStartQuickConnect}
               tileSize={DEFAULT_TILE_SIZE}
               projectFlatIcons={settings.projectFlatIcons}
               showNodeDescriptions={settings.showNodeDescriptions}
@@ -748,6 +1275,8 @@ export function IsometricCanvas() {
               selectedTextBoxIds={selection.textBoxIds}
               getCanvasRect={getCanvasRect}
               isSpacePanning={isSpacePanning}
+              onTextBoxDoubleClick={(tb) => openTextBoxInlineEdit(tb.id)}
+              onTextBoxContextMenu={handleTextBoxContextMenu}
               tileSize={DEFAULT_TILE_SIZE}
             />
           </g>
@@ -767,6 +1296,50 @@ export function IsometricCanvas() {
             backgroundColor: 'var(--accent-soft)'
           }}
         />
+      )}
+
+      {inlineEditTarget && (
+        <InlineLabelEditor
+          key={`${inlineEditTarget.kind}:${inlineEditTarget.id}`}
+          target={inlineEditTarget}
+          viewport={viewport}
+          canvasSize={canvasSize}
+          tileSize={DEFAULT_TILE_SIZE}
+          onCommit={handleInlineEditCommit}
+          onCancel={() => setInlineEditTarget(null)}
+        />
+      )}
+
+      {contextMenu && (
+        <CanvasContextMenu
+          state={contextMenu}
+          selection={selection}
+          hasClipboard={clipboard !== null}
+          onClose={() => setContextMenu(null)}
+          onRenameNode={openNodeInlineEdit}
+          onConnectFromNode={handleConnectFromNode}
+          onRenameZone={openZoneInlineEdit}
+          onEditTextBox={openTextBoxInlineEdit}
+          onAddNodeAtTile={handleAddNodeAtTile}
+          onAddTextBoxAtTile={handleAddTextBoxAtTile}
+          onCopySvg={handleCopySvg}
+          onCopyPng={handleCopyPng}
+          onZoomToFit={() => {
+            const rect = getCanvasRect();
+            useEditorStore.getState().zoomToFit(rect.width, rect.height);
+          }}
+        />
+      )}
+
+      {toastMessage && (
+        <div
+          role="status"
+          aria-live="polite"
+          data-testid="canvas-status-toast"
+          className="pointer-events-none absolute bottom-16 left-1/2 z-40 -translate-x-1/2 rounded-full border border-[var(--border-strong)] bg-[var(--surface-elevated)] px-3.5 py-1.5 text-xs font-medium text-[var(--text-primary)] shadow-lg backdrop-blur-md"
+        >
+          {toastMessage}
+        </div>
       )}
     </div>
   );

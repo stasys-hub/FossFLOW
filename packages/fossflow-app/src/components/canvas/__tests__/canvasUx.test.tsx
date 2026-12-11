@@ -1,0 +1,422 @@
+import { createEmptyDiagram, type DiagramDocument } from '@fossflow/core';
+import { cleanup, createEvent, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { IconsPanel } from '@/components/sidebar/panels/IconsPanel';
+import { useEditorStore } from '@/store/editorStore';
+import { IsometricCanvas } from '../IsometricCanvas';
+
+const buildTestDocument = (): DiagramDocument => {
+  const base = createEmptyDiagram('Canvas UX Test', 'canvas-ux');
+  return {
+    ...base,
+    items: [
+      {
+        id: 'node-a',
+        name: 'API Gateway',
+        icon: 'core:gateway',
+        description: 'Edge ingress',
+        tags: ['edge']
+      },
+      {
+        id: 'node-b',
+        name: 'App Server',
+        icon: 'core:server'
+      }
+    ],
+    views: [
+      {
+        id: 'main',
+        name: 'Main',
+        items: [
+          { id: 'node-a', tile: { x: 0, y: 0 }, labelHeight: 16 },
+          { id: 'node-b', tile: { x: 2, y: 0 } }
+        ],
+        zones: [
+          {
+            id: 'zone-1',
+            from: { x: -1, y: -1 },
+            to: { x: 3, y: 2 },
+            color: 'blue',
+            label: 'Core VPC'
+          }
+        ],
+        connectors: [],
+        textBoxes: [
+          {
+            id: 'tb-1',
+            tile: { x: 0, y: 2 },
+            content: 'Cluster Note',
+            fontSize: 16,
+            orientation: 'X'
+          }
+        ]
+      }
+    ]
+  };
+};
+
+const createMockDataTransfer = (seed: Record<string, string> = {}) => {
+  const store = new Map<string, string>(Object.entries(seed));
+  return {
+    effectAllowed: 'uninitialized',
+    dropEffect: 'none',
+    get types() {
+      return Array.from(store.keys());
+    },
+    setData: (type: string, value: string) => {
+      store.set(type, value);
+    },
+    getData: (type: string) => store.get(type) ?? ''
+  };
+};
+
+// jsdom omits DragEvent mouse coordinates from plain Event, so attach clientX/clientY explicitly.
+const fireDragEvent = (
+  element: Element,
+  type: 'dragOver' | 'drop',
+  options: {
+    clientX: number;
+    clientY: number;
+    dataTransfer: ReturnType<typeof createMockDataTransfer>;
+  }
+) => {
+  const event = createEvent[type](element, { dataTransfer: options.dataTransfer });
+  Object.defineProperty(event, 'clientX', { value: options.clientX });
+  Object.defineProperty(event, 'clientY', { value: options.clientY });
+  fireEvent(element, event);
+};
+
+describe('Wave 3A Canvas Interactive UX', () => {
+  const initialSnapshot = useEditorStore.getState();
+
+  beforeEach(() => {
+    useEditorStore.setState({
+      ...initialSnapshot,
+      diagramId: 'canvas-ux',
+      revision: 1,
+      document: buildTestDocument(),
+      activeViewId: 'main',
+      past: [],
+      future: [],
+      dirty: false,
+      tool: 'select',
+      activeIconId: 'core:server',
+      selection: { nodeIds: [], zoneIds: [], connectorIds: [], textBoxIds: [] },
+      hoveredNodeId: null,
+      viewport: { panX: 0, panY: 0, zoom: 1 },
+      clipboard: null,
+      activePanel: 'icons',
+      commandPaletteOpen: false,
+      shortcutsOpen: false,
+      lastError: null
+    });
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  describe('Drag-and-drop icons from IconsPanel onto IsometricCanvas', () => {
+    it('drags an icon from IconsPanel, previews ghost tile on dragOver, and places a node on drop', () => {
+      render(
+        <div className="flex h-[800px] w-[1400px]">
+          <IconsPanel />
+          <IsometricCanvas />
+        </div>
+      );
+
+      const dbTile = screen.getByTitle('Database');
+      expect(dbTile).toHaveAttribute('draggable', 'true');
+
+      const dataTransfer = createMockDataTransfer();
+      fireEvent.dragStart(dbTile, { dataTransfer });
+
+      expect(dataTransfer.getData('application/x-fossflow-icon')).toBe('core:database');
+      expect(dataTransfer.getData('text/plain')).toBe('core:database');
+      expect(dataTransfer.effectAllowed).toBe('copy');
+
+      const canvas = screen.getByTestId('isometric-canvas');
+      // (600, 500) maps to tile (2, 2) in default 1200x800 canvas with pan=(0,0), zoom=1.
+      fireDragEvent(canvas, 'dragOver', { clientX: 600, clientY: 500, dataTransfer });
+      expect(dataTransfer.dropEffect).toBe('copy');
+      expect(canvas.querySelector('[data-drag-ghost-tile="true"]')).toBeInTheDocument();
+
+      fireDragEvent(canvas, 'drop', { clientX: 600, clientY: 500, dataTransfer });
+
+      expect(canvas.querySelector('[data-drag-ghost-tile="true"]')).not.toBeInTheDocument();
+
+      const state = useEditorStore.getState();
+      const view = state.document.views[0];
+      expect(view?.items).toHaveLength(3);
+
+      const droppedViewNode = view?.items.find((vi) => vi.tile.x === 2 && vi.tile.y === 2);
+      expect(droppedViewNode).toBeDefined();
+
+      const droppedItem = state.document.items.find((item) => item.id === droppedViewNode?.id);
+      expect(droppedItem?.name).toBe('Database');
+      expect(droppedItem?.icon).toBe('core:database');
+      expect(state.selection.nodeIds).toEqual([droppedViewNode?.id]);
+      expect(state.activeIconId).toBe('core:database');
+    });
+
+    it('snaps dropped icon to nearest free tile when target tile is occupied', () => {
+      render(<IsometricCanvas />);
+      const canvas = screen.getByTestId('isometric-canvas');
+      const dataTransfer = createMockDataTransfer({
+        'application/x-fossflow-icon': 'core:cache',
+        'text/plain': 'core:cache'
+      });
+
+      // (600, 400) maps to tile (0, 0), which is already occupied by node-a.
+      fireDragEvent(canvas, 'drop', { clientX: 600, clientY: 400, dataTransfer });
+
+      const view = useEditorStore.getState().document.views[0];
+      expect(view?.items).toHaveLength(3);
+      const added = view?.items.find((vi) => vi.id !== 'node-a' && vi.id !== 'node-b');
+      expect(added).toBeDefined();
+      expect(added?.tile).not.toEqual({ x: 0, y: 0 });
+    });
+  });
+
+  describe('Right-click context menu', () => {
+    it('opens empty canvas context menu and executes Add Node Here', () => {
+      render(<IsometricCanvas />);
+      const canvas = screen.getByTestId('isometric-canvas');
+
+      fireEvent.contextMenu(canvas, { clientX: 600, clientY: 500 });
+      const menu = screen.getByRole('menu');
+      expect(menu).toBeInTheDocument();
+
+      const pasteItem = screen.getByRole('menuitem', { name: /Paste/i });
+      expect(pasteItem).toBeDisabled();
+
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Add Node Here' }));
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+
+      const view = useEditorStore.getState().document.views[0];
+      expect(view?.items).toHaveLength(3);
+      expect(view?.items.some((vi) => vi.tile.x === 2 && vi.tile.y === 2)).toBe(true);
+    });
+
+    it('opens node context menu, duplicates node, and deletes node', () => {
+      render(<IsometricCanvas />);
+      const canvas = screen.getByTestId('isometric-canvas');
+      const nodeEl = canvas.querySelector('[data-node-id="node-a"]');
+      expect(nodeEl).not.toBeNull();
+
+      fireEvent.contextMenu(nodeEl as Element, { clientX: 610, clientY: 410 });
+      expect(screen.getByRole('menuitem', { name: /Rename/i })).toBeInTheDocument();
+      expect(screen.getByRole('menuitem', { name: 'Connect from here' })).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('menuitem', { name: /Duplicate/i }));
+      expect(useEditorStore.getState().document.views[0]?.items).toHaveLength(3);
+
+      // Right-click node-b and delete it.
+      const nodeB = canvas.querySelector('[data-node-id="node-b"]');
+      fireEvent.contextMenu(nodeB as Element, { clientX: 700, clientY: 450 });
+      fireEvent.click(screen.getByRole('menuitem', { name: /Delete/i }));
+      expect(
+        useEditorStore.getState().document.views[0]?.items.some((vi) => vi.id === 'node-b')
+      ).toBe(false);
+    });
+
+    it('preserves multi-selection on right-click and executes Wrap in Zone', () => {
+      useEditorStore.getState().setSelection({
+        nodeIds: ['node-a', 'node-b'],
+        zoneIds: [],
+        connectorIds: [],
+        textBoxIds: []
+      });
+
+      render(<IsometricCanvas />);
+      const canvas = screen.getByTestId('isometric-canvas');
+      const nodeEl = canvas.querySelector('[data-node-id="node-a"]');
+      expect(nodeEl).not.toBeNull();
+
+      fireEvent.contextMenu(nodeEl as Element, { clientX: 605, clientY: 405 });
+      expect(useEditorStore.getState().selection.nodeIds).toEqual(['node-a', 'node-b']);
+      expect(screen.getByRole('menuitem', { name: 'Wrap in Zone' })).toBeInTheDocument();
+      expect(screen.getByRole('menuitem', { name: 'Align Iso X' })).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Wrap in Zone' }));
+      const zones = useEditorStore.getState().document.views[0]?.zones ?? [];
+      expect(zones).toHaveLength(2);
+    });
+
+    it('dismisses context menu on Escape', () => {
+      render(<IsometricCanvas />);
+      const canvas = screen.getByTestId('isometric-canvas');
+      fireEvent.contextMenu(canvas, { clientX: 600, clientY: 500 });
+      expect(screen.getByRole('menu')).toBeInTheDocument();
+
+      fireEvent.keyDown(window, { key: 'Escape' });
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    });
+
+    it('supports Connect from here, Rename, Add Text Box Here, and Copy SVG toast from context menu', async () => {
+      const writeText = vi.fn().mockResolvedValue(undefined);
+      Object.defineProperty(navigator, 'clipboard', {
+        value: { writeText },
+        configurable: true
+      });
+
+      render(<IsometricCanvas />);
+      const canvas = screen.getByTestId('isometric-canvas');
+      const nodeA = canvas.querySelector('[data-node-id="node-a"]') as Element;
+      const nodeB = canvas.querySelector('[data-node-id="node-b"]') as Element;
+
+      // Connect from here (click-target mode) -> click nodeB
+      fireEvent.contextMenu(nodeA, { clientX: 600, clientY: 400 });
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Connect from here' }));
+      expect(canvas.querySelector('[data-connector-draft="true"]')).toBeInTheDocument();
+      fireEvent.pointerDown(nodeB, { button: 0, clientX: 700, clientY: 450 });
+      expect(useEditorStore.getState().document.views[0]?.connectors).toHaveLength(1);
+
+      // Connector context menu
+      const connEl = canvas.querySelector('[data-connector-id]') as Element;
+      fireEvent.contextMenu(connEl, { clientX: 650, clientY: 425 });
+      expect(screen.getByRole('menuitem', { name: 'Bring to Front' })).toBeInTheDocument();
+      expect(screen.getByRole('menuitem', { name: 'Send to Back' })).toBeInTheDocument();
+      fireEvent.keyDown(window, { key: 'Escape' });
+
+      // Add Text Box Here -> places textbox and opens InlineLabelEditor immediately
+      fireEvent.contextMenu(canvas, { clientX: 600, clientY: 500 });
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Add Text Box Here' }));
+      const tbInput = screen.getByTestId('inline-label-editor') as HTMLInputElement;
+      fireEvent.change(tbInput, { target: { value: 'New Callout' } });
+      fireEvent.keyDown(tbInput, { key: 'Enter' });
+      expect(useEditorStore.getState().document.views[0]?.textBoxes).toHaveLength(2);
+      expect(
+        useEditorStore
+          .getState()
+          .document.views[0]?.textBoxes.some((tb) => tb.content === 'New Callout')
+      ).toBe(true);
+
+      // Copy SVG to Clipboard -> shows status toast
+      fireEvent.contextMenu(canvas, { clientX: 600, clientY: 500 });
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Copy SVG to Clipboard' }));
+      expect(writeText).toHaveBeenCalledTimes(1);
+      expect(await screen.findByTestId('canvas-status-toast')).toHaveTextContent(
+        'SVG copied to clipboard.'
+      );
+    });
+  });
+
+  describe('Double-click inline label editing', () => {
+    it('edits node label on double-click + Enter while preserving metadata, and cancels on Escape', () => {
+      render(<IsometricCanvas />);
+      const canvas = screen.getByTestId('isometric-canvas');
+      const nodeEl = canvas.querySelector('[data-node-id="node-a"]');
+      expect(nodeEl).not.toBeNull();
+
+      // Open editor and cancel with Escape -> no mutation.
+      fireEvent.doubleClick(nodeEl as Element);
+      const cancelInput = screen.getByTestId('inline-label-editor') as HTMLInputElement;
+      expect(cancelInput.value).toBe('API Gateway');
+      fireEvent.change(cancelInput, { target: { value: 'Should Revert' } });
+      fireEvent.keyDown(cancelInput, { key: 'Escape' });
+
+      expect(screen.queryByTestId('inline-label-editor')).not.toBeInTheDocument();
+      expect(
+        useEditorStore.getState().document.items.find((item) => item.id === 'node-a')?.name
+      ).toBe('API Gateway');
+
+      // Re-open, type including Delete/c keys (should not trigger canvas shortcuts), and commit via Enter.
+      fireEvent.doubleClick(nodeEl as Element);
+      const commitInput = screen.getByTestId('inline-label-editor') as HTMLInputElement;
+      fireEvent.keyDown(commitInput, { key: 'Delete' });
+      fireEvent.keyDown(commitInput, { key: 'c' });
+      expect(useEditorStore.getState().tool).toBe('select');
+
+      fireEvent.change(commitInput, { target: { value: 'Edge Proxy' } });
+      fireEvent.keyDown(commitInput, { key: 'Enter' });
+
+      expect(screen.queryByTestId('inline-label-editor')).not.toBeInTheDocument();
+      const updatedItem = useEditorStore
+        .getState()
+        .document.items.find((item) => item.id === 'node-a');
+      const updatedViewNode = useEditorStore
+        .getState()
+        .document.views[0]?.items.find((vi) => vi.id === 'node-a');
+      expect(updatedItem?.name).toBe('Edge Proxy');
+      expect(updatedItem?.icon).toBe('core:gateway');
+      expect(updatedItem?.description).toBe('Edge ingress');
+      expect(updatedItem?.tags).toEqual(['edge']);
+      expect(updatedViewNode?.labelHeight).toBe(16);
+    });
+
+    it('edits zone and textBox labels inline via double-click', () => {
+      render(<IsometricCanvas />);
+      const canvas = screen.getByTestId('isometric-canvas');
+
+      const zonePoly = canvas.querySelector('polygon[data-zone-id="zone-1"]');
+      expect(zonePoly).not.toBeNull();
+      fireEvent.doubleClick(zonePoly as Element);
+      const zoneInput = screen.getByTestId('inline-label-editor');
+      fireEvent.change(zoneInput, { target: { value: 'DMZ Subnet' } });
+      fireEvent.keyDown(zoneInput, { key: 'Enter' });
+      expect(
+        useEditorStore.getState().document.views[0]?.zones.find((z) => z.id === 'zone-1')?.label
+      ).toBe('DMZ Subnet');
+
+      const tbEl = canvas.querySelector('[data-textbox-id="tb-1"]');
+      expect(tbEl).not.toBeNull();
+      fireEvent.doubleClick(tbEl as Element);
+      const tbInput = screen.getByTestId('inline-label-editor');
+      fireEvent.change(tbInput, { target: { value: 'Updated Note' } });
+      fireEvent.keyDown(tbInput, { key: 'Enter' });
+      expect(
+        useEditorStore.getState().document.views[0]?.textBoxes.find((tb) => tb.id === 'tb-1')
+          ?.content
+      ).toBe('Updated Note');
+    });
+  });
+
+  describe('Quick-connect handles on node hover/selection', () => {
+    it('shows quick-connect handle on node hover and creates a connector on drag-release over target node', () => {
+      render(<IsometricCanvas />);
+      const canvas = screen.getByTestId('isometric-canvas');
+      const sourceNode = canvas.querySelector('[data-node-id="node-a"]');
+      const targetNode = canvas.querySelector('[data-node-id="node-b"]');
+      expect(sourceNode).not.toBeNull();
+      expect(targetNode).not.toBeNull();
+
+      fireEvent.pointerEnter(sourceNode as Element);
+      const handle = screen.getByTestId('quick-connect-handle-node-a');
+      expect(handle).toHaveAttribute('aria-label', 'Connect from API Gateway');
+
+      fireEvent.pointerDown(handle, { button: 0, clientX: 630, clientY: 390 });
+      fireEvent.pointerMove(canvas, { clientX: 700, clientY: 450 });
+      expect(canvas.querySelector('[data-connector-draft="true"]')).toBeInTheDocument();
+
+      fireEvent.pointerUp(targetNode as Element, { button: 0, clientX: 700, clientY: 450 });
+
+      const state = useEditorStore.getState();
+      expect(state.tool).toBe('select');
+      expect(canvas.querySelector('[data-connector-draft="true"]')).not.toBeInTheDocument();
+      const connectors = state.document.views[0]?.connectors ?? [];
+      expect(connectors).toHaveLength(1);
+      expect(connectors[0]?.anchors[0]?.ref.item).toBe('node-a');
+      expect(connectors[0]?.anchors[1]?.ref.item).toBe('node-b');
+    });
+
+    it('cancels quick-connect cleanly when released on empty canvas space', () => {
+      render(<IsometricCanvas />);
+      const canvas = screen.getByTestId('isometric-canvas');
+      const sourceNode = canvas.querySelector('[data-node-id="node-a"]');
+      expect(sourceNode).not.toBeNull();
+
+      fireEvent.pointerEnter(sourceNode as Element);
+      const handle = screen.getByTestId('quick-connect-handle-node-a');
+
+      fireEvent.pointerDown(handle, { button: 0, clientX: 630, clientY: 390 });
+      fireEvent.pointerMove(canvas, { clientX: 900, clientY: 700 });
+      fireEvent.pointerLeave(sourceNode as Element);
+      fireEvent.pointerUp(canvas, { button: 0, clientX: 900, clientY: 700 });
+
+      expect(useEditorStore.getState().document.views[0]?.connectors).toHaveLength(0);
+      expect(canvas.querySelector('[data-connector-draft="true"]')).not.toBeInTheDocument();
+    });
+  });
+});

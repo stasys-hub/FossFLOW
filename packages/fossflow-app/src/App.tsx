@@ -1,32 +1,46 @@
-import { useEffect } from 'react';
+import { STARTER_TEMPLATES } from '@fossflow/core';
+import { Box, LayoutTemplate, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { IsometricCanvas } from '@/components/canvas/IsometricCanvas';
 import { CommandPalette } from '@/components/hud/CommandPalette';
 import { FloatingToolDock } from '@/components/hud/FloatingToolDock';
+import { MultiSelectBar } from '@/components/hud/MultiSelectBar';
 import { RightInspector } from '@/components/hud/RightInspector';
 import { ShortcutsDialog } from '@/components/hud/ShortcutsDialog';
+import { ViewTabsBar } from '@/components/hud/ViewTabsBar';
 import { ZoomPill } from '@/components/hud/ZoomPill';
 import { CollapsibleSidebar } from '@/components/sidebar/CollapsibleSidebar';
 import { SidebarDrawer } from '@/components/sidebar/SidebarDrawer';
-import { TooltipProvider } from '@/components/ui/primitives';
+import { Badge, Button, TooltipProvider } from '@/components/ui/primitives';
+import { cn } from '@/lib/cn';
 import { useEditorStore } from '@/store/editorStore';
 
 /**
  * Root FossFLOW studio workspace combining the full-bleed isometric canvas
- * with the floating collapsible left sidebar, contextual inspector, and tool dock.
+ * with the floating collapsible left sidebar, multi-view tabs, contextual inspector,
+ * multi-select bar, and tool dock.
  */
 export default function App() {
   const theme = useEditorStore((s) => s.settings.theme);
   const dirty = useEditorStore((s) => s.dirty);
   const lastError = useEditorStore((s) => s.lastError);
+  const diagramId = useEditorStore((s) => s.diagramId);
+  const document = useEditorStore((s) => s.document);
+  const activeViewId = useEditorStore((s) => s.activeViewId);
   const initializeStorage = useEditorStore((s) => s.initializeStorage);
   const setServerState = useEditorStore((s) => s.setServerState);
+  const createFromTemplate = useEditorStore((s) => s.createFromTemplate);
+  const setTool = useEditorStore((s) => s.setTool);
+
+  const [dismissedQuickStartKey, setDismissedQuickStartKey] = useState<string | null>(null);
+  const [creatingTemplateId, setCreatingTemplateId] = useState<string | null>(null);
 
   useEffect(() => {
     void initializeStorage();
   }, [initializeStorage]);
 
   useEffect(() => {
-    const root = document.documentElement;
+    const root = window.document.documentElement;
     if (theme === 'dark') {
       root.classList.add('dark');
     } else {
@@ -44,6 +58,27 @@ export default function App() {
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
   }, [dirty]);
 
+  const activeView = document.views.find((v) => v.id === activeViewId) ?? document.views[0];
+  const isEmptyView =
+    activeView !== undefined &&
+    activeView.items.length === 0 &&
+    activeView.zones.length === 0 &&
+    activeView.textBoxes.length === 0;
+  const quickStartKey = `${diagramId}:${activeView?.id ?? activeViewId}`;
+  const showQuickStart = isEmptyView && dismissedQuickStartKey !== quickStartKey;
+
+  const handleQuickStartTemplate = async (templateId: string) => {
+    if (creatingTemplateId !== null) return;
+    setCreatingTemplateId(templateId);
+    try {
+      await createFromTemplate(templateId);
+    } catch {
+      // Store surfaces persistence errors via lastError.
+    } finally {
+      setCreatingTemplateId(null);
+    }
+  };
+
   return (
     <TooltipProvider>
       <div className="relative h-screen w-screen overflow-hidden bg-[var(--surface-canvas)] text-[var(--text-primary)]">
@@ -51,12 +86,100 @@ export default function App() {
 
         <CollapsibleSidebar />
         <SidebarDrawer />
+        <ViewTabsBar />
+        <MultiSelectBar />
         <FloatingToolDock />
         <RightInspector />
         <ZoomPill />
 
         <CommandPalette />
         <ShortcutsDialog />
+
+        {showQuickStart && (
+          <div className="pointer-events-none fixed inset-x-0 bottom-20 z-20 flex justify-center px-4">
+            <section
+              aria-label="Quick-start templates"
+              className={cn(
+                'pointer-events-auto w-full max-w-xl rounded-2xl border border-[var(--border-subtle)]',
+                'bg-[var(--surface-rail)]/95 p-3.5 shadow-2xl backdrop-blur-md'
+              )}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[var(--accent-soft)] text-[var(--accent)]">
+                    <LayoutTemplate className="h-4 w-4" />
+                  </span>
+                  <div>
+                    <h2 className="text-xs font-semibold text-[var(--text-primary)]">
+                      Empty Canvas Quick-Start
+                    </h2>
+                    <p className="text-[11px] text-[var(--text-muted)]">
+                      Pick an architecture template or place a node directly on the grid.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <Button
+                    variant="default"
+                    size="sm"
+                    onClick={() => {
+                      setTool('node');
+                      setDismissedQuickStartKey(quickStartKey);
+                    }}
+                  >
+                    <Box className="h-3.5 w-3.5" />
+                    Place First Node
+                  </Button>
+                  <button
+                    type="button"
+                    aria-label="Dismiss quick-start"
+                    onClick={() => setDismissedQuickStartKey(quickStartKey)}
+                    className={cn(
+                      'flex h-7 w-7 items-center justify-center rounded-lg text-[var(--text-muted)]',
+                      'transition-colors hover:bg-[var(--surface-subtle)] hover:text-[var(--text-primary)]',
+                      'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] cursor-pointer'
+                    )}
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="mt-3 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                {STARTER_TEMPLATES.map((template) => {
+                  const isCreating = creatingTemplateId === template.id;
+                  return (
+                    <button
+                      key={template.id}
+                      type="button"
+                      disabled={creatingTemplateId !== null}
+                      onClick={() => void handleQuickStartTemplate(template.id)}
+                      className={cn(
+                        'flex flex-col gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-subtle)] p-2.5 text-left',
+                        'transition-colors hover:border-[var(--accent)]/50 hover:bg-[var(--surface-hover)]',
+                        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]',
+                        'disabled:pointer-events-none disabled:opacity-60 cursor-pointer'
+                      )}
+                    >
+                      <div className="flex w-full items-center justify-between gap-2">
+                        <span className="truncate text-xs font-semibold text-[var(--text-primary)]">
+                          {isCreating ? `Creating ${template.name}...` : template.name}
+                        </span>
+                        <Badge variant="neutral" className="shrink-0 text-[10px]">
+                          {template.category}
+                        </Badge>
+                      </div>
+                      <span className="text-[10px] text-[var(--text-muted)]">
+                        {template.nodeCount} nodes · {template.zoneCount} zones
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          </div>
+        )}
 
         {lastError && (
           <div

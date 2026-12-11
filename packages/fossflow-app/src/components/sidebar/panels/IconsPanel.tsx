@@ -272,11 +272,17 @@ const LibraryTab = ({ packs }: LibraryTabProps) => {
             <div key={icon.id} className="group relative">
               <button
                 type="button"
+                draggable
+                onDragStart={(event) => {
+                  event.dataTransfer.setData('application/x-fossflow-icon', icon.id);
+                  event.dataTransfer.setData('text/plain', icon.id);
+                  event.dataTransfer.effectAllowed = 'copy';
+                }}
                 onClick={() => handleSelectIcon(icon)}
                 aria-pressed={isSelected && tool === 'node'}
                 title={icon.name}
                 className={cn(
-                  'flex w-full flex-col items-center gap-1.5 rounded-xl border p-2 text-center transition-colors cursor-pointer',
+                  'flex w-full flex-col items-center gap-1.5 rounded-xl border p-2 text-center transition-colors cursor-grab active:cursor-grabbing',
                   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]',
                   isSelected
                     ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)]'
@@ -290,7 +296,12 @@ const LibraryTab = ({ packs }: LibraryTabProps) => {
                       isFlat2D ? 'bg-slate-100/95 p-1 shadow-xs' : ''
                     )}
                   >
-                    <img src={icon.url} alt={icon.name} className="h-full w-full object-contain" />
+                    <img
+                      src={icon.url}
+                      alt={icon.name}
+                      draggable={false}
+                      className="h-full w-full object-contain"
+                    />
                   </div>
                 ) : (
                   <span

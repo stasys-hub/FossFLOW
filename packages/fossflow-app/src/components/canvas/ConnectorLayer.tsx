@@ -44,6 +44,8 @@ export interface ConnectorLayerProps {
   connectorDraft: ConnectorDraft | null;
   /** Whether temporary Spacebar panning is currently active. */
   isSpacePanning: boolean;
+  /** Invoked on right-click (`contextmenu`) on a connector. */
+  onConnectorContextMenu?: (connector: Connector, event: React.MouseEvent<SVGGElement>) => void;
   /** Full horizontal width of one isometric tile in world pixels. */
   tileSize?: number;
 }
@@ -169,6 +171,7 @@ export function ConnectorLayer({
   selectedConnectorIds,
   connectorDraft,
   isSpacePanning,
+  onConnectorContextMenu,
   tileSize = DEFAULT_TILE_SIZE
 }: ConnectorLayerProps) {
   const selectedSet = useMemo(() => new Set(selectedConnectorIds), [selectedConnectorIds]);
@@ -343,6 +346,7 @@ export function ConnectorLayer({
         const descWidth = descText.length > 0 ? Math.max(44, descText.length * 6.8 + 16) : 0;
 
         return (
+          // biome-ignore lint/a11y/noStaticElementInteractions: SVG connector primitive relies on canvas application keyboard navigation and pointer/context gestures.
           <g
             key={connector.id}
             data-connector-id={connector.id}
@@ -351,6 +355,12 @@ export function ConnectorLayer({
               pointerEvents: canInteract ? 'auto' : 'none'
             }}
             onPointerDown={(event) => handleConnectorPointerDown(event, connector.id)}
+            onContextMenu={(event) => {
+              if (!onConnectorContextMenu) return;
+              event.preventDefault();
+              event.stopPropagation();
+              onConnectorContextMenu(connector, event);
+            }}
           >
             {/* Wide transparent hit-stroke so thin connectors remain effortless to click. */}
             <polyline
