@@ -1,0 +1,162 @@
+# AI & MCP Integration Guide
+
+FossFLOW (`@fossflow/mcp`) includes a native Model Context Protocol (MCP) server so AI coding agents can create, inspect, arrange, validate, and export 2.5D isometric architecture diagrams—with real-time WebSocket sync to open browser studio sessions.
+
+---
+
+## Quick Setup
+
+Connect your MCP client using either **Streamable HTTP** (recommended when running `@fossflow/server` or Docker) or **local `stdio`**.
+
+### Option A: Streamable HTTP (`/mcp`) — Live Browser Sync
+
+Start `@fossflow/server` locally (`npm run dev` / `node packages/fossflow-server/dist/index.js`) or via Docker Compose (`docker compose up -d --build`). The server exposes the Streamable HTTP MCP endpoint at:
+
+```text
+http://localhost:3000/mcp
+```
+
+Every mutation made through `/mcp` persists atomically and broadcasts immediately over WebSocket (`/ws/diagrams/:id`) to any open FossFLOW Studio browser tab.
+
+#### Claude Code
+
+```bash
+# Unauthenticated local server
+claude mcp add --transport http fossflow http://localhost:3000/mcp
+
+# When AUTH_TOKEN is enabled on @fossflow/server
+claude mcp add --transport http fossflow http://localhost:3000/mcp \
+  --header "Authorization: Bearer <AUTH_TOKEN>"
+```
+
+#### Cursor / Antigravity / Windsurf (`mcp.json`)
+
+```json
+{
+  "mcpServers": {
+    "fossflow": {
+      "url": "http://localhost:3000/mcp",
+      "headers": {
+        "Authorization": "Bearer <AUTH_TOKEN>"
+      }
+    }
+  }
+}
+```
+
+> Remove the `headers` object when `AUTH_TOKEN` is not configured on your local server.
+
+---
+
+### Option B: Local `stdio` CLI
+
+Build `@fossflow/core` and `@fossflow/mcp` from the repository root:
+
+```bash
+npm install
+npm run build:core
+npm run build:mcp
+```
+
+Then configure your MCP client to launch `packages/fossflow-mcp/dist/cli.js` directly with Node.js:
+
+#### Mode 1: Connected to a Running `@fossflow/server` (Live WebSocket Sync)
+
+```json
+{
+  "mcpServers": {
+    "fossflow": {
+      "command": "node",
+      "args": ["/absolute/path/to/FossFLOW/packages/fossflow-mcp/dist/cli.js"],
+      "env": {
+        "FOSSFLOW_SERVER_URL": "http://localhost:3000",
+        "FOSSFLOW_AUTH_TOKEN": "<optional-bearer-token>"
+      }
+    }
+  }
+}
+```
+
+#### Mode 2: Direct Local Directory Mode (No HTTP Server Required)
+
+Omit `FOSSFLOW_SERVER_URL` and set `FOSSFLOW_DATA_DIR` (defaults to `./data`) to read and write `<id>.json` diagram files atomically on disk:
+
+```json
+{
+  "mcpServers": {
+    "fossflow": {
+      "command": "node",
+      "args": ["/absolute/path/to/FossFLOW/packages/fossflow-mcp/dist/cli.js"],
+      "env": {
+        "FOSSFLOW_DATA_DIR": "/absolute/path/to/diagrams"
+      }
+    }
+  }
+}
+```
+
+---
+
+## Installing the Agent Skill
+
+FossFLOW ships a dedicated Agent Skill at [`skills/fossflow-architect/SKILL.md`](../skills/fossflow-architect/SKILL.md) with semantic layout rules, `labelHeight` callout heuristics, `core:*` icon selection, and atomic `batch_commands` workflows.
+
+- **Workspace-local agents:** Agents that discover repository `skills/*/SKILL.md` directories pick up `skills/fossflow-architect/SKILL.md` automatically.
+- **Claude Code:** Copy or symlink `skills/fossflow-architect` into `.claude/skills/fossflow-architect` (project) or `~/.claude/skills/fossflow-architect` (global).
+- **Cursor:** Copy or symlink `skills/fossflow-architect` into `.cursor/skills/fossflow-architect`.
+- **Antigravity:** Copy or symlink `skills/fossflow-architect` into `~/.gemini/config/skills/fossflow-architect`.
+- **Codex:** Copy or symlink `skills/fossflow-architect` into `~/.codex/skills/fossflow-architect`.
+
+---
+
+## MCP Reference
+
+`@fossflow/mcp` exposes **18 tools**, **4 resources**, and **2 prompts**.
+
+### Tools (18)
+
+| Tool | Category | Purpose |
+| --- | --- | --- |
+| `list_diagrams` | Diagrams | List all available diagrams with title, revision number, updated timestamp, and byte size. |
+| `get_diagram` | Diagrams | Fetch a diagram by `id` plus structural summary. Strips large custom icon payloads unless `includeCustomIconData: true`. |
+| `create_diagram` | Diagrams | Create a new empty FossFLOW v2 diagram (`title`, optional safe `id` and `description`). |
+| `delete_diagram` | Diagrams | Delete a diagram by `id`. |
+| `search_icons` | Discovery | Search built-in `core:*` icons by free-text `query` and/or `category` (`compute`, `data`, `network`, `client`, `security`, `observability`). |
+| `list_templates` | Templates | List built-in starter architecture templates (`microservices`, `kubernetes-cluster`, `event-driven-pipeline`, `ai-rag-stack`). |
+| `apply_template` | Templates | Populate a diagram or target view from a starter template with collision-free coordinates and isolated IDs. |
+| `manage_view` | Views | Create, rename, duplicate, or remove views in a multi-view diagram (`System Overview`, `Network & Security`, `Data Flow`). |
+| `upsert_zone` | Authoring | Create or update a named bounding zone (`from`, `to`, optional `color` and `label`) in a view. |
+| `upsert_node` | Authoring | Create or update a node using explicit `tile`, semantic `zoneId` (`placeInZone`), or `relativeTo` (`north`/`south`/`east`/`west`), plus optional `labelHeight` (`0`–`400`). |
+| `connect_nodes` | Authoring | Connect two nodes with optional `waypoints`, `style` (`SOLID`, `DASHED`, `DOTTED`), `direction` (`FORWARD`, `BACKWARD`, `BIDIRECTIONAL`, `NONE`), `color`, `width`, and `description`. |
+| `upsert_textbox` | Authoring | Create or update an isometric text callout box (`tile`, `content`, `fontSize`, `orientation`: `X` or `Y`). |
+| `upsert_custom_icon` | Assets | Register or update a custom icon (`id`, `name`, `url`, `isIsometric`, `collection`) on a diagram after SVG/URL safety checks. |
+| `remove_elements` | Authoring | Remove nodes (plus cascading attached connectors), zones, connectors, or text boxes from a view. |
+| `batch_commands` | Authoring | Atomically apply an ordered list of v2 `DiagramCommand` mutations in a single revision; rolls back entirely if any command fails. |
+| `auto_layout` | Layout | Rearrange nodes (and enclosing zones) cleanly without tile collisions using `layered`, `grid`, or `zone-grouped` strategy. |
+| `validate_diagram` | Verification | Validate against the v2 Zod schema and referential/collision invariants; returns `valid`, `errorCount`, `warningCount`, and structured `issues`. |
+| `export_svg` | Export | Render a diagram view into a deterministic standalone isometric vector SVG string (`viewId`, `theme`, `showGrid`, `padding`, `tileSize`, `background`). |
+
+### Resources (4)
+
+| URI | MIME Type | Description |
+| --- | --- | --- |
+| `icons://catalog` | `application/json` | Complete metadata for the 18 built-in MIT `core:*` icons. |
+| `templates://catalog` | `application/json` | Metadata for all built-in starter architecture templates (`STARTER_TEMPLATES`). |
+| `diagram://{id}` | `application/json` | Diagram summary and v2 document with large custom icon payloads stripped for token efficiency. |
+| `diagram://{id}/svg` | `image/svg+xml` | Rendered isometric vector SVG preview of the diagram. |
+
+### Prompts (2)
+
+| Prompt | Purpose |
+| --- | --- |
+| `design_architecture` | Guides an agent through icon/template discovery, zoned layout, semantic `batch_commands` authoring, `validate_diagram`, and `export_svg` preview. |
+| `review_diagram` | Guides an agent through auditing an existing diagram for validation errors, tile collisions, label overlap (`labelHeight`), and multi-view clarity. |
+
+---
+
+## Security & Token-Efficiency Notes
+
+- **Path-traversal protection (`safeIdSchema`):** All diagram, asset, and resource template IDs are validated against `^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$` (`safeIdSchema`) and checked with `path.resolve` containment before touching disk or issuing REST paths.
+- **Token-efficient asset stripping (`<custom-asset>`):** Both `get_diagram` (by default) and `diagram://{id}` replace `data:` URIs and icon URLs longer than 256 characters with `"<custom-asset>"` so large SVG/PNG assets do not flood the LLM context window. Pass `includeCustomIconData: true` to `get_diagram` when raw asset URLs are explicitly needed.
+- **SVG XSS rejection:** Custom icons ingested via `upsert_custom_icon` and `/api/icons/:id` reject unsafe schemes, malformed SVG data URIs, `<script>` tags, `javascript:` URIs, and inline `on*=` event handlers, while `exportDiagramToSvg` strictly XML-escapes all labels, descriptions, and attributes.
+- **Bearer authentication:** Setting `AUTH_TOKEN` on `@fossflow/server` enforces `Authorization: Bearer <token>` on `/api/*`, `/mcp`, and `/ws/diagrams/*` (configure `FOSSFLOW_AUTH_TOKEN` in `stdio` remote mode), leaving `/healthz` and `/readyz` unauthenticated for container probes.

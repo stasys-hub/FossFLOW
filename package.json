@@ -24,6 +24,7 @@
     "check:lint": "biome check .",
     "check:fix": "biome check --write .",
     "check:licenses": "node scripts/check-licenses.mjs",
+    "generate:schema": "node scripts/generate-schema.mjs",
     "icons:install": "node scripts/install-icon-packs.mjs",
     "typecheck": "npm run build:core && npm run build:mcp && npm run typecheck --workspaces --if-present",
     "lint": "biome check .",

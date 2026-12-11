@@ -1,0 +1,36 @@
+# FossFLOW
+
+> Self-hostable, AI-native 2.5D isometric architecture diagramming studio with a headless TypeScript v2 core, native MCP server (18 tools, 4 resources, 2 prompts), and live WebSocket canvas sync.
+
+## Documentation
+
+- [README.md](./README.md): Project overview, monorepo layout, quick start, and quality gates.
+- [docs/AI_AND_MCP.md](./docs/AI_AND_MCP.md): Streamable HTTP (`/mcp`) and `stdio` MCP setup, all 18 tools, 4 resources, 2 prompts, Agent Skill installation, and security notes.
+- [LLM-GENERATION-GUIDE.md](./LLM-GENERATION-GUIDE.md): FossFLOW v2 JSON format specification, 18 built-in `core:*` icons, coordinate and `labelHeight` rules, and valid v2 example.
+- [docs/SELF_HOSTING.md](./docs/SELF_HOSTING.md): Docker Compose deployment, `AUTH_TOKEN` Bearer auth, reverse proxies (Caddy, Traefik, Nginx), optional icon packs, and backups.
+- [AGENTS.md](./AGENTS.md): Repository engineering standards, testing expectations, licensing rules, and ADR governance.
+- [docs/adr/README.md](./docs/adr/README.md): Architecture Decision Records (`ADR-0001` through `ADR-0006`).
+
+## Core Contracts & Schema
+
+- [schemas/diagram.v2.schema.json](./schemas/diagram.v2.schema.json): Generated JSON Schema for FossFLOW v2 `DiagramDocument` validation and LLM structured outputs.
+- [packages/fossflow-core/src/schema/diagram.ts](./packages/fossflow-core/src/schema/diagram.ts): Zod v4 v2 schema (`diagramDocumentSchema`, `safeIdSchema`, `DEFAULT_COLORS`, `exportDiagramJsonSchema`).
+- [packages/fossflow-core/src/contracts.ts](./packages/fossflow-core/src/contracts.ts): `DiagramCommand` union, `ValidationIssue`, `LayoutStrategy`, `SvgExportOptions`, and WebSocket sync event types.
+- [packages/fossflow-core/src/catalog/defaultIcons.ts](./packages/fossflow-core/src/catalog/defaultIcons.ts): Built-in MIT `CORE_ICONS` catalog (`18` `core:*` icon IDs) and `searchCoreIcons`.
+- [packages/fossflow-core/src/templates.ts](./packages/fossflow-core/src/templates.ts): Starter templates (`microservices`, `kubernetes-cluster`, `event-driven-pipeline`, `ai-rag-stack`).
+- [packages/fossflow-core/src/layout.ts](./packages/fossflow-core/src/layout.ts): Semantic layout helpers (`placeInZone`, `placeRelativeTo`, `autoLayout`).
+- [packages/fossflow-core/src/validation.ts](./packages/fossflow-core/src/validation.ts): Schema and referential integrity validator (`validateDiagram`).
+
+## MCP Server & Agent Skill
+
+- [skills/fossflow-architect/SKILL.md](./skills/fossflow-architect/SKILL.md): Agent Skill instructions for designing, validating, and polishing FossFLOW diagrams.
+- [packages/fossflow-mcp/src/server.ts](./packages/fossflow-mcp/src/server.ts): Native `@modelcontextprotocol/sdk` server registration for tools, resources, and prompts.
+- [packages/fossflow-mcp/src/cli.ts](./packages/fossflow-mcp/src/cli.ts): `stdio` MCP entrypoint (`FOSSFLOW_SERVER_URL` live server sync or `FOSSFLOW_DATA_DIR` local directory mode).
+- [packages/fossflow-mcp/src/httpHandler.ts](./packages/fossflow-mcp/src/httpHandler.ts): Stateless Web Standard Streamable HTTP `/mcp` handler mounted by `@fossflow/server`.
+- [packages/fossflow-mcp/src/backend.ts](./packages/fossflow-mcp/src/backend.ts): `LocalDirectoryBackend` and `RemoteServerBackend` persistence drivers.
+
+## Architecture
+
+- [packages/fossflow-core/src/index.ts](./packages/fossflow-core/src/index.ts): Headless core public exports (commands, geometry, A* pathfinder, SVG exporter, templates, validation).
+- [packages/fossflow-server/src/app.ts](./packages/fossflow-server/src/app.ts): Hono HTTP API, static SPA server, Bearer auth, WebSocket live sync rooms, and `/mcp` mount.
+- [packages/fossflow-app/package.json](./packages/fossflow-app/package.json): Browser studio SPA built with React, Tailwind CSS v4, Radix UI, Lucide, and Zustand.
