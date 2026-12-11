@@ -8,6 +8,7 @@ import { RightInspector } from '@/components/hud/RightInspector';
 import { ViewTabsBar } from '@/components/hud/ViewTabsBar';
 import { ZoomPill } from '@/components/hud/ZoomPill';
 import { CollapsibleSidebar } from '@/components/sidebar/CollapsibleSidebar';
+import { AiLayoutPanel } from '@/components/sidebar/panels/AiLayoutPanel';
 import { DiagramsPanel } from '@/components/sidebar/panels/DiagramsPanel';
 import { ImportExportPanel } from '@/components/sidebar/panels/ImportExportPanel';
 import * as exportService from '@/services/exportService';
@@ -620,6 +621,60 @@ describe('Wave 3 UI Shell', () => {
 
       fireEvent.click(screen.getByText('Apply Template to View: AI / RAG Agent Stack'));
       expect(applyTemplateToActiveView).toHaveBeenCalledWith('ai-rag-stack');
+    });
+  });
+
+  describe('AiLayoutPanel', () => {
+    it('renders Streamable HTTP and Local stdio MCP config tabs, switches between them, and copies the active snippet', async () => {
+      const writeText = vi.fn().mockResolvedValue(undefined);
+      Object.defineProperty(navigator, 'clipboard', {
+        value: { writeText },
+        configurable: true
+      });
+
+      const { container } = render(<AiLayoutPanel />);
+
+      const httpTab = screen.getByRole('tab', { name: 'Streamable HTTP' });
+      const stdioTab = screen.getByRole('tab', { name: 'Local stdio' });
+
+      expect(httpTab).toHaveAttribute('aria-selected', 'true');
+      expect(stdioTab).toHaveAttribute('aria-selected', 'false');
+
+      const snippetEl = container.querySelector('pre');
+      expect(snippetEl?.textContent).toContain('"type": "streamable-http"');
+      expect(snippetEl?.textContent).toContain('http://localhost:3000/mcp');
+      expect(snippetEl?.textContent).not.toContain('npx');
+      expect(snippetEl?.textContent).not.toContain('@fossflow/mcp');
+      expect(snippetEl?.textContent).not.toContain('localhost:3001');
+
+      expect(screen.getByText('18 semantic tools')).toBeInTheDocument();
+      expect(screen.getByText('4 resources')).toBeInTheDocument();
+      expect(screen.getByText('live WebSocket sync')).toBeInTheDocument();
+      expect(screen.getByText('skills/fossflow-architect/SKILL.md')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Copy MCP configuration' }));
+      await waitFor(() => {
+        expect(writeText).toHaveBeenCalledWith(
+          expect.stringContaining('http://localhost:3000/mcp')
+        );
+      });
+
+      fireEvent.click(stdioTab);
+      expect(stdioTab).toHaveAttribute('aria-selected', 'true');
+      expect(httpTab).toHaveAttribute('aria-selected', 'false');
+
+      expect(snippetEl?.textContent).toContain('"command": "node"');
+      expect(snippetEl?.textContent).toContain('packages/fossflow-mcp/dist/cli.js');
+      expect(snippetEl?.textContent).toContain('"FOSSFLOW_SERVER_URL": "http://localhost:3000"');
+      expect(snippetEl?.textContent).not.toContain('npx');
+      expect(snippetEl?.textContent).not.toContain('@fossflow/mcp');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Copy MCP configuration' }));
+      await waitFor(() => {
+        expect(writeText).toHaveBeenLastCalledWith(
+          expect.stringContaining('packages/fossflow-mcp/dist/cli.js')
+        );
+      });
     });
   });
 });
