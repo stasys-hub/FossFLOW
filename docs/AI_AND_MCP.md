@@ -10,13 +10,24 @@ Connect your MCP client using either **Streamable HTTP** (recommended when runni
 
 ### Option A: Streamable HTTP (`/mcp`) — Live Browser Sync
 
-Start `@fossflow/server` locally (`npm run dev` / `node packages/fossflow-server/dist/index.js`) or via Docker Compose (`docker compose up -d --build`). The server exposes the Streamable HTTP MCP endpoint at:
+Start `@fossflow/server` via Docker Compose (`docker compose up -d --build`) or locally after `npm run build`:
+
+```bash
+PORT=3000 STATIC_DIR=./packages/fossflow-app/build DATA_DIR=./data \
+  node packages/fossflow-server/dist/main.js
+```
+
+The server exposes the Studio UI, REST API, WebSocket live sync (`/ws/diagrams/:id`), and Streamable HTTP MCP endpoint on the same origin:
 
 ```text
 http://localhost:3000/mcp
 ```
 
-Every mutation made through `/mcp` persists atomically and broadcasts immediately over WebSocket (`/ws/diagrams/:id`) to any open FossFLOW Studio browser tab.
+> **Tip:** Inside the FossFLOW Studio UI, open **Auto-Layout & AI** in the left sidebar to copy ready-made **Streamable HTTP** or **Local stdio** JSON snippets that automatically match your active browser origin and port (for example `http://localhost:3001/mcp` or `https://diagrams.example.com/mcp`).
+
+Every mutation made through `/mcp` persists atomically and broadcasts immediately over WebSocket:
+- **`diagram:sync` / `diagram:deleted`**: Updates open browser tabs viewing that diagram in real time.
+- **`catalog:changed`**: Broadcasts across all connected tabs so the **Diagrams** drawer refreshes automatically and displays a non-intrusive **`New diagram available: <Title> — [Open]`** banner whenever an agent creates a new diagram.
 
 #### Claude Code
 
@@ -97,6 +108,25 @@ Omit `FOSSFLOW_SERVER_URL` and set `FOSSFLOW_DATA_DIR` (defaults to `./data`) to
 
 ---
 
+## How to Use Native AI Integration (Live Workflow)
+
+1. **Start FossFLOW Server** (Docker Compose or `node packages/fossflow-server/dist/main.js`) and open the Studio in your browser (confirm **Server Connected** in the bottom-left sidebar).
+2. **Connect your AI client** using the copyable snippet in the sidebar's **Auto-Layout & AI** panel (or one of the client configs above).
+3. **Install the `fossflow-architect` skill** (below) so your agent knows FossFLOW's zone padding, `batch_commands`, `labelHeight` stem, and `validate_diagram` rules.
+4. **Prompt your agent** and watch the canvas respond live:
+
+> **Example — Create a multi-view diagram:**
+> *"Use the `fossflow-architect` skill and FossFLOW MCP to create a multi-view diagram `ai-agent-platform` titled `Self-Hosted AI Agent Platform` with an `overview` view and a `rag-pipeline` view. Use `batch_commands`, `core:*` icons, `SOLID` sync connectors, `DASHED` async connectors, and `labelHeight: 90` on crowded nodes. Run `auto_layout` (`zone-grouped`) and `validate_diagram` until 0 errors."*
+
+When the agent creates the diagram, a **`New diagram available — [Open]`** toast pops up immediately in your open browser tab. Click **Open**, then iterate live:
+
+> **Example — Live in-place edit:**
+> *"Update `ai-agent-platform` on `overview`: add a `Rate Limiter / WAF` (`core:firewall`) ahead of API Gateway, add a `Dead-Letter Queue` (`core:queue`, `labelHeight: 110`) connected with a `DASHED` line from the Agent Worker, and re-validate."*
+
+Every mutation streams onto the open canvas in real time over WebSocket.
+
+---
+
 ## Installing the Agent Skill
 
 FossFLOW ships a dedicated Agent Skill at [`skills/fossflow-architect/SKILL.md`](../skills/fossflow-architect/SKILL.md) with semantic layout rules, `labelHeight` callout heuristics, `core:*` icon selection, and atomic `batch_commands` workflows.
@@ -121,7 +151,7 @@ FossFLOW ships a dedicated Agent Skill at [`skills/fossflow-architect/SKILL.md`]
 | `get_diagram` | Diagrams | Fetch a diagram by `id` plus structural summary. Strips large custom icon payloads unless `includeCustomIconData: true`. |
 | `create_diagram` | Diagrams | Create a new empty FossFLOW v2 diagram (`title`, optional safe `id` and `description`). |
 | `delete_diagram` | Diagrams | Delete a diagram by `id`. |
-| `search_icons` | Discovery | Search built-in `core:*` icons by free-text `query` and/or `category` (`compute`, `data`, `network`, `client`, `security`, `observability`). |
+| `search_icons` | Discovery | Search built-in `core:*` icons and installed optional icon packs (`includeInstalledPacks`, default `true`) by free-text `query` and optional `category`, with raw SVG payloads stripped. |
 | `list_templates` | Templates | List built-in starter architecture templates (`microservices`, `kubernetes-cluster`, `event-driven-pipeline`, `ai-rag-stack`). |
 | `apply_template` | Templates | Populate a diagram or target view from a starter template with collision-free coordinates and isolated IDs. |
 | `manage_view` | Views | Create, rename, duplicate, or remove views in a multi-view diagram (`System Overview`, `Network & Security`, `Data Flow`). |
@@ -129,18 +159,18 @@ FossFLOW ships a dedicated Agent Skill at [`skills/fossflow-architect/SKILL.md`]
 | `upsert_node` | Authoring | Create or update a node using explicit `tile`, semantic `zoneId` (`placeInZone`), or `relativeTo` (`north`/`south`/`east`/`west`), plus optional `labelHeight` (`0`–`400`). |
 | `connect_nodes` | Authoring | Connect two nodes with optional `waypoints`, `style` (`SOLID`, `DASHED`, `DOTTED`), `direction` (`FORWARD`, `BACKWARD`, `BIDIRECTIONAL`, `NONE`), `color`, `width`, and `description`. |
 | `upsert_textbox` | Authoring | Create or update an isometric text callout box (`tile`, `content`, `fontSize`, `orientation`: `X` or `Y`). |
-| `upsert_custom_icon` | Assets | Register or update a custom icon (`id`, `name`, `url`, `isIsometric`, `collection`) on a diagram after SVG/URL safety checks. |
+| `upsert_custom_icon` | Assets | Register or update a custom SVG icon (`id`, `name`, `svg`, optional `isIsometric`) on a diagram after strict `<svg` and XSS script/event-handler validation. |
 | `remove_elements` | Authoring | Remove nodes (plus cascading attached connectors), zones, connectors, or text boxes from a view. |
 | `batch_commands` | Authoring | Atomically apply an ordered list of v2 `DiagramCommand` mutations in a single revision; rolls back entirely if any command fails. |
 | `auto_layout` | Layout | Rearrange nodes (and enclosing zones) cleanly without tile collisions using `layered`, `grid`, or `zone-grouped` strategy. |
 | `validate_diagram` | Verification | Validate against the v2 Zod schema and referential/collision invariants; returns `valid`, `errorCount`, `warningCount`, and structured `issues`. |
-| `export_svg` | Export | Render a diagram view into a deterministic standalone isometric vector SVG string (`viewId`, `theme`, `showGrid`, `padding`, `tileSize`, `background`). |
+| `export_svg` | Export | Render a diagram view into a deterministic standalone isometric vector SVG string (`viewId`, `theme`, `showGrid`, `padding`, `tileSize`, `background`, `projectFlatIcons`, `showNodeDescriptions`). |
 
 ### Resources (4)
 
 | URI | MIME Type | Description |
 | --- | --- | --- |
-| `icons://catalog` | `application/json` | Complete metadata for the 18 built-in MIT `core:*` icons. |
+| `icons://catalog` | `application/json` | Complete metadata for the 18 built-in MIT `core:*` icons plus any installed optional icon packs (SVG payloads stripped). |
 | `templates://catalog` | `application/json` | Metadata for all built-in starter architecture templates (`STARTER_TEMPLATES`). |
 | `diagram://{id}` | `application/json` | Diagram summary and v2 document with large custom icon payloads stripped for token efficiency. |
 | `diagram://{id}/svg` | `image/svg+xml` | Rendered isometric vector SVG preview of the diagram. |

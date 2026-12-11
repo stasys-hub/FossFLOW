@@ -70,3 +70,12 @@ Every phase is gated on approval of its corresponding ADR(s) in [docs/adr/README
 - [x] Build/CLI optional extras installer (`npm run icons:install <pack...>` and Docker `INSTALL_ICON_PACKS` build arg).
 - [x] In-app 3-tab Pack Manager UI (`Library` | `Packs` | `Online`) inside `Icons & Assets` displaying exact license tags, creator attribution links, one-click Install / Remove, and deletion of uploaded/online-imported icons (`removeCustomIcon`).
 - [x] Unit and integration tests verifying pack manifest validation, unmodified SVG + attribution preservation, path-traversal protection, batched Iconify fallback, custom icon removal, and isometric/2.5D export parity.
+
+---
+
+## Phase 7 - Studio UX Polish, Multi-View Templates, CI Hardening, and Native AI Ecosystem (Completed on `main`)
+
+- [x] Canvas interactive UX: drag-and-drop icons from sidebar onto isometric tiles, right-click target-aware context menus, double-click inline label editing, quick-connect `+` hover handles, and elevated `labelHeight` callouts with vertical dotted guide stems matching SVG exports.
+- [x] Multi-view tabs bar (`upsertView`, `removeView`), multi-select convenience toolbar (`Wrap in Zone`, collision-free `Align Iso X/Y`, `Distribute Iso X/Y`, `reorderElements`), 1-click SVG/2× PNG clipboard copy, and 4 validated starter architecture templates that populate the active view cleanly (`applyTemplateToView`).
+- [x] Server pack manager parity (recursive Git Trees discovery + batched Iconify JSON mirror fallback) and hardened CI/CD (removed legacy GitHub Pages/CircleCI, added Docker non-root + `/healthz`/`/readyz` smoke tests, expanded Playwright E2E suite).
+- [x] Expanded native MCP server to **18 tools**, **4 resources**, and **2 prompts** with installed icon pack discovery, workspace-wide `catalog:changed` live sync + `"New diagram available"` browser toast, dynamic MCP origin config in `AiLayoutPanel`, `skills/fossflow-architect/SKILL.md`, `docs/AI_AND_MCP.md`, `llms.txt`, and `schemas/diagram.v2.schema.json`.

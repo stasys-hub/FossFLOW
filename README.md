@@ -55,12 +55,16 @@ curl http://127.0.0.1:3000/readyz
 
 See [docs/SELF_HOSTING.md](./docs/SELF_HOSTING.md) for `AUTH_TOKEN` setup, reverse proxies (Caddy, Traefik, Nginx), `INSTALL_ICON_PACKS`, and volume backups.
 
-### Connecting an AI Agent via MCP
+### Native AI Integration (MCP + Live Canvas Sync)
 
-You can connect MCP-compatible coding agents (Claude Code, Cursor, Antigravity, Codex, Windsurf) either over **Streamable HTTP** (`/mcp`) against a running server or over **local `stdio`** built from this workspace.
+FossFLOW integrates natively with AI coding agents (Claude Code, Cursor, Antigravity, Codex, Windsurf) over **Streamable HTTP** (`/mcp`) or **local `stdio`**, streaming every diagram creation and edit directly to open browser sessions over WebSocket:
 
-- See [docs/AI_AND_MCP.md](./docs/AI_AND_MCP.md) for complete setup instructions, all **18 MCP tools**, **4 resources**, **2 prompts**, and live WebSocket canvas sync details.
-- Install or reference [skills/fossflow-architect/SKILL.md](./skills/fossflow-architect/SKILL.md) so AI agents follow FossFLOW's semantic zone padding, `labelHeight`, `core:*` icon, and `validate_diagram` conventions.
+1. **Run the server** via `docker compose up -d --build` (or `npm run build` + `STATIC_DIR=./packages/fossflow-app/build DATA_DIR=./data node packages/fossflow-server/dist/main.js`) and open FossFLOW in your browser.
+2. **Copy your MCP config** directly from the sidebar's **Auto-Layout & AI** panel (automatically adapts to your active host and port, e.g. `http://localhost:3000/mcp` or `http://localhost:3001/mcp`).
+3. **Install the Agent Skill** at [skills/fossflow-architect/SKILL.md](./skills/fossflow-architect/SKILL.md) so your agent follows FossFLOW's semantic zone padding, `batch_commands`, `labelHeight`, `core:*` icon, and `validate_diagram` best practices.
+4. **Watch diagrams sync live:** When an agent creates a new diagram, open browser tabs receive a workspace-wide `catalog:changed` event showing a **`New diagram available — [Open]`** toast; once opened, subsequent edits stream onto the canvas in real time.
+
+See [docs/AI_AND_MCP.md](./docs/AI_AND_MCP.md) for client-specific configs, example prompts, and the full reference for all **18 MCP tools**, **4 resources**, and **2 prompts**.
 
 #### Option A: Streamable HTTP (`/mcp`)
 
