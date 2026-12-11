@@ -1,12 +1,18 @@
 import { applyCommands } from './commands.js';
 import type { DiagramCommand } from './contracts.js';
 import {
+  type Connector,
   type ConnectorDirection,
   type ConnectorStyle,
   type Coords,
   createEmptyDiagram,
   type DiagramDocument,
-  diagramDocumentSchema
+  type DiagramView,
+  diagramDocumentSchema,
+  type NodeItem,
+  type TextBox,
+  type ViewNode,
+  type Zone
 } from './schema/diagram.js';
 
 /** Metadata describing a built-in starter architecture template. */
@@ -922,4 +928,171 @@ export const createDiagramFromTemplate = (
 
   const { document } = applyCommands(base, commands);
   return diagramDocumentSchema.parse(document);
+};
+
+const resolveUniqueId = (baseId: string, viewId: string, usedIds: Set<string>): string => {
+  if (!usedIds.has(baseId)) {
+    usedIds.add(baseId);
+    return baseId;
+  }
+
+  const prefixed = `${viewId}__${baseId}`;
+  if (!usedIds.has(prefixed)) {
+    usedIds.add(prefixed);
+    return prefixed;
+  }
+
+  let suffix = 2;
+  while (usedIds.has(`${prefixed}_${suffix}`)) {
+    suffix += 1;
+  }
+  const uniqueId = `${prefixed}_${suffix}`;
+  usedIds.add(uniqueId);
+  return uniqueId;
+};
+
+/**
+ * Populates an existing view in a `DiagramDocument` from a built-in starter template,
+ * remapping any colliding element IDs so other views remain isolated and untouched.
+ *
+ * Items only referenced by the previous contents of `viewId` are pruned, while items
+ * referenced by other views are preserved alongside the template's newly created items.
+ *
+ * @param document - Source diagram document (never mutated).
+ * @param viewId - Target view identifier inside `document.views`.
+ * @param templateId - Identifier of a starter template in `STARTER_TEMPLATES`.
+ * @returns Schema-validated `DiagramDocument` with the target view populated.
+ * @throws {Error} When `viewId` does not exist in `document.views` or `templateId` is unknown.
+ */
+export const applyTemplateToView = (
+  document: DiagramDocument,
+  viewId: string,
+  templateId: string
+): DiagramDocument => {
+  const targetView = document.views.find((view) => view.id === viewId);
+  if (!targetView) {
+    throw new Error(`View "${viewId}" not found in diagram.`);
+  }
+
+  const templateDoc = createDiagramFromTemplate(templateId);
+  const templateView = templateDoc.views[0];
+  if (!templateView) {
+    throw new Error(`Starter template "${templateId}" has no views.`);
+  }
+
+  const otherViews = document.views.filter((view) => view.id !== viewId);
+  const otherViewItemIds = new Set<string>(
+    otherViews.flatMap((view) => [
+      ...view.items.map((node) => node.id),
+      ...view.connectors.flatMap((conn) =>
+        conn.anchors.flatMap((anchor) => (anchor.ref.item ? [anchor.ref.item] : []))
+      )
+    ])
+  );
+
+  const retainedItems = document.items.filter((item) => otherViewItemIds.has(item.id));
+  const usedItemIds = new Set<string>([
+    ...otherViewItemIds,
+    ...retainedItems.map((item) => item.id)
+  ]);
+  const usedZoneIds = new Set<string>(
+    otherViews.flatMap((view) => view.zones.map((zone) => zone.id))
+  );
+  const usedConnectorIds = new Set<string>(
+    otherViews.flatMap((view) => view.connectors.map((conn) => conn.id))
+  );
+  const usedAnchorIds = new Set<string>(
+    otherViews.flatMap((view) =>
+      view.connectors.flatMap((conn) => conn.anchors.map((anchor) => anchor.id))
+    )
+  );
+  const usedTextBoxIds = new Set<string>(
+    otherViews.flatMap((view) => view.textBoxes.map((tb) => tb.id))
+  );
+
+  const itemIdMap = new Map<string, string>();
+  const remappedItems: NodeItem[] = templateDoc.items.map((item) => {
+    const nextId = resolveUniqueId(item.id, viewId, usedItemIds);
+    itemIdMap.set(item.id, nextId);
+    return {
+      ...structuredClone(item),
+      id: nextId
+    };
+  });
+
+  const remappedViewItems: ViewNode[] = templateView.items.map((node) => {
+    const nextId = itemIdMap.get(node.id) ?? resolveUniqueId(node.id, viewId, usedItemIds);
+    itemIdMap.set(node.id, nextId);
+    return {
+      id: nextId,
+      tile: { x: node.tile.x, y: node.tile.y },
+      ...(node.labelHeight !== undefined ? { labelHeight: node.labelHeight } : {})
+    };
+  });
+
+  const remappedZones: Zone[] = templateView.zones.map((zone) => ({
+    ...structuredClone(zone),
+    id: resolveUniqueId(zone.id, viewId, usedZoneIds)
+  }));
+
+  const anchorIdMap = new Map<string, string>();
+  for (const conn of templateView.connectors) {
+    for (const anchor of conn.anchors) {
+      anchorIdMap.set(anchor.id, resolveUniqueId(anchor.id, viewId, usedAnchorIds));
+    }
+  }
+
+  const remappedConnectors: Connector[] = templateView.connectors.map((conn) => ({
+    ...structuredClone(conn),
+    id: resolveUniqueId(conn.id, viewId, usedConnectorIds),
+    anchors: conn.anchors.map((anchor) => {
+      const mappedAnchorId = anchorIdMap.get(anchor.id) ?? anchor.id;
+      const mappedRefItem =
+        anchor.ref.item !== undefined
+          ? (itemIdMap.get(anchor.ref.item) ?? anchor.ref.item)
+          : undefined;
+      const mappedRefAnchor =
+        anchor.ref.anchor !== undefined
+          ? (anchorIdMap.get(anchor.ref.anchor) ?? anchor.ref.anchor)
+          : undefined;
+      return {
+        id: mappedAnchorId,
+        ref: {
+          ...(mappedRefItem !== undefined ? { item: mappedRefItem } : {}),
+          ...(anchor.ref.tile !== undefined
+            ? { tile: { x: anchor.ref.tile.x, y: anchor.ref.tile.y } }
+            : {}),
+          ...(mappedRefAnchor !== undefined ? { anchor: mappedRefAnchor } : {})
+        }
+      };
+    })
+  }));
+
+  const remappedTextBoxes: TextBox[] = templateView.textBoxes.map((tb) => ({
+    ...structuredClone(tb),
+    id: resolveUniqueId(tb.id, viewId, usedTextBoxIds)
+  }));
+
+  const nextViews: DiagramView[] = document.views.map((view) => {
+    if (view.id !== viewId) {
+      return structuredClone(view);
+    }
+    return {
+      id: view.id,
+      name: view.name,
+      ...(view.description !== undefined ? { description: view.description } : {}),
+      items: remappedViewItems,
+      zones: remappedZones,
+      connectors: remappedConnectors,
+      textBoxes: remappedTextBoxes
+    };
+  });
+
+  const nextDoc: DiagramDocument = {
+    ...structuredClone(document),
+    items: [...structuredClone(retainedItems), ...remappedItems],
+    views: nextViews
+  };
+
+  return diagramDocumentSchema.parse(nextDoc);
 };

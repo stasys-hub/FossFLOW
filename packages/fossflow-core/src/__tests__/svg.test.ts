@@ -3,7 +3,7 @@ import { getCoreIconDataUrl, getCoreIconSvg } from '../catalog/coreIconSvgs.js';
 import { CORE_ICONS } from '../catalog/defaultIcons.js';
 import { applyCommands } from '../commands.js';
 import { createEmptyDiagram } from '../schema/diagram.js';
-import { exportDiagramToSvg, formatNodeDescriptionLines } from '../svg.js';
+import { computeNodeLabelLayout, exportDiagramToSvg, formatNodeDescriptionLines } from '../svg.js';
 
 describe('exportDiagramToSvg', () => {
   it('renders an empty diagram into valid deterministic SVG', () => {
@@ -224,5 +224,82 @@ describe('exportDiagramToSvg', () => {
     });
     expect(withoutDesc).not.toContain('class="node-description"');
     expect(withoutDesc).not.toContain('Primary Postgres 16 cluster');
+  });
+
+  it('computes compact vs elevated label layout and renders dotted stems without clipping', () => {
+    const compact = computeNodeLabelLayout({
+      centerY: 100,
+      activeHalfH: 20,
+      labelHeight: 0,
+      descHeight: 18
+    });
+    expect(compact.isElevated).toBe(false);
+    expect(compact.labelY).toBe(135);
+    expect(compact.descTop).toBe(144);
+
+    const elevatedNoDesc = computeNodeLabelLayout({
+      centerY: 100,
+      activeHalfH: 20,
+      labelHeight: 120,
+      descHeight: 0
+    });
+    expect(elevatedNoDesc.isElevated).toBe(true);
+    expect(elevatedNoDesc.stemBaseY).toBe(90);
+    expect(elevatedNoDesc.stemTopY).toBe(-38);
+    expect(elevatedNoDesc.labelY).toBe(-47);
+    expect(elevatedNoDesc.labelY).toBeLessThan(100);
+
+    const elevatedWithDesc = computeNodeLabelLayout({
+      centerY: 100,
+      activeHalfH: 20,
+      labelHeight: 120,
+      descHeight: 18
+    });
+    expect(elevatedWithDesc.isElevated).toBe(true);
+    expect(elevatedWithDesc.descTop).toBe(-58);
+    expect(elevatedWithDesc.labelY).toBe(-67);
+
+    const { document: defaultDoc } = applyCommands(createEmptyDiagram('Labels'), [
+      {
+        type: 'upsertNode',
+        id: 'api',
+        name: 'API Gateway',
+        description: 'Public edge ingress',
+        tile: { x: 0, y: 0 },
+        labelHeight: 0
+      }
+    ]);
+    const defaultSvg = exportDiagramToSvg(defaultDoc, { theme: 'light' });
+    expect(defaultSvg).not.toContain('data-label-stem');
+
+    const { document: elevatedDoc } = applyCommands(createEmptyDiagram('Labels'), [
+      {
+        type: 'upsertNode',
+        id: 'api',
+        name: 'API Gateway',
+        description: 'Public edge ingress',
+        tile: { x: 0, y: 0 },
+        labelHeight: 120
+      }
+    ]);
+    const elevatedSvg = exportDiagramToSvg(elevatedDoc, { theme: 'light' });
+
+    expect(elevatedSvg).toContain('data-label-stem="true"');
+    expect(elevatedSvg).toContain('stroke-dasharray="0 5.5"');
+
+    const defaultViewBoxMatch = /viewBox="([^"]+)"/.exec(defaultSvg);
+    const elevatedViewBoxMatch = /viewBox="([^"]+)"/.exec(elevatedSvg);
+    expect(defaultViewBoxMatch?.[1]).toBeDefined();
+    expect(elevatedViewBoxMatch?.[1]).toBeDefined();
+
+    const defaultMinY = Number(defaultViewBoxMatch?.[1]?.split(' ')[1]);
+    const elevatedMinY = Number(elevatedViewBoxMatch?.[1]?.split(' ')[1]);
+    expect(elevatedMinY).toBeLessThan(defaultMinY);
+
+    // Lifted label text sits above centerY (0 for tile {0, 0}) and inside the SVG viewBox.
+    const labelTextMatch = /<text x="0" y="([^"]+)"[^>]*>API Gateway<\/text>/.exec(elevatedSvg);
+    const renderedLabelTextY = Number(labelTextMatch?.[1]);
+    expect(renderedLabelTextY).toBeLessThan(0);
+    expect(renderedLabelTextY).toBeGreaterThan(elevatedMinY);
   });
 });

@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { getCoreIcon } from '../catalog/defaultIcons.js';
+import { applyCommands } from '../commands.js';
 import { isTileInsideZone } from '../geometry.js';
-import { diagramDocumentSchema } from '../schema/diagram.js';
-import { createDiagramFromTemplate, STARTER_TEMPLATES } from '../templates.js';
+import { createEmptyDiagram, diagramDocumentSchema } from '../schema/diagram.js';
+import { applyTemplateToView, createDiagramFromTemplate, STARTER_TEMPLATES } from '../templates.js';
 import { validateDiagram } from '../validation.js';
 
 describe('starter templates', () => {
@@ -64,6 +65,190 @@ describe('starter templates', () => {
     );
     expect(() => createDiagramFromTemplate('unknown-template')).toThrow(
       /Unknown starter template "unknown-template"/
+    );
+  });
+});
+
+describe('applyTemplateToView', () => {
+  it('populates a newly added view while preserving existing views and document metadata', () => {
+    const { document: initial } = applyCommands(createEmptyDiagram('Platform Specs', 'plat-1'), [
+      {
+        type: 'setTitle',
+        title: 'Platform Specs',
+        description: 'Top-level architecture'
+      },
+      {
+        type: 'upsertCustomIcon',
+        icon: {
+          id: 'custom:logo',
+          name: 'Custom Logo',
+          url: 'data:image/png;base64,iVBORw0KGgo=',
+          isIsometric: false,
+          collection: 'custom'
+        }
+      },
+      {
+        type: 'upsertNode',
+        id: 'existing-node',
+        name: 'Existing Node',
+        icon: 'custom:logo',
+        tile: { x: 0, y: 0 }
+      },
+      {
+        type: 'upsertView',
+        id: 'view-2',
+        name: 'Kubernetes View',
+        description: 'Cluster deployment topology'
+      }
+    ]);
+
+    const updated = applyTemplateToView(initial, 'view-2', 'kubernetes-cluster');
+
+    expect(validateDiagram(updated)).toEqual([]);
+    expect(updated.title).toBe('Platform Specs');
+    expect(updated.description).toBe('Top-level architecture');
+    expect(updated.customIcons).toEqual(initial.customIcons);
+
+    const view1 = updated.views.find((v) => v.id === 'main');
+    const view2 = updated.views.find((v) => v.id === 'view-2');
+    expect(view1).toEqual(initial.views[0]);
+    expect(view2?.id).toBe('view-2');
+    expect(view2?.name).toBe('Kubernetes View');
+    expect(view2?.description).toBe('Cluster deployment topology');
+    expect(view2?.items.length).toBeGreaterThan(0);
+    expect(view2?.zones.length).toBeGreaterThan(0);
+    expect(view2?.connectors.length).toBeGreaterThan(0);
+    expect(updated.items.some((item) => item.id === 'existing-node')).toBe(true);
+  });
+
+  it('remaps colliding IDs deterministically when applying the same template to multiple views', () => {
+    const view1Doc = createDiagramFromTemplate('microservices', 'Multi-View Mesh');
+    const { document: twoViewsDoc } = applyCommands(view1Doc, [
+      {
+        type: 'upsertView',
+        id: 'view-2',
+        name: 'Secondary Microservices',
+        description: 'DR region'
+      }
+    ]);
+
+    const populated = applyTemplateToView(twoViewsDoc, 'view-2', 'microservices');
+
+    expect(validateDiagram(populated)).toEqual([]);
+    expect(populated.views).toHaveLength(2);
+
+    const view1 = populated.views[0];
+    const view2 = populated.views[1];
+    expect(view1?.id).toBe('main');
+    expect(view2?.id).toBe('view-2');
+    expect(view2?.name).toBe('Secondary Microservices');
+    expect(view2?.description).toBe('DR region');
+
+    // View 1 items, zones, connectors, and anchors remain completely unchanged.
+    expect(view1).toEqual(twoViewsDoc.views[0]);
+
+    // Zero ID collisions across View 1 and View 2 for items, zones, connectors, and anchors.
+    const v1ItemIds = new Set(view1?.items.map((i) => i.id));
+    const v2ItemIds = new Set(view2?.items.map((i) => i.id));
+    for (const id of v2ItemIds) {
+      expect(v1ItemIds.has(id)).toBe(false);
+    }
+    expect(v2ItemIds.has('view-2__web-client')).toBe(true);
+
+    const v1ZoneIds = new Set(view1?.zones.map((z) => z.id));
+    for (const z of view2?.zones ?? []) {
+      expect(v1ZoneIds.has(z.id)).toBe(false);
+    }
+
+    const v1ConnIds = new Set(view1?.connectors.map((c) => c.id));
+    const v1AnchorIds = new Set(
+      (view1?.connectors ?? []).flatMap((c) => c.anchors.map((a) => a.id))
+    );
+    for (const conn of view2?.connectors ?? []) {
+      expect(v1ConnIds.has(conn.id)).toBe(false);
+      for (const anchor of conn.anchors) {
+        expect(v1AnchorIds.has(anchor.id)).toBe(false);
+        if (anchor.ref.item) {
+          expect(v2ItemIds.has(anchor.ref.item)).toBe(true);
+        }
+      }
+    }
+  });
+
+  it('replaces prior elements in the target view and prunes orphaned items not used by other views', () => {
+    const { document: docWithOldElements } = applyCommands(createEmptyDiagram('Prune Test'), [
+      {
+        type: 'upsertNode',
+        id: 'shared-node',
+        name: 'Shared Service',
+        tile: { x: 0, y: 0 }
+      },
+      {
+        type: 'upsertView',
+        id: 'view-2',
+        name: 'View 2'
+      },
+      {
+        type: 'upsertNode',
+        viewId: 'view-2',
+        id: 'shared-node',
+        name: 'Shared Service',
+        tile: { x: 0, y: 0 }
+      },
+      {
+        type: 'upsertNode',
+        viewId: 'view-2',
+        id: 'orphan-node',
+        name: 'Old Orphan',
+        tile: { x: 2, y: 0 }
+      },
+      {
+        type: 'upsertZone',
+        viewId: 'view-2',
+        id: 'old-zone',
+        from: { x: 0, y: 0 },
+        to: { x: 2, y: 2 },
+        label: 'Old Zone'
+      },
+      {
+        type: 'connectNodes',
+        viewId: 'view-2',
+        id: 'old-conn',
+        sourceItemId: 'shared-node',
+        targetItemId: 'orphan-node'
+      },
+      {
+        type: 'upsertTextBox',
+        viewId: 'view-2',
+        id: 'old-tb',
+        tile: { x: 1, y: 1 },
+        content: 'Old Note'
+      }
+    ]);
+
+    const updated = applyTemplateToView(docWithOldElements, 'view-2', 'ai-rag-stack');
+
+    expect(validateDiagram(updated)).toEqual([]);
+    // Shared item used by View 1 is preserved; orphan-node used only in View 2 is pruned.
+    expect(updated.items.some((item) => item.id === 'shared-node')).toBe(true);
+    expect(updated.items.some((item) => item.id === 'orphan-node')).toBe(false);
+
+    const view2 = updated.views.find((v) => v.id === 'view-2');
+    expect(view2?.zones.some((z) => z.id === 'old-zone')).toBe(false);
+    expect(view2?.connectors.some((c) => c.id === 'old-conn')).toBe(false);
+    expect(view2?.textBoxes).toEqual([]);
+    expect(view2?.items.some((n) => n.id === 'orphan-node')).toBe(false);
+    expect(view2?.items.some((n) => n.id === 'orchestrator')).toBe(true);
+  });
+
+  it('throws clear errors on unknown viewId or unknown templateId', () => {
+    const doc = createEmptyDiagram('Error Cases');
+
+    expect(() => applyTemplateToView(doc, 'missing-view', 'microservices')).toThrow(
+      /View "missing-view" not found/
+    );
+    expect(() => applyTemplateToView(doc, 'main', 'does-not-exist')).toThrow(
+      /Unknown starter template "does-not-exist"/
     );
   });
 });

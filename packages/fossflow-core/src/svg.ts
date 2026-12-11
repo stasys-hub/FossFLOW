@@ -421,6 +421,75 @@ export const formatNodeDescriptionLines = (
   return wrapped;
 };
 
+/** Input parameters for computing a node label and optional elevated stem layout. */
+export interface NodeLabelLayoutInput {
+  /** Isometric screen Y center of the node base tile. */
+  centerY: number;
+  /** Half-height of the node's isometric footprint diamond in pixels. */
+  activeHalfH: number;
+  /** Optional elevated label height above the node footprint (`undefined` or `0` for compact default). */
+  labelHeight?: number;
+  /** Height of the optional description box in pixels (`0` when no description is shown). */
+  descHeight: number;
+}
+
+/** Computed vertical coordinates for rendering a node's label pill, description box, and stem. */
+export interface NodeLabelLayout {
+  /** Whether the label is elevated above the node with a vertical dotted stem. */
+  isElevated: boolean;
+  /** Baseline Y coordinate for the label title pill. */
+  labelY: number;
+  /** Top Y coordinate for the optional description box. */
+  descTop: number;
+  /** Bottom anchor Y coordinate of the vertical dotted stem on the node icon. */
+  stemBaseY: number;
+  /** Top endpoint Y coordinate of the vertical dotted stem below the label stack. */
+  stemTopY: number;
+}
+
+/**
+ * Computes deterministic vertical placement for a node's title pill, optional description box,
+ * and elevated dotted callout stem.
+ *
+ * @param input - Node center, footprint half-height, optional `labelHeight`, and description height.
+ * @returns Vertical coordinates shared between SVG export and interactive canvas layers.
+ */
+export const computeNodeLabelLayout = ({
+  centerY,
+  activeHalfH,
+  labelHeight,
+  descHeight
+}: NodeLabelLayoutInput): NodeLabelLayout => {
+  const rawLabelHeight = labelHeight ?? 0;
+  const isElevated = Number.isFinite(rawLabelHeight) && rawLabelHeight > 0;
+
+  if (!isElevated) {
+    const labelY = centerY + activeHalfH + 15;
+    const descTop = labelY + 9;
+    return {
+      isElevated: false,
+      labelY,
+      descTop,
+      stemBaseY: centerY,
+      stemTopY: centerY
+    };
+  }
+
+  const stemBaseY = Math.min(centerY, centerY - activeHalfH * 0.5);
+  const labelStackBottomY = centerY - activeHalfH - rawLabelHeight;
+  const stemTopY = labelStackBottomY + 2;
+  const descTop = labelStackBottomY - descHeight;
+  const labelY = descHeight > 0 ? descTop - 9 : labelStackBottomY - 7;
+
+  return {
+    isElevated: true,
+    labelY,
+    descTop,
+    stemBaseY,
+    stemTopY
+  };
+};
+
 const renderGridLayer = (view: DiagramView, tileSize: number, gridStroke: string): string => {
   const bounds = getDiagramBounds(view);
   const minX = (bounds?.minX ?? -4) - 2;
@@ -719,18 +788,27 @@ export const exportDiagramToSvg = (
         `<text x="${fmt(c.x)}" y="${fmt(c.y - extrudeH + 3.5)}" text-anchor="middle" font-family="Roboto, system-ui, -apple-system, sans-serif" font-size="${fmt(Math.max(9, tileSize * 0.11))}" font-weight="700" fill="#ffffff">${escapeXml(glyph)}</text>`;
     }
 
-    const labelOffsetY = viewNode.labelHeight ?? 15;
-    const labelY = c.y + activeHalfH + labelOffsetY;
+    const descLines = showNodeDescriptions ? formatNodeDescriptionLines(item?.description) : [];
+    const descLineHeight = 11.5;
+    const descHeight = descLines.length > 0 ? descLines.length * descLineHeight + 6 : 0;
+    const labelLayout = computeNodeLabelLayout({
+      centerY: c.y,
+      activeHalfH,
+      labelHeight: viewNode.labelHeight,
+      descHeight
+    });
+    const { labelY, descTop, isElevated, stemBaseY, stemTopY } = labelLayout;
+
     const pillWidth = Math.max(46, label.length * 6.9 + 16);
     includePoint(acc, c.x - pillWidth / 2, labelY - 12);
     includePoint(acc, c.x + pillWidth / 2, labelY + 10);
+    if (isElevated) {
+      includePoint(acc, c.x, stemBaseY);
+      includePoint(acc, c.x, stemTopY);
+    }
 
-    const descLines = showNodeDescriptions ? formatNodeDescriptionLines(item?.description) : [];
     let descSvg = '';
     if (descLines.length > 0) {
-      const descLineHeight = 11.5;
-      const descTop = labelY + 9;
-      const descHeight = descLines.length * descLineHeight + 6;
       const maxDescChars = Math.max(...descLines.map((line) => line.length));
       const descWidth = Math.max(pillWidth, Math.min(184, maxDescChars * 5.6 + 14));
       includePoint(acc, c.x - descWidth / 2, descTop);
@@ -750,6 +828,11 @@ export const exportDiagramToSvg = (
         '</g>';
     }
 
+    const stemSvg = isElevated
+      ? `<line data-label-stem="true" x1="${fmt(c.x)}" y1="${fmt(stemBaseY)}" x2="${fmt(c.x)}" y2="${fmt(stemTopY)}" stroke="${escapeXml(palette.textSecondary)}" stroke-opacity="0.65" stroke-width="2" stroke-linecap="round" stroke-dasharray="0 5.5" />` +
+        `<circle cx="${fmt(c.x)}" cy="${fmt(stemBaseY)}" r="2.2" fill="${escapeXml(palette.textSecondary)}" fill-opacity="0.7" />`
+      : '';
+
     const coreMetaAttrs = coreIcon
       ? ` data-core-icon="${escapeXml(coreIcon.id)}" data-icon-glyph="${escapeXml(coreIcon.glyph)}"`
       : '';
@@ -757,6 +840,7 @@ export const exportDiagramToSvg = (
     nodeMarkup.push(
       `<g class="node" data-node-id="${escapeXml(viewNode.id)}"${coreMetaAttrs}>` +
         bodySvg +
+        stemSvg +
         `<rect x="${fmt(c.x - pillWidth / 2)}" y="${fmt(labelY - 11)}" width="${fmt(pillWidth)}" height="18" rx="5" fill="${escapeXml(palette.labelBg)}" fill-opacity="0.94" stroke="${escapeXml(palette.labelBorder)}" stroke-width="1" />` +
         `<text x="${fmt(c.x)}" y="${fmt(labelY + 2)}" text-anchor="middle" font-family="Roboto, system-ui, -apple-system, sans-serif" font-size="11" font-weight="600" fill="${escapeXml(palette.textPrimary)}">${escapeXml(label)}</text>` +
         descSvg +
