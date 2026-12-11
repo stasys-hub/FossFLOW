@@ -341,4 +341,316 @@ describe('FileSystemPackManager & /api/packs', () => {
     });
     expect(authDelete.status).toBe(204);
   });
+
+  it('discovers cloud-native-isometric via recursive Git Trees with subdirectories, caps at 150, deduplicates IDs, and preserves CC BY-ND bytes', async () => {
+    const dataDir = await createTempDir();
+    const requestedUrls: string[] = [];
+
+    const treeEntries: Array<{ path: string; type: string }> = [
+      { path: 'README.md', type: 'blob' },
+      { path: 'svg/compute', type: 'tree' },
+      { path: 'svg/pod.svg', type: 'blob' },
+      { path: 'svg/compute/deployment.svg', type: 'blob' },
+      // Duplicate basename in another subdirectory should deduplicate safely by icon ID.
+      { path: 'svg/kubernetes/deployment.svg', type: 'blob' },
+      { path: 'svg/networking/nested/ingress.svg', type: 'blob' }
+    ];
+
+    // Add extra entries to verify the 150-icon cap on Git Trees discovery.
+    for (let i = 0; i < 160; i += 1) {
+      treeEntries.push({ path: `svg/extra/node-${i}.svg`, type: 'blob' });
+    }
+
+    const fetchMock: typeof fetch = async (input) => {
+      const url =
+        typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      requestedUrls.push(url);
+
+      if (
+        url ===
+        'https://api.github.com/repos/fjudith/cloud-native-isometric-icons/git/trees/master?recursive=1'
+      ) {
+        return new Response('Rate limited', { status: 403 });
+      }
+
+      if (
+        url ===
+        'https://api.github.com/repos/fjudith/cloud-native-isometric-icons/git/trees/main?recursive=1'
+      ) {
+        return new Response(JSON.stringify({ tree: treeEntries }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' }
+        });
+      }
+
+      if (
+        url ===
+        'https://raw.githubusercontent.com/fjudith/cloud-native-isometric-icons/master/README.md'
+      ) {
+        return new Response(RAW_README, { status: 200, headers: { 'Content-Type': 'text/plain' } });
+      }
+
+      if (
+        url ===
+        'https://raw.githubusercontent.com/fjudith/cloud-native-isometric-icons/main/svg/pod.svg'
+      ) {
+        return new Response(RAW_POD_SVG, { status: 200 });
+      }
+
+      if (
+        url ===
+        'https://raw.githubusercontent.com/fjudith/cloud-native-isometric-icons/main/svg/networking/nested/ingress.svg'
+      ) {
+        return new Response(RAW_INGRESS_SVG, { status: 200 });
+      }
+
+      if (
+        url.startsWith(
+          'https://raw.githubusercontent.com/fjudith/cloud-native-isometric-icons/main/svg/'
+        )
+      ) {
+        return new Response(
+          '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64"/></svg>',
+          { status: 200 }
+        );
+      }
+
+      return new Response('Not Found', { status: 404 });
+    };
+
+    const manager = new FileSystemPackManager({ dataDir, fetchFn: fetchMock });
+    const installed = await manager.installCuratedPack('cloud-native-isometric');
+
+    // Should not fall back to /contents/svg when Git Trees succeeds.
+    expect(requestedUrls.some((url) => url.includes('/contents/svg'))).toBe(false);
+    // 150 collected entries minus 1 duplicate ID ('deployment') = 149 unique icons.
+    expect(installed.icons).toHaveLength(149);
+    expect(new Set(installed.icons.map((icon) => icon.id)).size).toBe(installed.icons.length);
+    expect(installed.readme).toBe(RAW_README);
+
+    const pod = installed.icons.find((icon) => icon.id === 'cloud-native-isometric:pod');
+    const deployment = installed.icons.find(
+      (icon) => icon.id === 'cloud-native-isometric:deployment'
+    );
+    const ingress = installed.icons.find((icon) => icon.id === 'cloud-native-isometric:ingress');
+
+    expect(pod?.category).toBe('cloud-native');
+    expect(decodeSvgDataUrl(pod?.url ?? '')).toBe(RAW_POD_SVG);
+    expect(deployment?.category).toBe('compute');
+    expect(ingress?.category).toBe('networking');
+    expect(decodeSvgDataUrl(ingress?.url ?? '')).toBe(RAW_INGRESS_SVG);
+  });
+
+  it('falls back from Git Trees to recursive /contents/svg traversal up to depth <= 1', async () => {
+    const dataDir = await createTempDir();
+    const requestedUrls: string[] = [];
+
+    const fetchMock: typeof fetch = async (input) => {
+      const url =
+        typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      requestedUrls.push(url);
+
+      if (url.includes('/git/trees/')) {
+        // Return 0 SVGs on master and 500 on main to force /contents/svg fallback.
+        if (url.includes('/master')) {
+          return new Response(JSON.stringify({ tree: [{ path: 'README.md', type: 'blob' }] }), {
+            status: 200
+          });
+        }
+        return new Response('Upstream error', { status: 500 });
+      }
+
+      if (
+        url === 'https://api.github.com/repos/fjudith/cloud-native-isometric-icons/contents/svg'
+      ) {
+        return new Response(
+          JSON.stringify([
+            {
+              name: 'pod.svg',
+              type: 'file',
+              download_url:
+                'https://raw.githubusercontent.com/fjudith/cloud-native-isometric-icons/main/svg/pod.svg'
+            },
+            {
+              name: 'Networking',
+              type: 'dir',
+              url: 'https://api.github.com/repos/fjudith/cloud-native-isometric-icons/contents/svg/Networking'
+            }
+          ]),
+          { status: 200 }
+        );
+      }
+
+      if (
+        url ===
+        'https://api.github.com/repos/fjudith/cloud-native-isometric-icons/contents/svg/Networking'
+      ) {
+        return new Response(
+          JSON.stringify([
+            {
+              name: 'ingress.svg',
+              type: 'file',
+              download_url:
+                'https://raw.githubusercontent.com/fjudith/cloud-native-isometric-icons/main/svg/Networking/ingress.svg'
+            },
+            {
+              name: 'too-deep',
+              type: 'dir',
+              url: 'https://api.github.com/repos/fjudith/cloud-native-isometric-icons/contents/svg/Networking/too-deep'
+            }
+          ]),
+          { status: 200 }
+        );
+      }
+
+      if (
+        url ===
+        'https://raw.githubusercontent.com/fjudith/cloud-native-isometric-icons/main/svg/pod.svg'
+      ) {
+        return new Response(RAW_POD_SVG, { status: 200 });
+      }
+
+      if (
+        url ===
+        'https://raw.githubusercontent.com/fjudith/cloud-native-isometric-icons/main/svg/Networking/ingress.svg'
+      ) {
+        return new Response(RAW_INGRESS_SVG, { status: 200 });
+      }
+
+      return new Response('Not Found', { status: 404 });
+    };
+
+    const manager = new FileSystemPackManager({ dataDir, fetchFn: fetchMock });
+    const installed = await manager.installCuratedPack('cloud-native-isometric');
+
+    expect(installed.icons).toHaveLength(2);
+    expect(installed.icons.find((i) => i.id === 'cloud-native-isometric:pod')?.category).toBe(
+      'cloud-native'
+    );
+    expect(installed.icons.find((i) => i.id === 'cloud-native-isometric:ingress')?.category).toBe(
+      'networking'
+    );
+    // Depth > 1 directory must not be traversed.
+    expect(requestedUrls.some((url) => url.includes('too-deep'))).toBe(false);
+  });
+
+  it('uses Iconify batched JSON with aliases, mirror host fallback on 429/5xx/network errors, and per-icon SVG fallback', async () => {
+    const dataDir = await createTempDir();
+    const requestedUrls: string[] = [];
+
+    const fetchMock: typeof fetch = async (input) => {
+      const url =
+        typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      requestedUrls.push(url);
+
+      // Batched JSON: primary returns 429, simplesvg throws network error, unisvg returns 200 JSON.
+      if (url.startsWith('https://api.iconify.design/logos.json?icons=')) {
+        return new Response('Too Many Requests', { status: 429 });
+      }
+      if (url.startsWith('https://api.simplesvg.com/logos.json?icons=')) {
+        throw new TypeError('fetch failed');
+      }
+      if (url.startsWith('https://api.unisvg.com/logos.json?icons=')) {
+        const parsedUrl = new URL(url);
+        const slugs = (parsedUrl.searchParams.get('icons') ?? '').split(',').filter(Boolean);
+        const icons: Record<string, { body: string; width?: number; height?: number }> = {};
+
+        for (const slug of slugs) {
+          // Omit 'cloudflare-icon' to verify per-icon fallback and resolve 'react' via alias.
+          if (slug === 'cloudflare-icon' || slug === 'react') {
+            continue;
+          }
+          icons[slug] = {
+            body: `<path d="M0 0h24v24H0z" data-batch="${slug}"/>`,
+            width: 32,
+            height: 32
+          };
+        }
+
+        return new Response(
+          JSON.stringify({
+            width: 24,
+            height: 24,
+            icons,
+            aliases: {
+              react: {
+                parent: 'aws',
+                width: 48,
+                height: 48,
+                left: 1,
+                top: 2
+              }
+            }
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+
+      // Per-icon fallback for omitted 'cloudflare-icon': primary 503 -> simplesvg 200.
+      if (url === 'https://api.iconify.design/logos/cloudflare-icon.svg') {
+        return new Response('Bad Gateway', { status: 502 });
+      }
+      if (url === 'https://api.simplesvg.com/logos/cloudflare-icon.svg') {
+        return new Response(
+          '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" data-fallback="cf"><circle cx="12" cy="12" r="10"/></svg>',
+          { status: 200, headers: { 'Content-Type': 'image/svg+xml' } }
+        );
+      }
+
+      return new Response('Not Found', { status: 404 });
+    };
+
+    const manager = new FileSystemPackManager({ dataDir, fetchFn: fetchMock });
+    const installed = await manager.installCuratedPack('open-tech-logos');
+
+    expect(installed.icons).toHaveLength(18);
+
+    const awsIcon = installed.icons.find((icon) => icon.id === 'open-tech-logos:aws');
+    const reactIcon = installed.icons.find((icon) => icon.id === 'open-tech-logos:react');
+    const cfIcon = installed.icons.find((icon) => icon.id === 'open-tech-logos:cloudflare-icon');
+
+    expect(decodeSvgDataUrl(awsIcon?.url ?? '')).toBe(
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32"><path d="M0 0h24v24H0z" data-batch="aws"/></svg>'
+    );
+    expect(decodeSvgDataUrl(reactIcon?.url ?? '')).toBe(
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="1 2 48 48" width="48" height="48"><path d="M0 0h24v24H0z" data-batch="aws"/></svg>'
+    );
+    expect(decodeSvgDataUrl(cfIcon?.url ?? '')).toContain('data-fallback="cf"');
+
+    // Only the omitted 'cloudflare-icon' should trigger per-icon .svg requests.
+    const perIconRequests = requestedUrls.filter((url) => url.endsWith('.svg'));
+    expect(perIconRequests).toEqual([
+      'https://api.iconify.design/logos/cloudflare-icon.svg',
+      'https://api.simplesvg.com/logos/cloudflare-icon.svg'
+    ]);
+  });
+
+  it('rejects unsafe script content inside Iconify batched JSON payloads via assertValidSvg', async () => {
+    const dataDir = await createTempDir();
+
+    const fetchMock: typeof fetch = async (input) => {
+      const url =
+        typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+
+      if (url.startsWith('https://api.iconify.design/logos.json?icons=')) {
+        return new Response(
+          JSON.stringify({
+            width: 24,
+            height: 24,
+            icons: {
+              aws: { body: '<script>alert(1)</script><path d="M0 0h10v10"/>' }
+            }
+          }),
+          { status: 200 }
+        );
+      }
+
+      return new Response('Not Found', { status: 404 });
+    };
+
+    const manager = new FileSystemPackManager({ dataDir, fetchFn: fetchMock });
+    await expect(manager.installCuratedPack('open-tech-logos')).rejects.toBeInstanceOf(
+      PackFetchError
+    );
+  });
 });
