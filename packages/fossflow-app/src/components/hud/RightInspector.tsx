@@ -2,6 +2,7 @@ import type {
   Connector,
   ConnectorDirection,
   ConnectorStyle,
+  Coords,
   DiagramColor,
   DiagramView,
   NodeItem,
@@ -13,6 +14,7 @@ import DOMPurify from 'dompurify';
 import { Copy, Eye, Pencil, Trash2 } from 'lucide-react';
 import type React from 'react';
 import { useEffect, useMemo, useState } from 'react';
+import { buildConnectNodesCommand, extractConnectorRoute } from '@/components/canvas/canvasMath';
 import { Badge, Button, Input, Separator } from '@/components/ui/primitives';
 import { cn } from '@/lib/cn';
 import { getAllCatalogIcons } from '@/services/iconPacks';
@@ -643,36 +645,41 @@ const ConnectorInspector = ({ viewId, connector, colors }: ConnectorInspectorPro
     setDescDraft(connector.description ?? '');
   }, [connector.description]);
 
-  const sourceItemId = connector.anchors[0]?.ref.item;
-  const targetItemId = connector.anchors[connector.anchors.length - 1]?.ref.item;
-  const waypoints = connector.anchors
-    .slice(1, -1)
-    .flatMap((anchor) => (anchor.ref.tile ? [anchor.ref.tile] : []));
-
-  const canEditEndpoints = Boolean(sourceItemId && targetItemId);
+  const route = extractConnectorRoute(connector);
+  const waypoints = route?.waypoints ?? [];
+  const canEditEndpoints = route !== null;
 
   const commitConnector = (patch: {
     description?: string;
     style?: ConnectorStyle;
     direction?: ConnectorDirection;
     color?: string;
+    waypoints?: Coords[];
   }) => {
-    if (!sourceItemId || !targetItemId) return;
-    executeCommand({
-      type: 'connectNodes',
-      viewId,
-      id: connector.id,
-      sourceItemId,
-      targetItemId,
-      waypoints,
-      width: connector.width,
-      style: patch.style ?? connector.style,
-      direction: patch.direction ?? connector.direction,
-      description: patch.description ?? descDraft,
-      ...(patch.color !== undefined || connector.color !== undefined
-        ? { color: patch.color ?? connector.color }
-        : {})
-    });
+    if (!route) return;
+    const nextDescription =
+      patch.description !== undefined
+        ? patch.description
+        : descDraft !== (connector.description ?? '')
+          ? descDraft
+          : connector.description;
+    executeCommand(
+      buildConnectNodesCommand(
+        viewId,
+        {
+          ...connector,
+          style: patch.style ?? connector.style,
+          direction: patch.direction ?? connector.direction,
+          ...(nextDescription !== undefined ? { description: nextDescription } : {}),
+          ...(patch.color !== undefined || connector.color !== undefined
+            ? { color: patch.color ?? connector.color }
+            : {})
+        },
+        route.sourceItemId,
+        route.targetItemId,
+        patch.waypoints ?? route.waypoints
+      )
+    );
   };
 
   return (
@@ -744,6 +751,31 @@ const ConnectorInspector = ({ viewId, connector, colors }: ConnectorInspectorPro
             </button>
           ))}
         </div>
+      </div>
+
+      <div className="flex flex-col gap-1.5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[11px] font-medium text-[var(--text-muted)]">Routing</span>
+          <div className="flex items-center gap-2">
+            <span className="font-mono text-[11px] text-[var(--text-secondary)]">
+              {waypoints.length === 0
+                ? 'Auto-routed'
+                : `${waypoints.length} custom bend${waypoints.length === 1 ? '' : 's'}`}
+            </span>
+            {canEditEndpoints && waypoints.length > 0 && (
+              <button
+                type="button"
+                onClick={() => commitConnector({ waypoints: [] })}
+                className="rounded px-1.5 py-0.5 text-[10px] font-medium text-[var(--accent)] hover:bg-[var(--accent-soft)] cursor-pointer"
+              >
+                Reset Path
+              </button>
+            )}
+          </div>
+        </div>
+        <p className="text-[10px] text-[var(--text-muted)]">
+          Drag the line or handles to adjust path; double-click a bend to remove.
+        </p>
       </div>
 
       <ColorSwatches

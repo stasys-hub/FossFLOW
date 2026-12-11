@@ -18,9 +18,11 @@ import { CanvasContextMenu, type CanvasContextMenuState } from './CanvasContextM
 import { CanvasGrid } from './CanvasGrid';
 import { type ConnectorDraft, ConnectorLayer } from './ConnectorLayer';
 import {
+  buildConnectNodesCommand,
   type CanvasRect,
   clampZoom,
   createElementId,
+  extractConnectorRoute,
   formatSvgPoints,
   getIsoDiamondPoints,
   getMarqueeIntersectingNodes,
@@ -616,11 +618,29 @@ export function IsometricCanvas() {
       setContextMenu({
         clientX: event.clientX,
         clientY: event.clientY,
-        target: { kind: 'connector', connectorId: connector.id }
+        target: {
+          kind: 'connector',
+          connectorId: connector.id,
+          hasCustomWaypoints: connector.anchors.length > 2
+        }
       });
     },
     []
   );
+
+  const handleResetConnectorPath = useCallback((connectorId: string) => {
+    const store = useEditorStore.getState();
+    const view =
+      store.document.views.find((v) => v.id === store.activeViewId) ?? store.document.views[0];
+    if (!view) return;
+    const connector = view.connectors.find((c) => c.id === connectorId);
+    if (!connector) return;
+    const route = extractConnectorRoute(connector);
+    if (!route) return;
+    store.executeCommand(
+      buildConnectNodesCommand(view.id, connector, route.sourceItemId, route.targetItemId, [])
+    );
+  }, []);
 
   const handleTextBoxContextMenu = useCallback(
     (textBox: TextBox, event: React.MouseEvent<SVGGElement>) => {
@@ -1199,10 +1219,12 @@ export function IsometricCanvas() {
             <ConnectorLayer
               connectors={activeView.connectors}
               viewNodes={activeView.items}
+              viewId={activeView.id}
               colorMap={colorMap}
               tool={tool}
               selectedConnectorIds={selection.connectorIds}
               connectorDraft={effectiveConnectorDraft}
+              getCanvasRect={getCanvasRect}
               isSpacePanning={isSpacePanning}
               onConnectorContextMenu={handleConnectorContextMenu}
               tileSize={DEFAULT_TILE_SIZE}
@@ -1325,6 +1347,7 @@ export function IsometricCanvas() {
           onRenameNode={openNodeInlineEdit}
           onConnectFromNode={handleConnectFromNode}
           onRenameZone={openZoneInlineEdit}
+          onResetConnectorPath={handleResetConnectorPath}
           onEditTextBox={openTextBoxInlineEdit}
           onAddNodeAtTile={handleAddNodeAtTile}
           onAddTextBoxAtTile={handleAddTextBoxAtTile}

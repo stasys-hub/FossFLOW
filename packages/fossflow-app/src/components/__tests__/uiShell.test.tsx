@@ -301,6 +301,50 @@ describe('Wave 3 UI Shell', () => {
       expect(screen.getByRole('button', { name: 'Duplicate Selection' })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Delete Selection' })).toBeInTheDocument();
     });
+
+    it('renders connector routing status, custom bend count, and clears waypoints on Reset Path', () => {
+      act(() => {
+        useEditorStore.getState().executeCommand({
+          type: 'connectNodes',
+          viewId: 'main',
+          id: 'conn-gw-db',
+          sourceItemId: 'api-gw',
+          targetItemId: 'payments-db',
+          waypoints: [
+            { x: 3, y: 5 },
+            { x: 5, y: 5 }
+          ],
+          style: 'DASHED',
+          direction: 'BIDIRECTIONAL',
+          color: 'emerald',
+          description: 'SQL'
+        });
+        useEditorStore.setState({
+          selection: { nodeIds: [], zoneIds: [], connectorIds: ['conn-gw-db'], textBoxIds: [] }
+        });
+      });
+
+      render(<RightInspector />);
+
+      expect(screen.getByText('Connector Properties')).toBeInTheDocument();
+      expect(screen.getByText('Routing')).toBeInTheDocument();
+      expect(screen.getByText('2 custom bends')).toBeInTheDocument();
+
+      const resetBtn = screen.getByRole('button', { name: 'Reset Path' });
+      fireEvent.click(resetBtn);
+
+      const updatedConn = useEditorStore
+        .getState()
+        .document.views[0]?.connectors.find((c) => c.id === 'conn-gw-db');
+      expect(updatedConn?.anchors).toHaveLength(2);
+      expect(updatedConn?.style).toBe('DASHED');
+      expect(updatedConn?.direction).toBe('BIDIRECTIONAL');
+      expect(updatedConn?.color).toBe('emerald');
+      expect(updatedConn?.description).toBe('SQL');
+
+      expect(screen.getByText('Auto-routed')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Reset Path' })).not.toBeInTheDocument();
+    });
   });
 
   describe('ZoomPill', () => {

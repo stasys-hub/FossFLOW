@@ -15,6 +15,7 @@ import {
   Maximize2,
   Pencil,
   PlusSquare,
+  RotateCcw,
   Rows3,
   Trash2,
   Type
@@ -29,7 +30,7 @@ import type { SelectionState } from '@/types/editor';
 export type ContextMenuTarget =
   | { kind: 'node'; nodeId: string }
   | { kind: 'zone'; zoneId: string }
-  | { kind: 'connector'; connectorId: string }
+  | { kind: 'connector'; connectorId: string; hasCustomWaypoints?: boolean }
   | { kind: 'textBox'; textBoxId: string }
   | { kind: 'canvas'; tile: Coords };
 
@@ -56,6 +57,8 @@ export interface CanvasContextMenuProps {
   onConnectFromNode: (nodeId: string) => void;
   /** Opens the inline label editor for a zone. */
   onRenameZone: (zoneId: string) => void;
+  /** Clears custom waypoints on a connector so it returns to auto-routing. */
+  onResetConnectorPath?: (connectorId: string) => void;
   /** Opens the inline label editor for a text box. */
   onEditTextBox: (textBoxId: string) => void;
   /** Places the active icon at the right-clicked canvas tile. */
@@ -99,6 +102,7 @@ export function CanvasContextMenu({
   onRenameNode,
   onConnectFromNode,
   onRenameZone,
+  onResetConnectorPath,
   onEditTextBox,
   onAddNodeAtTile,
   onAddTextBoxAtTile,
@@ -283,7 +287,29 @@ export function CanvasContextMenu({
     }
 
     if (state.target.kind === 'connector') {
-      return [
+      const targetConnectorId = state.target.connectorId;
+      const activeView =
+        store.document.views.find((v) => v.id === store.activeViewId) ?? store.document.views[0];
+      const targetConnector = activeView?.connectors.find((c) => c.id === targetConnectorId);
+      const hasCustomWaypoints =
+        state.target.hasCustomWaypoints ??
+        (targetConnector ? targetConnector.anchors.length > 2 : false);
+
+      const items: MenuEntry[] = [];
+      if (hasCustomWaypoints && onResetConnectorPath) {
+        items.push(
+          {
+            kind: 'item',
+            id: 'reset-conn-path',
+            label: 'Reset Path',
+            icon: <RotateCcw className="h-3.5 w-3.5" />,
+            onSelect: runAndClose(() => onResetConnectorPath(targetConnectorId))
+          },
+          { kind: 'separator', id: 'sep-conn-path' }
+        );
+      }
+
+      items.push(
         {
           kind: 'item',
           id: 'bring-front-conn',
@@ -308,7 +334,9 @@ export function CanvasContextMenu({
           danger: true,
           onSelect: runAndClose(() => store.deleteSelection())
         }
-      ];
+      );
+
+      return items;
     }
 
     if (state.target.kind === 'textBox') {
@@ -427,6 +455,7 @@ export function CanvasContextMenu({
     onEditTextBox,
     onRenameNode,
     onRenameZone,
+    onResetConnectorPath,
     onZoomToFit,
     selection.nodeIds,
     selection.textBoxIds,

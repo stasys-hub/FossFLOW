@@ -1,16 +1,19 @@
-import type { Coords, ViewNode } from '@fossflow/core';
+import type { Connector, Coords, ViewNode } from '@fossflow/core';
 import { describe, expect, it } from 'vitest';
 import type { ViewportState } from '@/types/editor';
 import {
   type CanvasRect,
   clampZoom,
   computeZoomedViewport,
+  extractConnectorRoute,
+  findClosestAnchorSegmentIndex,
   getIsoDiamondPoints,
   getMarqueeIntersectingNodes,
   getPolylineMidpoint,
   MAX_ZOOM,
   MIN_ZOOM,
   normalizeMarqueeRect,
+  pruneRedundantWaypoints,
   screenToTile,
   screenToWorld,
   shadeHexColor,
@@ -270,6 +273,75 @@ describe('canvasMath', () => {
     it('shades hex colors and passes through CSS variables unchanged', () => {
       expect(shadeHexColor('#804020', 0.5)).toBe('#402010');
       expect(shadeHexColor('var(--accent)', 0.5)).toBe('var(--accent)');
+    });
+  });
+
+  describe('connector path editing helpers', () => {
+    it('finds the closest anchor-to-anchor segment index for a world point', () => {
+      const anchors = [
+        { x: 0, y: 0 },
+        { x: 100, y: 0 },
+        { x: 100, y: 100 },
+        { x: 200, y: 100 }
+      ];
+
+      expect(findClosestAnchorSegmentIndex({ x: 40, y: 8 }, anchors)).toBe(0);
+      expect(findClosestAnchorSegmentIndex({ x: 96, y: 55 }, anchors)).toBe(1);
+      expect(findClosestAnchorSegmentIndex({ x: 165, y: 92 }, anchors)).toBe(2);
+      expect(findClosestAnchorSegmentIndex({ x: 10, y: 10 }, [{ x: 0, y: 0 }])).toBe(0);
+    });
+
+    it('extracts editable endpoints and waypoints for item-to-item connectors', () => {
+      const editableConnector: Connector = {
+        id: 'conn-1',
+        anchors: [
+          { id: 'a0', ref: { item: 'node-a' } },
+          { id: 'a1', ref: { tile: { x: 1, y: 2 } } },
+          { id: 'a2', ref: { item: 'node-b' } }
+        ],
+        width: 10,
+        style: 'SOLID',
+        direction: 'FORWARD'
+      };
+      expect(extractConnectorRoute(editableConnector)).toEqual({
+        sourceItemId: 'node-a',
+        targetItemId: 'node-b',
+        waypoints: [{ x: 1, y: 2 }]
+      });
+
+      const tileAnchoredConnector: Connector = {
+        id: 'conn-2',
+        anchors: [
+          { id: 'a0', ref: { tile: { x: 0, y: 0 } } },
+          { id: 'a1', ref: { item: 'node-b' } }
+        ],
+        width: 10,
+        style: 'SOLID',
+        direction: 'FORWARD'
+      };
+      expect(extractConnectorRoute(tileAnchoredConnector)).toBeNull();
+    });
+
+    it('prunes adjacent duplicate waypoints and waypoints overlapping endpoint tiles', () => {
+      const sourceTile: Coords = { x: 0, y: 0 };
+      const targetTile: Coords = { x: 4, y: 0 };
+
+      expect(
+        pruneRedundantWaypoints(
+          [
+            { x: 0, y: 0 },
+            { x: 2, y: 1 },
+            { x: 2, y: 1 },
+            { x: 3, y: 1 },
+            { x: 4, y: 0 }
+          ],
+          sourceTile,
+          targetTile
+        )
+      ).toEqual([
+        { x: 2, y: 1 },
+        { x: 3, y: 1 }
+      ]);
     });
   });
 });
