@@ -74,6 +74,59 @@ describe('LocalDirectoryBackend', () => {
       await expect(backend.deleteDiagram(badId)).rejects.toThrow();
     }
   });
+
+  it('lists installed icon packs safely with raw SVG urls stripped', async () => {
+    expect(await backend.listInstalledPacks()).toEqual([]);
+
+    const packsDir = path.join(tempDir, 'packs');
+    await fs.mkdir(packsDir, { recursive: true });
+    await fs.writeFile(
+      path.join(packsDir, 'custom-cloud.json'),
+      JSON.stringify({
+        id: 'custom-cloud',
+        name: 'Custom Cloud Pack',
+        license: 'MIT',
+        attribution: 'Test Author',
+        icons: [
+          {
+            id: 'custom-cloud:k8s',
+            name: 'Kubernetes',
+            category: 'container',
+            keywords: ['k8s', 'pod'],
+            url: 'data:image/svg+xml;utf8,<svg/>',
+            isIsometric: true
+          }
+        ]
+      }),
+      'utf8'
+    );
+    await fs.writeFile(path.join(packsDir, 'broken.json'), '{not-valid-json', 'utf8');
+    await fs.writeFile(path.join(packsDir, 'notes.txt'), 'ignore me', 'utf8');
+
+    const packs = await backend.listInstalledPacks();
+    expect(packs).toEqual([
+      {
+        id: 'custom-cloud',
+        name: 'Custom Cloud Pack',
+        license: 'MIT',
+        attribution: 'Test Author',
+        iconCount: 1,
+        icons: [
+          {
+            id: 'custom-cloud:k8s',
+            name: 'Kubernetes',
+            category: 'container',
+            keywords: ['k8s', 'pod'],
+            isIsometric: true,
+            packId: 'custom-cloud',
+            packName: 'Custom Cloud Pack',
+            license: 'MIT'
+          }
+        ]
+      }
+    ]);
+    expect(packs[0]?.icons[0]).not.toHaveProperty('url');
+  });
 });
 
 describe('RemoteServerBackend', () => {
@@ -178,6 +231,70 @@ describe('RemoteServerBackend', () => {
     } satisfies Partial<RemoteBackendError>);
 
     await expect(backend.getDiagram('../bad')).rejects.toThrow();
+  });
+
+  it('fetches installed packs best-effort, strips icon urls, and falls back to [] on 404', async () => {
+    const fetchMock = vi.fn<typeof fetch>();
+    const backend = new RemoteServerBackend({
+      baseUrl: 'http://localhost:3000',
+      fetchFn: fetchMock
+    });
+
+    // 404 from /api/packs returns []
+    fetchMock.mockResolvedValueOnce(new Response('Not found', { status: 404 }));
+    expect(await backend.listInstalledPacks()).toEqual([]);
+
+    // Network error returns []
+    fetchMock.mockRejectedValueOnce(new Error('ECONNREFUSED'));
+    expect(await backend.listInstalledPacks()).toEqual([]);
+
+    // Populated /api/packs + /api/packs/:id strips url
+    fetchMock.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          packs: [
+            { id: 'simple-icons-infra', installed: true },
+            { id: 'not-installed', installed: false }
+          ]
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
+    fetchMock.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          id: 'simple-icons-infra',
+          name: 'Simple Icons',
+          license: 'CC0-1.0',
+          attribution: 'Simple Icons Contributors',
+          icons: [
+            {
+              id: 'simple-icons-infra:postgresql',
+              name: 'PostgreSQL',
+              category: 'database',
+              keywords: ['sql', 'postgres'],
+              url: 'data:image/svg+xml;charset=utf-8,<svg/>',
+              isIsometric: false
+            }
+          ]
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
+
+    const packs = await backend.listInstalledPacks();
+    expect(packs).toHaveLength(1);
+    expect(packs[0]?.icons[0]).toEqual({
+      id: 'simple-icons-infra:postgresql',
+      name: 'PostgreSQL',
+      category: 'database',
+      keywords: ['sql', 'postgres'],
+      isIsometric: false,
+      packId: 'simple-icons-infra',
+      packName: 'Simple Icons',
+      license: 'CC0-1.0'
+    });
+    expect(packs[0]?.icons[0]).not.toHaveProperty('url');
   });
 });
 

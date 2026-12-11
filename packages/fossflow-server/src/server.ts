@@ -78,7 +78,7 @@ export const startServer = async (options: StartServerOptions = {}): Promise<Ser
     options.mcpHandler ??
     (options.enableMcp === false
       ? undefined
-      : createMcpHttpHandler({ backend: new ServerMcpBackend(storage, hub) }));
+      : createMcpHttpHandler({ backend: new ServerMcpBackend(storage, hub, packManager) }));
 
   const app = createServerApp({
     storage,

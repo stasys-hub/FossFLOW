@@ -6,22 +6,26 @@ import {
   type DiagramRecord,
   diagramDocumentSchema
 } from '@fossflow/core';
-import type { CreateDiagramInput, DiagramBackend } from '@fossflow/mcp';
+import type { CreateDiagramInput, DiagramBackend, InstalledPackSummary } from '@fossflow/mcp';
+import type { PackManager } from './packs/packManager.js';
 import type { StorageDriver } from './storage/fsStorage.js';
 import type { LiveSyncHub } from './ws/hub.js';
 
 /**
- * Bridges `@fossflow/server`'s `StorageDriver` and `LiveSyncHub` to `@fossflow/mcp`'s
- * `DiagramBackend` so mutations issued over Streamable HTTP `/mcp` persist atomically
- * and broadcast real-time updates to connected browser WebSocket sessions.
+ * Bridges `@fossflow/server`'s `StorageDriver`, `LiveSyncHub`, and optional `PackManager`
+ * to `@fossflow/mcp`'s `DiagramBackend` so mutations issued over Streamable HTTP `/mcp`
+ * persist atomically, broadcast real-time updates to connected browser WebSocket sessions,
+ * and expose installed server icon packs.
  */
 export class ServerMcpBackend implements DiagramBackend {
   private readonly storage: StorageDriver;
   private readonly hub: LiveSyncHub;
+  private readonly packManager: PackManager | undefined;
 
-  constructor(storage: StorageDriver, hub: LiveSyncHub) {
+  constructor(storage: StorageDriver, hub: LiveSyncHub, packManager?: PackManager) {
     this.storage = storage;
     this.hub = hub;
+    this.packManager = packManager;
   }
 
   async listDiagrams(): Promise<DiagramMeta[]> {
@@ -68,5 +72,41 @@ export class ServerMcpBackend implements DiagramBackend {
       this.hub.broadcastDeleted(id);
     }
     return deleted;
+  }
+
+  async listInstalledPacks(): Promise<InstalledPackSummary[]> {
+    if (!this.packManager) {
+      return [];
+    }
+
+    const packSummaries = await this.packManager.listPacks();
+    const installedIds = packSummaries.filter((pack) => pack.installed).map((pack) => pack.id);
+    const installedPacks: InstalledPackSummary[] = [];
+
+    for (const packId of installedIds) {
+      const pack = await this.packManager.getInstalledPack(packId);
+      if (!pack) {
+        continue;
+      }
+      installedPacks.push({
+        id: pack.id,
+        name: pack.name,
+        license: pack.license,
+        attribution: pack.attribution,
+        iconCount: pack.icons.length,
+        icons: pack.icons.map((icon) => ({
+          id: icon.id,
+          name: icon.name,
+          category: icon.category,
+          keywords: [...icon.keywords],
+          isIsometric: icon.isIsometric,
+          packId: pack.id,
+          packName: pack.name,
+          license: pack.license
+        }))
+      });
+    }
+
+    return installedPacks;
   }
 }

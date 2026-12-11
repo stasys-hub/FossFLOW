@@ -2,7 +2,9 @@ export { SCHEMA_VERSION } from '@fossflow/core';
 export {
   type CreateDiagramInput,
   type DiagramBackend,
+  type InstalledPackSummary,
   LocalDirectoryBackend,
+  type PackIconSummary,
   RemoteBackendError,
   RemoteServerBackend,
   type RemoteServerBackendOptions

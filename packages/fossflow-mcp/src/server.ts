@@ -1,13 +1,19 @@
 import {
   applyCommand,
+  applyCommands,
+  applyTemplateToView,
   autoLayout,
   CORE_ICONS,
   type Coords,
+  type CoreIconDefinition,
+  createDiagramFromTemplate,
+  type DiagramCommand,
   type DiagramDocument,
   type DiagramRecord,
   exportDiagramToSvg,
   placeInZone,
   placeRelativeTo,
+  STARTER_TEMPLATES,
   safeIdSchema,
   searchCoreIcons,
   validateDiagram
@@ -15,7 +21,7 @@ import {
 import { McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { Variables } from '@modelcontextprotocol/sdk/shared/uriTemplate.js';
 import { z } from 'zod';
-import type { DiagramBackend } from './backend.js';
+import type { DiagramBackend, PackIconSummary } from './backend.js';
 
 /** Configuration options for {@link createFossflowMcpServer}. */
 export interface CreateFossflowMcpServerOptions {
@@ -35,7 +41,99 @@ const relativePlacementSchema = z.object({
   gap: z.number().int().positive().optional()
 });
 
-const iconCategorySchema = z.enum([
+const commandInputSchema = z.discriminatedUnion('type', [
+  z.object({
+    type: z.literal('setTitle'),
+    title: z.string().min(1).max(200),
+    description: z.string().optional()
+  }),
+  z.object({
+    type: z.literal('upsertNode'),
+    viewId: z.string().min(1).optional(),
+    id: safeIdSchema,
+    name: z.string().min(1),
+    icon: z.string().min(1).optional(),
+    description: z.string().optional(),
+    tags: z.array(z.string()).optional(),
+    tile: coordsInputSchema,
+    labelHeight: z.number().min(0).max(400).optional()
+  }),
+  z.object({
+    type: z.literal('moveNodes'),
+    viewId: z.string().min(1).optional(),
+    moves: z
+      .array(
+        z.object({
+          id: safeIdSchema,
+          tile: coordsInputSchema
+        })
+      )
+      .min(1)
+  }),
+  z.object({
+    type: z.literal('upsertZone'),
+    viewId: z.string().min(1).optional(),
+    id: safeIdSchema,
+    from: coordsInputSchema,
+    to: coordsInputSchema,
+    color: z.string().min(1).optional(),
+    label: z.string().optional()
+  }),
+  z.object({
+    type: z.literal('connectNodes'),
+    viewId: z.string().min(1).optional(),
+    id: safeIdSchema,
+    sourceItemId: z.string().min(1),
+    targetItemId: z.string().min(1),
+    waypoints: z.array(coordsInputSchema).optional(),
+    color: z.string().min(1).optional(),
+    width: z.number().positive().max(40).optional(),
+    style: z.enum(['SOLID', 'DASHED', 'DOTTED']).optional(),
+    direction: z.enum(['FORWARD', 'BACKWARD', 'BIDIRECTIONAL', 'NONE']).optional(),
+    description: z.string().optional()
+  }),
+  z.object({
+    type: z.literal('upsertTextBox'),
+    viewId: z.string().min(1).optional(),
+    id: safeIdSchema,
+    tile: coordsInputSchema,
+    content: z.string().min(1).max(500),
+    fontSize: z.number().min(8).max(48).optional(),
+    orientation: z.enum(['X', 'Y']).optional()
+  }),
+  z.object({
+    type: z.literal('removeElements'),
+    viewId: z.string().min(1).optional(),
+    nodeIds: z.array(z.string().min(1)).optional(),
+    zoneIds: z.array(z.string().min(1)).optional(),
+    connectorIds: z.array(z.string().min(1)).optional(),
+    textBoxIds: z.array(z.string().min(1)).optional()
+  }),
+  z.object({
+    type: z.literal('upsertView'),
+    id: safeIdSchema,
+    name: z.string().min(1),
+    description: z.string().optional(),
+    duplicateFromViewId: z.string().min(1).optional()
+  }),
+  z.object({
+    type: z.literal('removeView'),
+    id: safeIdSchema
+  }),
+  z.object({
+    type: z.literal('reorderElements'),
+    viewId: z.string().min(1).optional(),
+    elementType: z.enum(['zone', 'node', 'connector', 'textBox']),
+    ids: z.array(z.string().min(1)),
+    position: z.enum(['front', 'back'])
+  }),
+  z.object({
+    type: z.literal('removeCustomIcon'),
+    id: safeIdSchema
+  })
+]);
+
+const CORE_ICON_CATEGORIES = new Set<string>([
   'compute',
   'data',
   'network',
@@ -43,6 +141,46 @@ const iconCategorySchema = z.enum([
   'security',
   'observability'
 ]);
+
+const isCoreIconCategory = (value: string): value is CoreIconDefinition['category'] =>
+  CORE_ICON_CATEGORIES.has(value);
+
+const matchesPackIcon = (
+  icon: PackIconSummary,
+  normalizedQuery: string,
+  normalizedCategory: string
+): boolean => {
+  if (normalizedCategory && icon.category.toLowerCase() !== normalizedCategory) {
+    return false;
+  }
+  if (!normalizedQuery) {
+    return true;
+  }
+  return (
+    icon.id.toLowerCase().includes(normalizedQuery) ||
+    icon.name.toLowerCase().includes(normalizedQuery) ||
+    icon.category.toLowerCase().includes(normalizedQuery) ||
+    icon.packId.toLowerCase().includes(normalizedQuery) ||
+    icon.packName.toLowerCase().includes(normalizedQuery) ||
+    icon.keywords.some((kw) => kw.toLowerCase().includes(normalizedQuery))
+  );
+};
+
+const UNSAFE_SVG_PATTERN =
+  /<script[\s>]|<foreignObject[\s>]|<iframe[\s>]|javascript:|\son[a-z]+\s*=/i;
+
+const buildSafeSvgDataUrl = (rawSvg: string): string => {
+  const trimmed = rawSvg.trim();
+  if (!/<svg[\s>]/i.test(trimmed)) {
+    throw new Error('Invalid SVG payload: markup must contain an <svg> element.');
+  }
+  if (UNSAFE_SVG_PATTERN.test(trimmed)) {
+    throw new Error(
+      'Rejected unsafe SVG payload containing active script or forbidden HTML constructs.'
+    );
+  }
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(trimmed)}`;
+};
 
 const CUSTOM_ASSET_PLACEHOLDER = '<custom-asset>';
 const MAX_INLINE_ICON_URL_LENGTH = 256;
@@ -164,8 +302,38 @@ export const createFossflowMcpServer = (options: CreateFossflowMcpServerOptions)
     'icons-catalog',
     'icons://catalog',
     {
-      title: 'FossFLOW Core Icon Catalog',
-      description: 'Built-in core icon metadata for semantic diagram authoring.',
+      title: 'FossFLOW Icon Catalog',
+      description:
+        'Built-in core icons and installed icon pack metadata for semantic diagram authoring.',
+      mimeType: 'application/json'
+    },
+    async (uri) => {
+      const installedPacks = (await backend.listInstalledPacks?.()) ?? [];
+      return {
+        contents: [
+          {
+            uri: uri.href,
+            mimeType: 'application/json',
+            text: JSON.stringify(
+              {
+                coreIcons: CORE_ICONS,
+                installedPacks
+              },
+              null,
+              2
+            )
+          }
+        ]
+      };
+    }
+  );
+
+  server.registerResource(
+    'templates-catalog',
+    'templates://catalog',
+    {
+      title: 'FossFLOW Starter Templates Catalog',
+      description: 'Built-in starter architecture templates for quick diagram creation.',
       mimeType: 'application/json'
     },
     async (uri) => ({
@@ -173,7 +341,7 @@ export const createFossflowMcpServer = (options: CreateFossflowMcpServerOptions)
         {
           uri: uri.href,
           mimeType: 'application/json',
-          text: JSON.stringify(CORE_ICONS, null, 2)
+          text: JSON.stringify(STARTER_TEMPLATES, null, 2)
         }
       ]
     })
@@ -335,14 +503,37 @@ export const createFossflowMcpServer = (options: CreateFossflowMcpServerOptions)
   server.registerTool(
     'search_icons',
     {
-      description: 'Search the built-in FossFLOW core icon catalog by query and optional category.',
+      description:
+        'Search the built-in FossFLOW core icon catalog and optional installed icon packs by query and category.',
       inputSchema: {
         query: z.string().optional(),
-        category: iconCategorySchema.optional()
+        category: z.string().min(1).optional(),
+        includeInstalledPacks: z.boolean().optional()
       }
     },
     async (args) => {
-      const icons = searchCoreIcons(args.query, args.category);
+      const normalizedCategory = args.category?.trim().toLowerCase() ?? '';
+      const normalizedQuery = args.query?.trim().toLowerCase() ?? '';
+      const includeInstalledPacks = args.includeInstalledPacks ?? true;
+
+      let coreMatches: CoreIconDefinition[];
+      if (!normalizedCategory) {
+        coreMatches = searchCoreIcons(args.query);
+      } else if (isCoreIconCategory(normalizedCategory)) {
+        coreMatches = searchCoreIcons(args.query, normalizedCategory);
+      } else {
+        coreMatches = [];
+      }
+
+      let packMatches: PackIconSummary[] = [];
+      if (includeInstalledPacks && backend.listInstalledPacks) {
+        const installedPacks = await backend.listInstalledPacks();
+        packMatches = installedPacks.flatMap((pack) =>
+          pack.icons.filter((icon) => matchesPackIcon(icon, normalizedQuery, normalizedCategory))
+        );
+      }
+
+      const icons = [...coreMatches, ...packMatches];
       return jsonToolResult({ icons, count: icons.length });
     }
   );
@@ -566,7 +757,9 @@ export const createFossflowMcpServer = (options: CreateFossflowMcpServerOptions)
         background: z.string().min(1).optional(),
         showGrid: z.boolean().optional(),
         tileSize: z.number().positive().optional(),
-        theme: z.enum(['light', 'dark']).optional()
+        theme: z.enum(['light', 'dark']).optional(),
+        projectFlatIcons: z.boolean().optional(),
+        showNodeDescriptions: z.boolean().optional()
       }
     },
     async (args) => {
@@ -577,13 +770,294 @@ export const createFossflowMcpServer = (options: CreateFossflowMcpServerOptions)
         ...(args.background !== undefined ? { background: args.background } : {}),
         ...(args.showGrid !== undefined ? { showGrid: args.showGrid } : {}),
         ...(args.tileSize !== undefined ? { tileSize: args.tileSize } : {}),
-        ...(args.theme !== undefined ? { theme: args.theme } : {})
+        ...(args.theme !== undefined ? { theme: args.theme } : {}),
+        ...(args.projectFlatIcons !== undefined ? { projectFlatIcons: args.projectFlatIcons } : {}),
+        ...(args.showNodeDescriptions !== undefined
+          ? { showNodeDescriptions: args.showNodeDescriptions }
+          : {})
       });
       return jsonToolResult({
         id: record.id,
         svg
       });
     }
+  );
+
+  server.registerTool(
+    'list_templates',
+    {
+      description: 'List all built-in starter architecture templates with component counts.',
+      inputSchema: {}
+    },
+    async () => {
+      return jsonToolResult({
+        templates: STARTER_TEMPLATES,
+        count: STARTER_TEMPLATES.length
+      });
+    }
+  );
+
+  server.registerTool(
+    'apply_template',
+    {
+      description:
+        'Create a new diagram from a starter template or apply a starter template to an existing diagram view.',
+      inputSchema: {
+        templateId: z.string().min(1),
+        diagramId: safeIdSchema.optional(),
+        viewId: z.string().min(1).optional(),
+        title: z.string().min(1).max(200).optional()
+      }
+    },
+    async (args) => {
+      if (args.diagramId !== undefined) {
+        const record = await getDiagramOrThrow(backend, args.diagramId);
+        const targetViewId = args.viewId ?? record.document.views[0]?.id;
+        if (!targetViewId) {
+          throw new Error(`Diagram "${record.id}" has no views.`);
+        }
+        const updatedDoc = applyTemplateToView(record.document, targetViewId, args.templateId);
+        const saved = await backend.saveDiagram(record.id, updatedDoc);
+        return jsonToolResult({
+          id: saved.id,
+          revision: saved.revision,
+          updatedAt: saved.updatedAt,
+          viewId: targetViewId,
+          templateId: args.templateId,
+          summary: summarizeDocument(saved.document)
+        });
+      }
+
+      const doc = createDiagramFromTemplate(args.templateId, args.title);
+      const saved = await backend.createDiagram({
+        title: doc.title,
+        document: doc
+      });
+      return jsonToolResult({
+        id: saved.id,
+        revision: saved.revision,
+        updatedAt: saved.updatedAt,
+        templateId: args.templateId,
+        summary: summarizeDocument(saved.document)
+      });
+    }
+  );
+
+  server.registerTool(
+    'manage_view',
+    {
+      description: 'Create, rename, duplicate, or remove a view in a FossFLOW diagram.',
+      inputSchema: {
+        diagramId: safeIdSchema,
+        action: z.enum(['upsert', 'remove']),
+        viewId: safeIdSchema,
+        name: z.string().min(1).optional(),
+        description: z.string().optional(),
+        duplicateFromViewId: z.string().min(1).optional()
+      }
+    },
+    async (args) => {
+      const record = await getDiagramOrThrow(backend, args.diagramId);
+      let nextDocument: DiagramDocument;
+
+      if (args.action === 'upsert') {
+        const viewName = args.name?.trim();
+        if (!viewName) {
+          throw new Error('A non-empty "name" is required when action is "upsert".');
+        }
+        const { document } = applyCommand(record.document, {
+          type: 'upsertView',
+          id: args.viewId,
+          name: viewName,
+          ...(args.description !== undefined ? { description: args.description } : {}),
+          ...(args.duplicateFromViewId !== undefined
+            ? { duplicateFromViewId: args.duplicateFromViewId }
+            : {})
+        });
+        nextDocument = document;
+      } else {
+        const { document } = applyCommand(record.document, {
+          type: 'removeView',
+          id: args.viewId
+        });
+        nextDocument = document;
+      }
+
+      const saved = await backend.saveDiagram(record.id, nextDocument);
+      return jsonToolResult({
+        id: saved.id,
+        revision: saved.revision,
+        updatedAt: saved.updatedAt,
+        views: saved.document.views.map((view) => ({
+          id: view.id,
+          name: view.name
+        }))
+      });
+    }
+  );
+
+  server.registerTool(
+    'upsert_textbox',
+    {
+      description: 'Create or update an isometric text annotation box in a diagram view.',
+      inputSchema: {
+        diagramId: safeIdSchema,
+        viewId: z.string().min(1).optional(),
+        id: safeIdSchema,
+        tile: coordsInputSchema,
+        content: z.string().min(1).max(500),
+        fontSize: z.number().min(8).max(48).optional(),
+        orientation: z.enum(['X', 'Y']).optional()
+      }
+    },
+    async (args) => {
+      const record = await getDiagramOrThrow(backend, args.diagramId);
+      const { document } = applyCommand(record.document, {
+        type: 'upsertTextBox',
+        ...(args.viewId !== undefined ? { viewId: args.viewId } : {}),
+        id: args.id,
+        tile: args.tile,
+        content: args.content,
+        ...(args.fontSize !== undefined ? { fontSize: args.fontSize } : {}),
+        ...(args.orientation !== undefined ? { orientation: args.orientation } : {})
+      });
+      const saved = await backend.saveDiagram(record.id, document);
+      return jsonToolResult({
+        id: saved.id,
+        revision: saved.revision,
+        updatedAt: saved.updatedAt,
+        textBoxId: args.id
+      });
+    }
+  );
+
+  server.registerTool(
+    'upsert_custom_icon',
+    {
+      description:
+        'Add or update a custom SVG icon on a diagram after validating against active script payloads.',
+      inputSchema: {
+        diagramId: safeIdSchema,
+        id: safeIdSchema,
+        name: z.string().min(1).max(120),
+        svg: z.string().min(1).max(150_000),
+        isIsometric: z.boolean().optional()
+      }
+    },
+    async (args) => {
+      const record = await getDiagramOrThrow(backend, args.diagramId);
+      const dataUrl = buildSafeSvgDataUrl(args.svg);
+      const isIsometric = args.isIsometric ?? false;
+      const { document } = applyCommand(record.document, {
+        type: 'upsertCustomIcon',
+        icon: {
+          id: args.id,
+          name: args.name,
+          url: dataUrl,
+          isIsometric,
+          collection: 'custom'
+        }
+      });
+      const saved = await backend.saveDiagram(record.id, document);
+      return jsonToolResult({
+        id: saved.id,
+        revision: saved.revision,
+        updatedAt: saved.updatedAt,
+        iconId: args.id,
+        name: args.name,
+        isIsometric
+      });
+    }
+  );
+
+  server.registerTool(
+    'batch_commands',
+    {
+      description:
+        'Atomically execute multiple DiagramCommand mutations in a single save and live sync broadcast.',
+      inputSchema: {
+        diagramId: safeIdSchema,
+        commands: z.array(commandInputSchema).min(1).max(100)
+      }
+    },
+    async (args) => {
+      const record = await getDiagramOrThrow(backend, args.diagramId);
+      const commands: readonly DiagramCommand[] = args.commands;
+      const { document } = applyCommands(record.document, commands);
+      const saved = await backend.saveDiagram(record.id, document);
+      return jsonToolResult({
+        id: saved.id,
+        revision: saved.revision,
+        updatedAt: saved.updatedAt,
+        appliedCount: commands.length,
+        summary: summarizeDocument(saved.document)
+      });
+    }
+  );
+
+  // --- MCP Prompts ---
+
+  server.registerPrompt(
+    'design_architecture',
+    {
+      title: 'Design Isometric Architecture',
+      description:
+        'Guided workflow to design a clean, collision-free isometric architecture diagram using FossFLOW MCP tools.',
+      argsSchema: {
+        systemDescription: z.string().optional(),
+        style: z.enum(['layered', 'zone-grouped', 'grid']).optional()
+      }
+    },
+    async (args) => {
+      const layoutStyle = args.style ?? 'zone-grouped';
+      const systemContext = args.systemDescription?.trim()
+        ? `Target system:\n${args.systemDescription.trim()}\n\n`
+        : '';
+
+      return {
+        messages: [
+          {
+            role: 'user',
+            content: {
+              type: 'text',
+              text: `${systemContext}Follow this structured workflow to author a clean isometric FossFLOW diagram (preferred layout style: "${layoutStyle}"):
+1. Discover assets: inspect \`templates://catalog\` (or call \`list_templates\`) and \`search_icons\` to find matching \`core:*\` or installed pack icon IDs.
+2. Initialize diagram: use \`apply_template\` if a starter template fits, or \`create_diagram\` for a custom build.
+3. Structure & populate atomically: define bounding zones first, then add nodes, connectors, and optional \`upsertTextBox\` annotations via \`batch_commands\` so the diagram updates in one atomic revision.
+4. Arrange layout: run \`auto_layout\` with \`strategy: "${layoutStyle}"\` to eliminate tile collisions and neatly fit zones.
+5. Verify & render: run \`validate_diagram\` to ensure 0 errors, then call \`export_svg\` to inspect the final isometric render.`
+            }
+          }
+        ]
+      };
+    }
+  );
+
+  server.registerPrompt(
+    'review_diagram',
+    {
+      title: 'Review Architecture Diagram',
+      description:
+        'Audit an existing FossFLOW diagram for schema issues, layout overlaps, label spacing, and zone organization.',
+      argsSchema: {
+        diagramId: safeIdSchema
+      }
+    },
+    async (args) => ({
+      messages: [
+        {
+          role: 'user',
+          content: {
+            type: 'text',
+            text: `Perform a thorough architectural and visual review of diagram "${args.diagramId}":
+1. Read the \`diagram://${args.diagramId}\` resource (and \`diagram://${args.diagramId}/svg\` if helpful) to inspect all views, nodes, zones, connectors, and text boxes.
+2. Call \`validate_diagram\` with \`diagramId: "${args.diagramId}"\` and report any errors or warnings.
+3. Check for layout issues: overlapping or cramped node tiles, missing or crowded \`labelHeight\` values, ungrouped nodes that belong in zones, crossing/ambiguous connectors, and missing connector descriptions.
+4. Propose concrete, minimal edits (e.g. via \`batch_commands\` or \`auto_layout\`) to fix every issue.`
+          }
+        }
+      ]
+    })
   );
 
   return server;

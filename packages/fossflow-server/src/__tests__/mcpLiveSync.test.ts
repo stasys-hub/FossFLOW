@@ -2,10 +2,14 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import type { ServerWsEvent } from '@fossflow/core';
-import { RemoteServerBackend } from '@fossflow/mcp';
+import { createMcpHttpHandler, RemoteServerBackend } from '@fossflow/mcp';
 import { afterEach, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
+import { ServerMcpBackend } from '../mcpBridge.js';
+import { FileSystemPackManager } from '../packs/packManager.js';
 import { type ServerInstance, startServer } from '../server.js';
+import { FileSystemStorage } from '../storage/fsStorage.js';
+import { LiveSyncHub } from '../ws/hub.js';
 
 const waitForWsMessage = (ws: WebSocket, timeoutMs: number = 5000): Promise<ServerWsEvent> => {
   return new Promise((resolve, reject) => {
@@ -20,12 +24,12 @@ const waitForWsMessage = (ws: WebSocket, timeoutMs: number = 5000): Promise<Serv
   });
 };
 
-const callMcpTool = async (
+const callMcpRpc = async <T>(
   serverUrl: string,
   authToken: string,
-  name: string,
-  args: Record<string, unknown>
-): Promise<{ result: Record<string, unknown>; status: number }> => {
+  method: string,
+  params: Record<string, unknown>
+): Promise<{ result: T; status: number }> => {
   const response = await fetch(`${serverUrl}/mcp`, {
     method: 'POST',
     headers: {
@@ -36,25 +40,43 @@ const callMcpTool = async (
     body: JSON.stringify({
       jsonrpc: '2.0',
       id: 1,
-      method: 'tools/call',
-      params: {
-        name,
-        arguments: args
-      }
+      method,
+      params
     })
   });
 
   const payload = (await response.json()) as {
-    result?: { content?: Array<{ type: string; text?: string }>; isError?: boolean };
+    result?: T;
     error?: { message?: string };
   };
 
-  if (!response.ok || payload.error || payload.result?.isError) {
-    throw new Error(`MCP tool "${name}" failed (${response.status}): ${JSON.stringify(payload)}`);
+  if (!response.ok || payload.error || payload.result === undefined) {
+    throw new Error(`MCP "${method}" failed (${response.status}): ${JSON.stringify(payload)}`);
   }
 
-  const text = payload.result?.content?.[0]?.text ?? '{}';
-  return { status: response.status, result: JSON.parse(text) as Record<string, unknown> };
+  return { status: response.status, result: payload.result };
+};
+
+const callMcpTool = async (
+  serverUrl: string,
+  authToken: string,
+  name: string,
+  args: Record<string, unknown>
+): Promise<{ result: Record<string, unknown>; status: number }> => {
+  const { status, result } = await callMcpRpc<{
+    content?: Array<{ type: string; text?: string }>;
+    isError?: boolean;
+  }>(serverUrl, authToken, 'tools/call', {
+    name,
+    arguments: args
+  });
+
+  if (result.isError) {
+    throw new Error(`MCP tool "${name}" returned error: ${JSON.stringify(result)}`);
+  }
+
+  const text = result.content?.[0]?.text ?? '{}';
+  return { status, result: JSON.parse(text) as Record<string, unknown> };
 };
 
 describe('End-to-end MCP <-> Server <-> WebSocket live sync', () => {
@@ -177,6 +199,45 @@ describe('End-to-end MCP <-> Server <-> WebSocket live sync', () => {
         expect(connEvent.document.views[0]?.connectors).toHaveLength(1);
       }
 
+      // 2b. batch_commands triggers a single atomic WebSocket diagram:sync event
+      const batchSyncPromise = waitForWsMessage(ws);
+      const batchRes = await callMcpTool(server.url, authToken, 'batch_commands', {
+        diagramId: 'prod-arch',
+        commands: [
+          {
+            type: 'upsertNode',
+            id: 'cache',
+            name: 'Redis Cache',
+            icon: 'core:cache',
+            tile: { x: 4, y: 4 }
+          },
+          {
+            type: 'connectNodes',
+            id: 'api-to-cache',
+            sourceItemId: 'api',
+            targetItemId: 'cache',
+            description: 'Cache Lookup'
+          },
+          {
+            type: 'upsertTextBox',
+            id: 'cache-note',
+            tile: { x: 4, y: 6 },
+            content: 'Low latency tier'
+          }
+        ]
+      });
+      expect(batchRes.result.revision).toBe(6);
+      expect(batchRes.result.appliedCount).toBe(3);
+
+      const batchEvent = await batchSyncPromise;
+      expect(batchEvent.type).toBe('diagram:sync');
+      if (batchEvent.type === 'diagram:sync') {
+        expect(batchEvent.revision).toBe(6);
+        expect(batchEvent.document.items).toHaveLength(3);
+        expect(batchEvent.document.views[0]?.connectors).toHaveLength(2);
+        expect(batchEvent.document.views[0]?.textBoxes).toHaveLength(1);
+      }
+
       // 3. Validate and export real isometric SVG via MCP
       const validation = await callMcpTool(server.url, authToken, 'validate_diagram', {
         diagramId: 'prod-arch'
@@ -198,8 +259,8 @@ describe('End-to-end MCP <-> Server <-> WebSocket live sync', () => {
         authToken
       });
       const fetched = await remoteBackend.getDiagram('prod-arch');
-      expect(fetched?.revision).toBe(5);
-      expect(fetched?.document.items).toHaveLength(2);
+      expect(fetched?.revision).toBe(6);
+      expect(fetched?.document.items).toHaveLength(3);
 
       const remoteSaveSync = waitForWsMessage(ws);
       if (fetched) {
@@ -207,16 +268,113 @@ describe('End-to-end MCP <-> Server <-> WebSocket live sync', () => {
           ...fetched.document,
           title: 'Updated via Remote CLI'
         });
-        expect(updated.revision).toBe(6);
+        expect(updated.revision).toBe(7);
       }
       const remoteEvent = await remoteSaveSync;
       expect(remoteEvent.type).toBe('diagram:sync');
       if (remoteEvent.type === 'diagram:sync') {
-        expect(remoteEvent.revision).toBe(6);
+        expect(remoteEvent.revision).toBe(7);
         expect(remoteEvent.document.title).toBe('Updated via Remote CLI');
       }
     } finally {
       ws.close();
+    }
+  });
+
+  it('exposes server-installed icon packs over /mcp via ServerMcpBackend with SVG URLs stripped', async () => {
+    tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'fossflow-mcp-packs-'));
+    const authToken = 'packs-secret';
+    const storage = new FileSystemStorage(tmpDir);
+    const packManager = new FileSystemPackManager({ dataDir: tmpDir });
+    const hub = new LiveSyncHub({ authToken });
+
+    await packManager.saveCustomPack({
+      id: 'custom-cncf',
+      name: 'Custom CNCF Pack',
+      description: 'CNCF infrastructure pack for test verification',
+      license: 'Apache-2.0',
+      licenseUrl: 'https://www.apache.org/licenses/LICENSE-2.0',
+      attribution: 'CNCF Test Attribution',
+      sourceUrl: 'https://example.com/cncf-pack',
+      noDerivatives: false,
+      installedAt: '2026-12-11T00:00:00.000Z',
+      icons: [
+        {
+          id: 'custom-cncf:envoy',
+          name: 'Envoy Proxy',
+          category: 'cloud-native',
+          keywords: ['envoy', 'proxy', 'mesh'],
+          url: 'data:image/svg+xml;charset=utf-8,<svg xmlns="http://www.w3.org/2000/svg"></svg>',
+          isIsometric: true
+        }
+      ]
+    });
+
+    const bridgeBackend = new ServerMcpBackend(storage, hub, packManager);
+    const installed = await bridgeBackend.listInstalledPacks();
+    expect(installed).toHaveLength(1);
+    expect(installed[0]?.icons[0]).not.toHaveProperty('url');
+
+    server = await startServer({
+      port: 0,
+      host: '127.0.0.1',
+      dataDir: tmpDir,
+      authToken,
+      silent: true,
+      storage,
+      packManager,
+      mcpHandler: createMcpHttpHandler({ backend: bridgeBackend })
+    });
+
+    try {
+      const searchRes = await callMcpTool(server.url, authToken, 'search_icons', {
+        query: 'envoy',
+        category: 'cloud-native'
+      });
+      const icons = searchRes.result.icons as Array<{
+        id: string;
+        packId?: string;
+        license?: string;
+        url?: string;
+      }>;
+      expect(searchRes.result.count).toBe(1);
+      expect(icons[0]).toMatchObject({
+        id: 'custom-cncf:envoy',
+        packId: 'custom-cncf',
+        license: 'Apache-2.0'
+      });
+      expect(icons[0]).not.toHaveProperty('url');
+
+      const catalogRpc = await callMcpRpc<{
+        contents?: Array<{ text?: string }>;
+      }>(server.url, authToken, 'resources/read', { uri: 'icons://catalog' });
+      const catalog = JSON.parse(catalogRpc.result.contents?.[0]?.text ?? '{}') as {
+        coreIcons: unknown[];
+        installedPacks: Array<{
+          id: string;
+          icons: Array<{ id: string; url?: string }>;
+        }>;
+      };
+      expect(catalog.coreIcons.length).toBeGreaterThan(0);
+      expect(catalog.installedPacks).toHaveLength(1);
+      expect(catalog.installedPacks[0]?.id).toBe('custom-cncf');
+      expect(catalog.installedPacks[0]?.icons[0]).not.toHaveProperty('url');
+
+      // RemoteServerBackend also reads /api/packs and strips SVG URLs
+      const remoteBackend = new RemoteServerBackend({
+        baseUrl: server.url,
+        authToken
+      });
+      const remotePacks = await remoteBackend.listInstalledPacks();
+      expect(remotePacks).toHaveLength(1);
+      expect(remotePacks[0]?.icons[0]).toMatchObject({
+        id: 'custom-cncf:envoy',
+        packId: 'custom-cncf',
+        license: 'Apache-2.0'
+      });
+      expect(remotePacks[0]?.icons[0]).not.toHaveProperty('url');
+    } finally {
+      await hub.close();
     }
   });
 });

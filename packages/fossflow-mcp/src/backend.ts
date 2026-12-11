@@ -26,6 +26,44 @@ const diagramMetaSchema = z.object({
   sizeBytes: z.number().int().nonnegative()
 });
 
+const installedPackIconSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  category: z.string().min(1),
+  keywords: z.array(z.string()).default([]),
+  isIsometric: z.boolean().default(false)
+});
+
+const installedPackManifestSchema = z.object({
+  id: safeIdSchema,
+  name: z.string().min(1),
+  license: z.string().min(1),
+  attribution: z.string().min(1),
+  icons: z.array(installedPackIconSchema)
+});
+
+/** Lightweight metadata summary of an icon inside an installed icon pack (without raw SVG data URL). */
+export interface PackIconSummary {
+  id: string;
+  name: string;
+  category: string;
+  keywords: string[];
+  isIsometric: boolean;
+  packId: string;
+  packName: string;
+  license: string;
+}
+
+/** Lightweight summary of an installed icon pack without heavy icon asset URLs. */
+export interface InstalledPackSummary {
+  id: string;
+  name: string;
+  license: string;
+  attribution: string;
+  iconCount: number;
+  icons: PackIconSummary[];
+}
+
 /** Input payload for creating a new diagram in a backend. */
 export interface CreateDiagramInput {
   id?: string;
@@ -34,13 +72,14 @@ export interface CreateDiagramInput {
   document?: DiagramDocument;
 }
 
-/** Persistence abstraction used by the MCP server for diagram CRUD. */
+/** Persistence abstraction used by the MCP server for diagram CRUD and optional icon pack discovery. */
 export interface DiagramBackend {
   listDiagrams(): Promise<DiagramMeta[]>;
   getDiagram(id: string): Promise<DiagramRecord | null>;
   createDiagram(input: CreateDiagramInput): Promise<DiagramRecord>;
   saveDiagram(id: string, document: DiagramDocument): Promise<DiagramRecord>;
   deleteDiagram(id: string): Promise<boolean>;
+  listInstalledPacks?: () => Promise<InstalledPackSummary[]>;
 }
 
 /** Error raised by `RemoteServerBackend` when the upstream HTTP API returns an error status. */
@@ -86,6 +125,26 @@ const buildInitialDocument = (input: CreateDiagramInput, id: string): DiagramDoc
   }
   return base;
 };
+
+const toInstalledPackSummary = (
+  pack: z.infer<typeof installedPackManifestSchema>
+): InstalledPackSummary => ({
+  id: pack.id,
+  name: pack.name,
+  license: pack.license,
+  attribution: pack.attribution,
+  iconCount: pack.icons.length,
+  icons: pack.icons.map((icon) => ({
+    id: icon.id,
+    name: icon.name,
+    category: icon.category,
+    keywords: [...icon.keywords],
+    isIsometric: icon.isIsometric,
+    packId: pack.id,
+    packName: pack.name,
+    license: pack.license
+  }))
+});
 
 /**
  * Local filesystem backend storing each diagram as an atomic `<id>.json`
@@ -227,6 +286,44 @@ export class LocalDirectoryBackend implements DiagramBackend {
       throw error;
     }
   }
+
+  async listInstalledPacks(): Promise<InstalledPackSummary[]> {
+    const packsDir = path.resolve(this.dataDir, 'packs');
+    let entries: string[];
+    try {
+      entries = await fs.readdir(packsDir);
+    } catch (error) {
+      if (isEnoent(error)) {
+        return [];
+      }
+      throw error;
+    }
+
+    const packs: InstalledPackSummary[] = [];
+    for (const entry of entries) {
+      if (!entry.endsWith('.json')) {
+        continue;
+      }
+      const idCandidate = entry.slice(0, -'.json'.length);
+      if (!safeIdSchema.safeParse(idCandidate).success) {
+        continue;
+      }
+      const filePath = path.resolve(packsDir, entry);
+      if (!filePath.startsWith(`${packsDir}${path.sep}`)) {
+        continue;
+      }
+      try {
+        const raw = await fs.readFile(filePath, 'utf8');
+        const parsed = installedPackManifestSchema.parse(JSON.parse(raw));
+        packs.push(toInstalledPackSummary(parsed));
+      } catch {
+        // Ignore unreadable or malformed pack JSON files.
+      }
+    }
+
+    packs.sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+    return packs;
+  }
 }
 
 /**
@@ -365,5 +462,69 @@ export class RemoteServerBackend implements DiagramBackend {
       throw new RemoteBackendError(response.status, message);
     }
     return true;
+  }
+
+  async listInstalledPacks(): Promise<InstalledPackSummary[]> {
+    let listPayload: unknown;
+    try {
+      const response = await this.fetchFn(`${this.baseUrl}/api/packs`, {
+        method: 'GET',
+        headers: this.buildHeaders(false)
+      });
+      if (!response.ok) {
+        return [];
+      }
+      listPayload = await response.json();
+    } catch {
+      return [];
+    }
+
+    const packListEntrySchema = z.object({
+      id: safeIdSchema,
+      installed: z.boolean().optional()
+    });
+
+    let entries: Array<z.infer<typeof packListEntrySchema>>;
+    if (Array.isArray(listPayload)) {
+      const parsed = z.array(packListEntrySchema).safeParse(listPayload);
+      if (!parsed.success) {
+        return [];
+      }
+      entries = parsed.data;
+    } else {
+      const parsed = z.object({ packs: z.array(packListEntrySchema) }).safeParse(listPayload);
+      if (!parsed.success) {
+        return [];
+      }
+      entries = parsed.data.packs;
+    }
+
+    const installedEntries = entries.filter((entry) => entry.installed !== false);
+    const packs: InstalledPackSummary[] = [];
+
+    for (const entry of installedEntries) {
+      try {
+        const detailResponse = await this.fetchFn(
+          `${this.baseUrl}/api/packs/${encodeURIComponent(entry.id)}`,
+          {
+            method: 'GET',
+            headers: this.buildHeaders(false)
+          }
+        );
+        if (!detailResponse.ok) {
+          continue;
+        }
+        const detailPayload: unknown = await detailResponse.json();
+        const parsedPack = installedPackManifestSchema.safeParse(detailPayload);
+        if (!parsedPack.success) {
+          continue;
+        }
+        packs.push(toInstalledPackSummary(parsedPack.data));
+      } catch {
+        // Best-effort: skip packs that fail to load individually.
+      }
+    }
+
+    return packs;
   }
 }
