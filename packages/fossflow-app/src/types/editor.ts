@@ -1,5 +1,6 @@
 import type {
   Connector,
+  Coords,
   CustomIcon,
   DiagramCommand,
   DiagramDocument,
@@ -153,6 +154,26 @@ export interface EditorStoreState {
   pasteClipboard: () => void;
   duplicateSelection: () => void;
   nudgeSelection: (dx: number, dy: number) => void;
+  /** Wraps selected nodes in a 1-tile-padded bounding zone and returns the new zone ID, or `null` if no nodes are selected. */
+  wrapSelectionInZone: (label?: string, color?: string) => string | null;
+  /** Aligns 2+ selected nodes along `'x'` or `'y'` without tile collisions in a single undo step. */
+  alignSelectedNodes: (axis: 'x' | 'y') => void;
+  /** Distributes 3+ selected nodes evenly along `'x'` or `'y'` without tile collisions in a single undo step. */
+  distributeSelectedNodes: (axis: 'x' | 'y') => void;
+  /** Sends all selected elements on the active view to `'front'` or `'back'` z-order in a single undo step. */
+  reorderSelection: (position: 'front' | 'back') => void;
+  /** Returns the nearest collision-free tile to `tile` on the active view. */
+  findFreeTileNear: (tile: Coords) => Coords;
+
+  // Multi-view actions
+  /** Switches the active view if `viewId` exists in the document, clearing selection and hover state. */
+  setActiveView: (viewId: string) => void;
+  /** Creates (or duplicates) a view, switches to it, clears selection, and returns the new view ID. */
+  createView: (name?: string, duplicateFromViewId?: string) => string;
+  /** Renames an existing view while preserving its description. */
+  renameView: (viewId: string, name: string) => void;
+  /** Deletes a view when at least two views exist and updates `activeViewId` to the nearest remaining view. */
+  deleteView: (viewId: string) => void;
 
   // Viewport & tool actions
   setTool: (tool: EditorTool) => void;
@@ -180,6 +201,8 @@ export interface EditorStoreState {
   initializeStorage: () => Promise<void>;
   refreshDiagramsList: () => Promise<void>;
   createNewDiagram: (title?: string) => Promise<void>;
+  /** Instantiates a starter template diagram, persists it, and activates it cleanly. */
+  createFromTemplate: (templateId: string, title?: string) => Promise<void>;
   openDiagram: (id: string) => Promise<void>;
   saveCurrentDiagram: () => Promise<void>;
   deleteDiagramById: (id: string) => Promise<void>;

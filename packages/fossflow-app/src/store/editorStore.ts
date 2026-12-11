@@ -1,7 +1,9 @@
 import {
   applyCommands,
   autoLayout,
+  type Coords,
   type CustomIcon,
+  createDiagramFromTemplate,
   createEmptyDiagram,
   DEFAULT_TILE_SIZE,
   type DiagramCommand,
@@ -10,6 +12,7 @@ import {
   type DiagramView,
   diagramDocumentSchema,
   getDiagramBounds,
+  getTileBounds,
   importLegacyV1Diagram,
   isoToScreen,
   type LayoutStrategy,
@@ -87,6 +90,76 @@ const clampZoom = (zoom: number): number => {
 };
 
 const dedupIds = (ids: readonly string[]): string[] => Array.from(new Set(ids));
+
+const normalizeZero = (value: number): number => (value === 0 ? 0 : value);
+
+/**
+ * Finds the closest integer isometric tile to `tile` that is not present in
+ * `occupiedTiles` (keyed as `"x,y"`), searching outward in Euclidean-sorted rings.
+ *
+ * @param tile - Preferred target tile coordinates.
+ * @param occupiedTiles - Set of occupied `"x,y"` tile keys to avoid.
+ * @returns Nearest collision-free integer tile coordinates.
+ */
+export const findNearestFreeTile = (tile: Coords, occupiedTiles: ReadonlySet<string>): Coords => {
+  const baseX = normalizeZero(Math.round(tile.x));
+  const baseY = normalizeZero(Math.round(tile.y));
+  if (!occupiedTiles.has(`${baseX},${baseY}`)) {
+    return { x: baseX, y: baseY };
+  }
+
+  for (let radius = 1; ; radius += 1) {
+    const candidates: Array<{ dx: number; dy: number; distSq: number }> = [];
+    for (let dx = -radius; dx <= radius; dx += 1) {
+      for (let dy = -radius; dy <= radius; dy += 1) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== radius) continue;
+        candidates.push({ dx, dy, distSq: dx * dx + dy * dy });
+      }
+    }
+    candidates.sort((a, b) => a.distSq - b.distSq || a.dy - b.dy || a.dx - b.dx);
+    for (const candidate of candidates) {
+      const x = normalizeZero(baseX + candidate.dx);
+      const y = normalizeZero(baseY + candidate.dy);
+      if (!occupiedTiles.has(`${x},${y}`)) {
+        return { x, y };
+      }
+    }
+  }
+};
+
+const findNearestFreeTileOnLine = (
+  fixedCoord: number,
+  startCoord: number,
+  fixedAxis: 'x' | 'y',
+  occupiedTiles: ReadonlySet<string>
+): Coords => {
+  const fixed = normalizeZero(fixedCoord);
+  const start = normalizeZero(startCoord);
+  for (let offset = 0; ; offset += 1) {
+    const candidates = offset === 0 ? [start] : [start + offset, start - offset];
+    for (const rawCoord of candidates) {
+      const coord = normalizeZero(rawCoord);
+      const tile: Coords = fixedAxis === 'x' ? { x: fixed, y: coord } : { x: coord, y: fixed };
+      if (!occupiedTiles.has(`${tile.x},${tile.y}`)) {
+        return tile;
+      }
+    }
+  }
+};
+
+const allocatePrefixedId = (
+  prefix: string,
+  startIndex: number,
+  existingIds: ReadonlySet<string>
+): string => {
+  let index = Math.max(1, startIndex);
+  let candidate = `${prefix}-${index}`;
+  while (existingIds.has(candidate)) {
+    index += 1;
+    candidate = `${prefix}-${index}`;
+  }
+  return candidate;
+};
 
 const resolveActiveView = (doc: DiagramDocument, viewId: string): DiagramView => {
   const found = doc.views.find((v) => v.id === viewId) ?? doc.views[0];
@@ -367,6 +440,58 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
     });
   };
 
+  const persistAndActivateNewDiagram = async (
+    doc: DiagramDocument,
+    localId: string
+  ): Promise<void> => {
+    if (get().serverAvailable) {
+      try {
+        const created = await createServerDiagram(doc);
+        const metas = await listServerDiagrams();
+        get().setDocument(created.document, {
+          id: created.id,
+          revision: created.revision,
+          updatedAt: created.updatedAt,
+          markClean: true
+        });
+        set({
+          savedDiagrams: toServerSummaries(metas),
+          syncMode: 'server-connected',
+          lastError: null
+        });
+        safeLocalStorageSet(LOCAL_ACTIVE_ID_STORAGE_KEY, created.id);
+        connectToServerDiagram(created.id);
+        return;
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Failed to create diagram.';
+        set({ lastError: message, syncMode: 'server-offline' });
+        throw error;
+      }
+    }
+
+    const now = new Date().toISOString();
+    const localMap = loadLocalDiagramsMap();
+    localMap[localId] = {
+      id: localId,
+      revision: 1,
+      updatedAt: now,
+      document: doc
+    };
+    saveLocalDiagramsMap(localMap);
+    safeLocalStorageSet(LOCAL_ACTIVE_ID_STORAGE_KEY, localId);
+
+    get().setDocument(doc, {
+      id: localId,
+      revision: 1,
+      updatedAt: now,
+      markClean: true
+    });
+    set({
+      savedDiagrams: toLocalSummaries(localMap),
+      syncMode: 'local'
+    });
+  };
+
   return {
     diagramId: 'untitled',
     revision: 1,
@@ -559,6 +684,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
         future: [],
         dirty: !meta?.markClean,
         selection: { ...EMPTY_SELECTION },
+        hoveredNodeId: null,
         validationIssues: validateDiagram(document),
         lastError: null
       });
@@ -1003,6 +1129,278 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
       get().executeCommands(commands);
     },
 
+    wrapSelectionInZone: (label = 'Group', color = '#38bdf8') => {
+      const state = get();
+      const view = resolveActiveView(state.document, state.activeViewId);
+      const selectedNodeSet = new Set(state.selection.nodeIds);
+      const selectedNodes = view.items.filter((vi) => selectedNodeSet.has(vi.id));
+      if (selectedNodes.length === 0) return null;
+
+      const bounds = getTileBounds(selectedNodes.map((node) => node.tile));
+      if (!bounds) return null;
+
+      const existingZoneIds = new Set(view.zones.map((zone) => zone.id));
+      const zoneId = allocatePrefixedId('zone-group', view.zones.length + 1, existingZoneIds);
+      const resolvedLabel = label.trim() || 'Group';
+      const resolvedColor = color.trim() || '#38bdf8';
+
+      get().executeCommand({
+        type: 'upsertZone',
+        viewId: state.activeViewId,
+        id: zoneId,
+        from: { x: bounds.minX - 1, y: bounds.minY - 1 },
+        to: { x: bounds.maxX + 1, y: bounds.maxY + 1 },
+        label: resolvedLabel,
+        color: resolvedColor
+      });
+
+      set({
+        selection: {
+          ...EMPTY_SELECTION,
+          zoneIds: [zoneId]
+        }
+      });
+      return zoneId;
+    },
+
+    alignSelectedNodes: (axis: 'x' | 'y') => {
+      const state = get();
+      const view = resolveActiveView(state.document, state.activeViewId);
+      const selectedSet = new Set(state.selection.nodeIds);
+      const selectedNodes = view.items.filter((vi) => selectedSet.has(vi.id));
+      if (selectedNodes.length < 2) return;
+
+      const otherAxis: 'x' | 'y' = axis === 'x' ? 'y' : 'x';
+      const sorted = [...selectedNodes].sort(
+        (a, b) =>
+          a.tile[otherAxis] - b.tile[otherAxis] ||
+          a.tile[axis] - b.tile[axis] ||
+          a.id.localeCompare(b.id)
+      );
+
+      const avgCoord = Math.round(
+        sorted.reduce((sum, node) => sum + node.tile[axis], 0) / sorted.length
+      );
+      const fixedCoord = normalizeZero(avgCoord);
+
+      const occupied = new Set(
+        view.items.filter((vi) => !selectedSet.has(vi.id)).map((vi) => `${vi.tile.x},${vi.tile.y}`)
+      );
+
+      const moves: Array<{ id: string; tile: Coords }> = [];
+      let changed = false;
+
+      for (const node of sorted) {
+        const targetTile = findNearestFreeTileOnLine(
+          fixedCoord,
+          node.tile[otherAxis],
+          axis,
+          occupied
+        );
+        occupied.add(`${targetTile.x},${targetTile.y}`);
+        moves.push({ id: node.id, tile: targetTile });
+        if (targetTile.x !== node.tile.x || targetTile.y !== node.tile.y) {
+          changed = true;
+        }
+      }
+
+      if (!changed) return;
+      get().executeCommand({
+        type: 'moveNodes',
+        viewId: state.activeViewId,
+        moves
+      });
+    },
+
+    distributeSelectedNodes: (axis: 'x' | 'y') => {
+      const state = get();
+      const view = resolveActiveView(state.document, state.activeViewId);
+      const selectedSet = new Set(state.selection.nodeIds);
+      const selectedNodes = view.items.filter((vi) => selectedSet.has(vi.id));
+      if (selectedNodes.length < 3) return;
+
+      const otherAxis: 'x' | 'y' = axis === 'x' ? 'y' : 'x';
+      const sorted = [...selectedNodes].sort(
+        (a, b) =>
+          a.tile[axis] - b.tile[axis] ||
+          a.tile[otherAxis] - b.tile[otherAxis] ||
+          a.id.localeCompare(b.id)
+      );
+
+      const firstNode = sorted[0];
+      const lastNode = sorted[sorted.length - 1];
+      if (!firstNode || !lastNode) return;
+
+      const firstCoord = firstNode.tile[axis];
+      const lastCoord = lastNode.tile[axis];
+      const minSpan = (sorted.length - 1) * 2;
+      const effectiveSpan = Math.max(lastCoord - firstCoord, minSpan);
+
+      const occupied = new Set(
+        view.items.filter((vi) => !selectedSet.has(vi.id)).map((vi) => `${vi.tile.x},${vi.tile.y}`)
+      );
+
+      const moves: Array<{ id: string; tile: Coords }> = [];
+      let changed = false;
+
+      sorted.forEach((node, index) => {
+        const idealCoord = normalizeZero(
+          Math.round(firstCoord + (index / (sorted.length - 1)) * effectiveSpan)
+        );
+        const preferredTile: Coords =
+          axis === 'x' ? { x: idealCoord, y: node.tile.y } : { x: node.tile.x, y: idealCoord };
+        const resolvedTile = findNearestFreeTile(preferredTile, occupied);
+        occupied.add(`${resolvedTile.x},${resolvedTile.y}`);
+        moves.push({ id: node.id, tile: resolvedTile });
+        if (resolvedTile.x !== node.tile.x || resolvedTile.y !== node.tile.y) {
+          changed = true;
+        }
+      });
+
+      if (!changed) return;
+      get().executeCommand({
+        type: 'moveNodes',
+        viewId: state.activeViewId,
+        moves
+      });
+    },
+
+    reorderSelection: (position: 'front' | 'back') => {
+      const { selection, activeViewId } = get();
+      const commands: DiagramCommand[] = [];
+
+      if (selection.zoneIds.length > 0) {
+        commands.push({
+          type: 'reorderElements',
+          viewId: activeViewId,
+          elementType: 'zone',
+          ids: [...selection.zoneIds],
+          position
+        });
+      }
+      if (selection.nodeIds.length > 0) {
+        commands.push({
+          type: 'reorderElements',
+          viewId: activeViewId,
+          elementType: 'node',
+          ids: [...selection.nodeIds],
+          position
+        });
+      }
+      if (selection.connectorIds.length > 0) {
+        commands.push({
+          type: 'reorderElements',
+          viewId: activeViewId,
+          elementType: 'connector',
+          ids: [...selection.connectorIds],
+          position
+        });
+      }
+      if (selection.textBoxIds.length > 0) {
+        commands.push({
+          type: 'reorderElements',
+          viewId: activeViewId,
+          elementType: 'textBox',
+          ids: [...selection.textBoxIds],
+          position
+        });
+      }
+
+      if (commands.length === 0) return;
+      get().executeCommands(commands);
+    },
+
+    findFreeTileNear: (tile: Coords): Coords => {
+      const state = get();
+      const view = resolveActiveView(state.document, state.activeViewId);
+      const occupied = new Set(view.items.map((vi) => `${vi.tile.x},${vi.tile.y}`));
+      return findNearestFreeTile(tile, occupied);
+    },
+
+    setActiveView: (viewId: string) => {
+      const state = get();
+      if (!state.document.views.some((v) => v.id === viewId)) return;
+      set({
+        activeViewId: viewId,
+        selection: { ...EMPTY_SELECTION },
+        hoveredNodeId: null
+      });
+    },
+
+    createView: (name?: string, duplicateFromViewId?: string): string => {
+      const state = get();
+      const existingViewIds = new Set(state.document.views.map((v) => v.id));
+      const newViewId = allocatePrefixedId(
+        'view',
+        state.document.views.length + 1,
+        existingViewIds
+      );
+      const sourceView = duplicateFromViewId
+        ? state.document.views.find((v) => v.id === duplicateFromViewId)
+        : undefined;
+
+      const trimmedName = name?.trim();
+      const resolvedName =
+        trimmedName && trimmedName.length > 0
+          ? trimmedName
+          : sourceView
+            ? `${sourceView.name} Copy`
+            : `View ${state.document.views.length + 1}`;
+
+      get().executeCommand({
+        type: 'upsertView',
+        id: newViewId,
+        name: resolvedName,
+        ...(sourceView ? { duplicateFromViewId: sourceView.id } : {})
+      });
+
+      set({
+        activeViewId: newViewId,
+        selection: { ...EMPTY_SELECTION },
+        hoveredNodeId: null
+      });
+      return newViewId;
+    },
+
+    renameView: (viewId: string, name: string) => {
+      const trimmed = name.trim();
+      if (!trimmed) return;
+      const targetView = get().document.views.find((v) => v.id === viewId);
+      if (!targetView) return;
+
+      get().executeCommand({
+        type: 'upsertView',
+        id: targetView.id,
+        name: trimmed,
+        ...(targetView.description !== undefined ? { description: targetView.description } : {})
+      });
+    },
+
+    deleteView: (viewId: string) => {
+      const state = get();
+      if (state.document.views.length <= 1) return;
+
+      const targetIdx = state.document.views.findIndex((v) => v.id === viewId);
+      if (targetIdx < 0) return;
+
+      const remaining = state.document.views.filter((v) => v.id !== viewId);
+      const nearestView = remaining[Math.min(targetIdx, remaining.length - 1)] ?? remaining[0];
+      const wasActive = state.activeViewId === viewId;
+
+      get().executeCommand({
+        type: 'removeView',
+        id: viewId
+      });
+
+      if (wasActive && nearestView) {
+        set({
+          activeViewId: nearestView.id,
+          selection: { ...EMPTY_SELECTION },
+          hoveredNodeId: null
+        });
+      }
+    },
+
     setTool: (tool: EditorTool) => set({ tool }),
 
     setActiveIconId: (activeIconId: string) => set({ activeIconId }),
@@ -1240,7 +1638,10 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
         'starter-vpc';
       const targetRecord = localMap[targetId];
 
-      if (targetRecord) {
+      const currentState = get();
+      const hasPendingUserEdits = currentState.dirty || currentState.past.length > 0;
+      if (targetRecord && !hasPendingUserEdits) {
+        // Avoid overwriting early canvas edits made while the initial server probe was in flight.
         get().setDocument(targetRecord.document, {
           id: targetRecord.id,
           revision: targetRecord.revision,
@@ -1282,53 +1683,15 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
       const cleanTitle = title.trim() || 'Untitled Diagram';
       const id = makeSafeDiagramId(cleanTitle);
       const doc = createEmptyDiagram(cleanTitle, id);
+      await persistAndActivateNewDiagram(doc, id);
+    },
 
-      if (get().serverAvailable) {
-        try {
-          const created = await createServerDiagram(doc);
-          const metas = await listServerDiagrams();
-          get().setDocument(created.document, {
-            id: created.id,
-            revision: created.revision,
-            updatedAt: created.updatedAt,
-            markClean: true
-          });
-          set({
-            savedDiagrams: toServerSummaries(metas),
-            syncMode: 'server-connected',
-            lastError: null
-          });
-          safeLocalStorageSet(LOCAL_ACTIVE_ID_STORAGE_KEY, created.id);
-          connectToServerDiagram(created.id);
-          return;
-        } catch (error) {
-          const message = error instanceof Error ? error.message : 'Failed to create diagram.';
-          set({ lastError: message, syncMode: 'server-offline' });
-          throw error;
-        }
-      }
-
-      const now = new Date().toISOString();
-      const localMap = loadLocalDiagramsMap();
-      localMap[id] = {
-        id,
-        revision: 1,
-        updatedAt: now,
-        document: doc
-      };
-      saveLocalDiagramsMap(localMap);
-      safeLocalStorageSet(LOCAL_ACTIVE_ID_STORAGE_KEY, id);
-
-      get().setDocument(doc, {
-        id,
-        revision: 1,
-        updatedAt: now,
-        markClean: true
-      });
-      set({
-        savedDiagrams: toLocalSummaries(localMap),
-        syncMode: 'local'
-      });
+    createFromTemplate: async (templateId: string, title?: string) => {
+      const normalizedTitle = title?.trim() || undefined;
+      const templateDoc = createDiagramFromTemplate(templateId, normalizedTitle);
+      const id = makeSafeDiagramId(templateDoc.title);
+      const doc: DiagramDocument = { ...templateDoc, id };
+      await persistAndActivateNewDiagram(doc, id);
     },
 
     openDiagram: async (id: string) => {

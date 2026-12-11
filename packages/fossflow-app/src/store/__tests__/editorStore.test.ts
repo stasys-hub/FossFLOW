@@ -1,6 +1,6 @@
 import { createEmptyDiagram, type DiagramDocument } from '@fossflow/core';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { useEditorStore } from '@/store/editorStore';
+import { findNearestFreeTile, useEditorStore } from '@/store/editorStore';
 
 const resetStore = (doc?: DiagramDocument) => {
   const base = doc ?? createEmptyDiagram('Test Diagram', 'test-diagram');
@@ -486,6 +486,280 @@ describe('useEditorStore', () => {
       const uniqueTiles = new Set(itemsAfterDup.map((i) => `${i.tile.x},${i.tile.y}`));
       expect(itemsAfterDup).toHaveLength(4);
       expect(uniqueTiles.size).toBe(4);
+    });
+  });
+
+  describe('multi-view management actions', () => {
+    it('creates fresh and duplicated views, switches activeViewId, renames, and deletes safely', () => {
+      const store = useEditorStore.getState();
+      store.executeCommands([
+        { type: 'upsertNode', id: 'api', name: 'API', tile: { x: 2, y: 3 } },
+        { type: 'upsertZone', id: 'z1', from: { x: 1, y: 2 }, to: { x: 3, y: 4 }, label: 'Core' }
+      ]);
+      store.setSelection({ nodeIds: ['api'] });
+      store.setHoveredNodeId('api');
+
+      // Cannot delete the last remaining view.
+      store.deleteView('main');
+      expect(useEditorStore.getState().document.views).toHaveLength(1);
+
+      // Create fresh view with default name ('View 2') and safe view-* ID.
+      const v2Id = store.createView();
+      expect(v2Id).toMatch(/^view-/);
+      let state = useEditorStore.getState();
+      expect(state.activeViewId).toBe(v2Id);
+      expect(state.selection.nodeIds).toEqual([]);
+      expect(state.hoveredNodeId).toBeNull();
+      const v2 = state.document.views.find((v) => v.id === v2Id);
+      expect(v2?.name).toBe('View 2');
+      expect(v2?.items).toHaveLength(0);
+
+      // Duplicate 'main' view -> '<SourceName> Copy' with cloned items & zones.
+      const v3Id = store.createView(undefined, 'main');
+      state = useEditorStore.getState();
+      expect(state.activeViewId).toBe(v3Id);
+      const v3 = state.document.views.find((v) => v.id === v3Id);
+      expect(v3?.name).toBe('Main Copy');
+      expect(v3?.items).toHaveLength(1);
+      expect(v3?.zones).toHaveLength(1);
+
+      // Rename view preserving existing description; blank rename is ignored.
+      store.executeCommand({
+        type: 'upsertView',
+        id: v2Id,
+        name: 'View 2',
+        description: 'Service mesh topology'
+      });
+      store.renameView(v2Id, '   ');
+      expect(useEditorStore.getState().document.views.find((v) => v.id === v2Id)?.name).toBe(
+        'View 2'
+      );
+      store.renameView(v2Id, '  Mesh Topology  ');
+      const renamedV2 = useEditorStore.getState().document.views.find((v) => v.id === v2Id);
+      expect(renamedV2?.name).toBe('Mesh Topology');
+      expect(renamedV2?.description).toBe('Service mesh topology');
+
+      // setActiveView switches view and clears selection/hover.
+      store.setSelection({ nodeIds: ['api'] });
+      store.setHoveredNodeId('api');
+      store.setActiveView('main');
+      expect(useEditorStore.getState().activeViewId).toBe('main');
+      expect(useEditorStore.getState().selection.nodeIds).toEqual([]);
+      expect(useEditorStore.getState().hoveredNodeId).toBeNull();
+
+      // Deleting active view moves activeViewId to nearest remaining view.
+      store.setActiveView(v2Id);
+      store.deleteView(v2Id);
+      state = useEditorStore.getState();
+      expect(state.document.views.map((v) => v.id)).toEqual(['main', v3Id]);
+      expect(state.activeViewId).toBe(v3Id);
+    });
+  });
+
+  describe('multi-select wrap, align, distribute, z-order, and free-tile helpers', () => {
+    it('wraps selected nodes in a 1-tile padded zone and returns null when none are selected', () => {
+      const store = useEditorStore.getState();
+      expect(store.wrapSelectionInZone()).toBeNull();
+
+      store.executeCommands([
+        { type: 'upsertNode', id: 'n1', name: 'N1', tile: { x: 2, y: 4 } },
+        { type: 'upsertNode', id: 'n2', name: 'N2', tile: { x: 5, y: 7 } }
+      ]);
+      store.setSelection({ nodeIds: ['n1', 'n2'] });
+
+      const zoneId = store.wrapSelectionInZone();
+      expect(zoneId).toBeTruthy();
+
+      const state = useEditorStore.getState();
+      const zone = state.document.views[0]?.zones.find((z) => z.id === zoneId);
+      expect(zone).toBeDefined();
+      expect(zone?.from).toEqual({ x: 1, y: 3 });
+      expect(zone?.to).toEqual({ x: 6, y: 8 });
+      expect(zone?.label).toBe('Group');
+      expect(zone?.color).toBe('#38bdf8');
+      expect(state.selection.zoneIds).toEqual([zoneId]);
+      expect(state.selection.nodeIds).toEqual([]);
+    });
+
+    it('aligns selected nodes along x or y with collision avoidance and 1-step undo', () => {
+      const store = useEditorStore.getState();
+      store.executeCommands([
+        { type: 'upsertNode', id: 'a', name: 'A', tile: { x: 1, y: 2 } },
+        { type: 'upsertNode', id: 'b', name: 'B', tile: { x: 5, y: 4 } },
+        { type: 'upsertNode', id: 'c', name: 'C', tile: { x: 3, y: 6 } },
+        // Unselected blocker right on average X=3, Y=4!
+        { type: 'upsertNode', id: 'blocker', name: 'Blocker', tile: { x: 3, y: 4 } }
+      ]);
+      useEditorStore.setState({ past: [], future: [] });
+
+      store.setSelection({ nodeIds: ['a', 'b', 'c'] });
+      store.alignSelectedNodes('x');
+
+      let items = useEditorStore.getState().document.views[0]?.items ?? [];
+      const a1 = items.find((i) => i.id === 'a')?.tile;
+      const b1 = items.find((i) => i.id === 'b')?.tile;
+      const c1 = items.find((i) => i.id === 'c')?.tile;
+      const blocker1 = items.find((i) => i.id === 'blocker')?.tile;
+
+      expect(a1?.x).toBe(3);
+      expect(b1?.x).toBe(3);
+      expect(c1?.x).toBe(3);
+      expect(blocker1).toEqual({ x: 3, y: 4 });
+      // Zero tile collisions across all 4 nodes.
+      expect(new Set(items.map((i) => `${i.tile.x},${i.tile.y}`)).size).toBe(4);
+      // Single undo step restores all aligned nodes.
+      expect(useEditorStore.getState().past).toHaveLength(1);
+      useEditorStore.getState().undo();
+      items = useEditorStore.getState().document.views[0]?.items ?? [];
+      expect(items.find((i) => i.id === 'a')?.tile).toEqual({ x: 1, y: 2 });
+      expect(items.find((i) => i.id === 'b')?.tile).toEqual({ x: 5, y: 4 });
+      expect(items.find((i) => i.id === 'c')?.tile).toEqual({ x: 3, y: 6 });
+
+      // Align along 'y' (with collision on shared Y).
+      useEditorStore.setState({ past: [], future: [] });
+      store.setSelection({ nodeIds: ['a', 'b'] });
+      store.alignSelectedNodes('y');
+      items = useEditorStore.getState().document.views[0]?.items ?? [];
+      expect(items.find((i) => i.id === 'a')?.tile.y).toBe(3);
+      expect(items.find((i) => i.id === 'b')?.tile.y).toBe(3);
+      expect(new Set(items.map((i) => `${i.tile.x},${i.tile.y}`)).size).toBe(4);
+    });
+
+    it('distributes 3+ selected nodes evenly along x and y with min step 2 and 1-step undo', () => {
+      const store = useEditorStore.getState();
+      store.executeCommands([
+        { type: 'upsertNode', id: 'n1', name: 'N1', tile: { x: 1, y: 1 } },
+        { type: 'upsertNode', id: 'n2', name: 'N2', tile: { x: 2, y: 2 } },
+        { type: 'upsertNode', id: 'n3', name: 'N3', tile: { x: 3, y: 3 } },
+        { type: 'upsertNode', id: 'unselected', name: 'Other', tile: { x: 3, y: 2 } }
+      ]);
+      useEditorStore.setState({ past: [], future: [] });
+
+      store.setSelection({ nodeIds: ['n1', 'n2', 'n3'] });
+      store.distributeSelectedNodes('x');
+
+      let items = useEditorStore.getState().document.views[0]?.items ?? [];
+      // Tight span (1..3) expands to min step of 2 (1, 3, 5); n2's ideal (3,2) is occupied by 'unselected' so it resolves cleanly.
+      expect(items.find((i) => i.id === 'n1')?.tile).toEqual({ x: 1, y: 1 });
+      expect(items.find((i) => i.id === 'n3')?.tile).toEqual({ x: 5, y: 3 });
+      expect(items.find((i) => i.id === 'unselected')?.tile).toEqual({ x: 3, y: 2 });
+      expect(new Set(items.map((i) => `${i.tile.x},${i.tile.y}`)).size).toBe(4);
+      expect(useEditorStore.getState().past).toHaveLength(1);
+
+      useEditorStore.getState().undo();
+      items = useEditorStore.getState().document.views[0]?.items ?? [];
+      expect(items.find((i) => i.id === 'n3')?.tile).toEqual({ x: 3, y: 3 });
+
+      // Distribute along 'y' on wider span without blockers.
+      store.executeCommands([{ type: 'moveNodes', moves: [{ id: 'n3', tile: { x: 3, y: 9 } }] }]);
+      useEditorStore.setState({ past: [], future: [] });
+      store.distributeSelectedNodes('y');
+      items = useEditorStore.getState().document.views[0]?.items ?? [];
+      expect(items.find((i) => i.id === 'n1')?.tile.y).toBe(1);
+      expect(items.find((i) => i.id === 'n2')?.tile.y).toBe(5);
+      expect(items.find((i) => i.id === 'n3')?.tile.y).toBe(9);
+    });
+
+    it('reorders selected elements to front or back in a single undo step', () => {
+      const store = useEditorStore.getState();
+      store.executeCommands([
+        { type: 'upsertZone', id: 'z1', from: { x: 0, y: 0 }, to: { x: 2, y: 2 } },
+        { type: 'upsertZone', id: 'z2', from: { x: 3, y: 0 }, to: { x: 5, y: 2 } },
+        { type: 'upsertNode', id: 'n1', name: 'N1', tile: { x: 1, y: 1 } },
+        { type: 'upsertNode', id: 'n2', name: 'N2', tile: { x: 4, y: 1 } },
+        { type: 'upsertTextBox', id: 't1', tile: { x: 1, y: 3 }, content: 'T1' },
+        { type: 'upsertTextBox', id: 't2', tile: { x: 4, y: 3 }, content: 'T2' }
+      ]);
+      useEditorStore.setState({ past: [], future: [] });
+
+      store.setSelection({ zoneIds: ['z1'], nodeIds: ['n1'], textBoxIds: ['t1'] });
+      store.reorderSelection('front');
+
+      let view = useEditorStore.getState().document.views[0];
+      expect(view?.zones.map((z) => z.id)).toEqual(['z2', 'z1']);
+      expect(view?.items.map((i) => i.id)).toEqual(['n2', 'n1']);
+      expect(view?.textBoxes.map((t) => t.id)).toEqual(['t2', 't1']);
+      expect(useEditorStore.getState().past).toHaveLength(1);
+
+      store.reorderSelection('back');
+      view = useEditorStore.getState().document.views[0];
+      expect(view?.zones.map((z) => z.id)).toEqual(['z1', 'z2']);
+      expect(view?.items.map((i) => i.id)).toEqual(['n1', 'n2']);
+      expect(view?.textBoxes.map((t) => t.id)).toEqual(['t1', 't2']);
+
+      // Undo reverts back-reorder in 1 step.
+      useEditorStore.getState().undo();
+      view = useEditorStore.getState().document.views[0];
+      expect(view?.zones.map((z) => z.id)).toEqual(['z2', 'z1']);
+    });
+
+    it('finds nearest collision-free tiles via findNearestFreeTile and store findFreeTileNear', () => {
+      const occupied = new Set(['2,2', '3,2', '2,3']);
+      expect(findNearestFreeTile({ x: 4, y: 4 }, occupied)).toEqual({ x: 4, y: 4 });
+      const resolved = findNearestFreeTile({ x: 2, y: 2 }, occupied);
+      expect(occupied.has(`${resolved.x},${resolved.y}`)).toBe(false);
+      expect(Math.abs(resolved.x - 2) + Math.abs(resolved.y - 2)).toBe(1);
+
+      const store = useEditorStore.getState();
+      store.executeCommand({ type: 'upsertNode', id: 'n1', name: 'N1', tile: { x: 5, y: 5 } });
+      const freeNear = store.findFreeTileNear({ x: 5, y: 5 });
+      expect(freeNear).not.toEqual({ x: 5, y: 5 });
+      expect(Math.max(Math.abs(freeNear.x - 5), Math.abs(freeNear.y - 5))).toBe(1);
+    });
+  });
+
+  describe('starter templates', () => {
+    it('creates, persists, and activates a diagram from a built-in template', async () => {
+      const store = useEditorStore.getState();
+      store.executeCommand({ type: 'upsertNode', id: 'old', name: 'Old', tile: { x: 0, y: 0 } });
+      store.setSelection({ nodeIds: ['old'] });
+
+      await store.createFromTemplate('microservices', 'Production Microservices');
+
+      const state = useEditorStore.getState();
+      expect(state.document.title).toBe('Production Microservices');
+      expect(state.document.items.length).toBeGreaterThan(5);
+      expect(state.activeViewId).toBe(state.document.views[0]?.id);
+      expect(state.past).toEqual([]);
+      expect(state.future).toEqual([]);
+      expect(state.selection).toEqual({
+        nodeIds: [],
+        zoneIds: [],
+        connectorIds: [],
+        textBoxIds: []
+      });
+      expect(state.dirty).toBe(false);
+      expect(state.savedDiagrams.some((d) => d.id === state.diagramId)).toBe(true);
+    });
+
+    it('throws when templateId is unknown', async () => {
+      await expect(
+        useEditorStore.getState().createFromTemplate('nonexistent-template')
+      ).rejects.toThrow(/Unknown starter template/i);
+    });
+  });
+
+  describe('storage initialization race safety', () => {
+    it('preserves early user edits made while the initial server probe is in flight', async () => {
+      const store = useEditorStore.getState();
+      const initPromise = store.initializeStorage();
+
+      // Simulate user placing a node before the async server status probe settles.
+      store.executeCommand({
+        type: 'upsertNode',
+        id: 'early-node',
+        name: 'Early Node',
+        tile: { x: 8, y: 8 }
+      });
+      store.setSelection({ nodeIds: ['early-node'] });
+
+      await initPromise;
+
+      const state = useEditorStore.getState();
+      expect(state.document.items.some((item) => item.id === 'early-node')).toBe(true);
+      expect(state.selection.nodeIds).toEqual(['early-node']);
+      expect(state.past).toHaveLength(1);
+      expect(state.dirty).toBe(true);
     });
   });
 });
