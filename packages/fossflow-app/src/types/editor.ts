@@ -90,6 +90,12 @@ export interface LocalDiagramSummary {
   source: 'local' | 'server';
 }
 
+export interface RemoteDiagramNotice {
+  diagramId: string;
+  title: string;
+  action: 'created' | 'updated';
+}
+
 export interface EditorStoreState {
   // Persisted diagram document & history
   diagramId: string;
@@ -121,6 +127,7 @@ export interface EditorStoreState {
   savedDiagrams: LocalDiagramSummary[];
   validationIssues: ValidationIssue[];
   lastError: string | null;
+  remoteNotice: RemoteDiagramNotice | null;
 
   // Document command & history actions
   executeCommand: (command: DiagramCommand) => void;
@@ -208,6 +215,7 @@ export interface EditorStoreState {
   openDiagram: (id: string) => Promise<void>;
   saveCurrentDiagram: () => Promise<void>;
   deleteDiagramById: (id: string) => Promise<void>;
+  dismissRemoteNotice: () => void;
   setServerState: (patch: {
     syncMode?: SyncMode;
     serverAvailable?: boolean;

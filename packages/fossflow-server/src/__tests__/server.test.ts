@@ -10,7 +10,7 @@ import {
   type ServerWsEvent
 } from '@fossflow/core';
 import { afterEach, describe, expect, it } from 'vitest';
-import WebSocket from 'ws';
+import WebSocket, { type RawData } from 'ws';
 import { type ServerInstance, startServer } from '../server.js';
 
 const openWebSocket = (url: string, headers?: Record<string, string>): Promise<WebSocket> => {
@@ -21,19 +21,33 @@ const openWebSocket = (url: string, headers?: Record<string, string>): Promise<W
   });
 };
 
-const nextWsEvent = (ws: WebSocket): Promise<ServerWsEvent> => {
+const nextWsEvent = (
+  ws: WebSocket,
+  predicate: (event: ServerWsEvent) => boolean = () => true
+): Promise<ServerWsEvent> => {
   return new Promise((resolve, reject) => {
+    const cleanup = () => {
+      clearTimeout(timeout);
+      ws.off('message', onMessage);
+      ws.off('error', onError);
+    };
     const timeout = setTimeout(() => {
+      cleanup();
       reject(new Error('Timed out waiting for WebSocket event.'));
     }, 5000);
-    ws.once('message', (data) => {
-      clearTimeout(timeout);
-      resolve(JSON.parse(data.toString('utf8')) as ServerWsEvent);
-    });
-    ws.once('error', (err) => {
-      clearTimeout(timeout);
+    const onMessage = (data: RawData) => {
+      const event = JSON.parse(data.toString('utf8')) as ServerWsEvent;
+      if (predicate(event)) {
+        cleanup();
+        resolve(event);
+      }
+    };
+    const onError = (err: Error) => {
+      cleanup();
       reject(err);
-    });
+    };
+    ws.on('message', onMessage);
+    ws.once('error', onError);
   });
 };
 
@@ -301,7 +315,7 @@ describe('FossFLOW Server HTTP + WebSocket Integration', () => {
       const pongEvent = await pongPromise;
       expect(pongEvent.type).toBe('pong');
 
-      const syncPromise = nextWsEvent(ws);
+      const syncPromise = nextWsEvent(ws, (e) => e.type === 'diagram:sync');
       const putRes = await fetch(`${server.url}/api/diagrams/arch-1`, {
         method: 'PUT',
         headers: {
@@ -321,7 +335,7 @@ describe('FossFLOW Server HTTP + WebSocket Integration', () => {
         expect(syncEvent.document.title).toBe('Live Architecture');
       }
 
-      const deletedPromise = nextWsEvent(ws);
+      const deletedPromise = nextWsEvent(ws, (e) => e.type === 'diagram:deleted');
       const deleteRes = await fetch(`${server.url}/api/diagrams/arch-1`, {
         method: 'DELETE',
         headers: {

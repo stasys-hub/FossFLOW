@@ -425,6 +425,22 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
             set({ lastError: `Diagram "${event.diagramId}" was deleted remotely.` });
             void get().refreshDiagramsList();
           }
+        } else if (event.type === 'catalog:changed') {
+          void get().refreshDiagramsList();
+          if (event.action === 'created' && event.diagramId !== get().diagramId) {
+            set({
+              remoteNotice: {
+                diagramId: event.diagramId,
+                title: event.title ?? event.diagramId,
+                action: 'created'
+              }
+            });
+          } else if (
+            event.action === 'deleted' &&
+            get().remoteNotice?.diagramId === event.diagramId
+          ) {
+            set({ remoteNotice: null });
+          }
         }
       },
       onStatusChange: (status) => {
@@ -520,6 +536,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
     savedDiagrams: [],
     validationIssues: validateDiagram(initialDocument),
     lastError: null,
+    remoteNotice: null,
 
     executeCommand: (command: DiagramCommand) => {
       get().executeCommands([command]);
@@ -1735,7 +1752,11 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
           });
           safeLocalStorageSet(LOCAL_ACTIVE_ID_STORAGE_KEY, record.id);
           connectToServerDiagram(record.id);
-          set({ syncMode: 'server-connected', lastError: null });
+          set((state) => ({
+            syncMode: 'server-connected',
+            lastError: null,
+            remoteNotice: state.remoteNotice?.diagramId === record.id ? null : state.remoteNotice
+          }));
           return;
         } catch (error) {
           const message =
@@ -1760,6 +1781,9 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
         updatedAt: record.updatedAt,
         markClean: true
       });
+      if (get().remoteNotice?.diagramId === record.id) {
+        set({ remoteNotice: null });
+      }
     },
 
     saveCurrentDiagram: async () => {
@@ -1851,6 +1875,8 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
         }
       }
     },
+
+    dismissRemoteNotice: () => set({ remoteNotice: null }),
 
     setServerState: (patch) => {
       const next: Partial<EditorStoreState> = {};

@@ -4,23 +4,45 @@ import path from 'node:path';
 import type { ServerWsEvent } from '@fossflow/core';
 import { createMcpHttpHandler, RemoteServerBackend } from '@fossflow/mcp';
 import { afterEach, describe, expect, it } from 'vitest';
-import WebSocket from 'ws';
+import WebSocket, { type RawData } from 'ws';
 import { ServerMcpBackend } from '../mcpBridge.js';
 import { FileSystemPackManager } from '../packs/packManager.js';
 import { type ServerInstance, startServer } from '../server.js';
 import { FileSystemStorage } from '../storage/fsStorage.js';
 import { LiveSyncHub } from '../ws/hub.js';
 
-const waitForWsMessage = (ws: WebSocket, timeoutMs: number = 5000): Promise<ServerWsEvent> => {
+const waitForWsMessage = (
+  ws: WebSocket,
+  predicate: (event: ServerWsEvent) => boolean = () => true,
+  timeoutMs: number = 5000
+): Promise<ServerWsEvent> => {
   return new Promise((resolve, reject) => {
+    const cleanup = () => {
+      clearTimeout(timer);
+      ws.off('message', onMessage);
+      ws.off('error', onError);
+    };
+
     const timer = setTimeout(() => {
+      cleanup();
       reject(new Error('Timed out waiting for WebSocket event'));
     }, timeoutMs);
 
-    ws.once('message', (data) => {
-      clearTimeout(timer);
-      resolve(JSON.parse(data.toString('utf8')) as ServerWsEvent);
-    });
+    const onError = (err: Error) => {
+      cleanup();
+      reject(err);
+    };
+
+    const onMessage = (data: RawData) => {
+      const event = JSON.parse(data.toString('utf8')) as ServerWsEvent;
+      if (predicate(event)) {
+        cleanup();
+        resolve(event);
+      }
+    };
+
+    ws.on('message', onMessage);
+    ws.once('error', onError);
   });
 };
 
@@ -127,7 +149,7 @@ describe('End-to-end MCP <-> Server <-> WebSocket live sync', () => {
 
     try {
       // 1. Create diagram via Streamable HTTP MCP and confirm live WS sync arrives with revision 1
-      const createSyncPromise = waitForWsMessage(ws);
+      const createSyncPromise = waitForWsMessage(ws, (e) => e.type === 'diagram:sync');
       const created = await callMcpTool(server.url, authToken, 'create_diagram', {
         id: 'prod-arch',
         title: 'Production Architecture'
@@ -143,7 +165,7 @@ describe('End-to-end MCP <-> Server <-> WebSocket live sync', () => {
       }
 
       // 2. Add zone + semantic nodes + connector via MCP and verify revision increments live
-      const zoneSyncPromise = waitForWsMessage(ws);
+      const zoneSyncPromise = waitForWsMessage(ws, (e) => e.type === 'diagram:sync');
       await callMcpTool(server.url, authToken, 'upsert_zone', {
         diagramId: 'prod-arch',
         id: 'vpc',
@@ -159,7 +181,7 @@ describe('End-to-end MCP <-> Server <-> WebSocket live sync', () => {
         expect(zoneEvent.document.views[0]?.zones).toHaveLength(1);
       }
 
-      const apiSyncPromise = waitForWsMessage(ws);
+      const apiSyncPromise = waitForWsMessage(ws, (e) => e.type === 'diagram:sync');
       await callMcpTool(server.url, authToken, 'upsert_node', {
         diagramId: 'prod-arch',
         id: 'api',
@@ -174,7 +196,7 @@ describe('End-to-end MCP <-> Server <-> WebSocket live sync', () => {
         expect(apiEvent.document.items).toHaveLength(1);
       }
 
-      const dbSyncPromise = waitForWsMessage(ws);
+      const dbSyncPromise = waitForWsMessage(ws, (e) => e.type === 'diagram:sync');
       await callMcpTool(server.url, authToken, 'upsert_node', {
         diagramId: 'prod-arch',
         id: 'db',
@@ -184,7 +206,7 @@ describe('End-to-end MCP <-> Server <-> WebSocket live sync', () => {
       });
       await dbSyncPromise;
 
-      const connSyncPromise = waitForWsMessage(ws);
+      const connSyncPromise = waitForWsMessage(ws, (e) => e.type === 'diagram:sync');
       await callMcpTool(server.url, authToken, 'connect_nodes', {
         diagramId: 'prod-arch',
         id: 'api-to-db',
@@ -200,7 +222,7 @@ describe('End-to-end MCP <-> Server <-> WebSocket live sync', () => {
       }
 
       // 2b. batch_commands triggers a single atomic WebSocket diagram:sync event
-      const batchSyncPromise = waitForWsMessage(ws);
+      const batchSyncPromise = waitForWsMessage(ws, (e) => e.type === 'diagram:sync');
       const batchRes = await callMcpTool(server.url, authToken, 'batch_commands', {
         diagramId: 'prod-arch',
         commands: [
@@ -262,7 +284,7 @@ describe('End-to-end MCP <-> Server <-> WebSocket live sync', () => {
       expect(fetched?.revision).toBe(6);
       expect(fetched?.document.items).toHaveLength(3);
 
-      const remoteSaveSync = waitForWsMessage(ws);
+      const remoteSaveSync = waitForWsMessage(ws, (e) => e.type === 'diagram:sync');
       if (fetched) {
         const updated = await remoteBackend.saveDiagram('prod-arch', {
           ...fetched.document,
@@ -375,6 +397,92 @@ describe('End-to-end MCP <-> Server <-> WebSocket live sync', () => {
       expect(remotePacks[0]?.icons[0]).not.toHaveProperty('url');
     } finally {
       await hub.close();
+    }
+  });
+
+  it('broadcasts workspace-wide catalog:changed events across rooms when MCP creates, updates, or deletes a diagram', async () => {
+    tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'fossflow-mcp-catalog-'));
+    const authToken = 'catalog-sync-secret';
+
+    server = await startServer({
+      port: 0,
+      host: '127.0.0.1',
+      dataDir: tmpDir,
+      authToken,
+      silent: true
+    });
+
+    const wsUrl = `${server.url.replace(/^http/, 'ws')}/ws/diagrams/A?token=${authToken}`;
+    const ws = new WebSocket(wsUrl);
+    await new Promise<void>((resolve, reject) => {
+      ws.once('open', () => resolve());
+      ws.once('error', reject);
+    });
+
+    try {
+      const createdPromise = waitForWsMessage(
+        ws,
+        (event) => event.type === 'catalog:changed' && event.diagramId === 'B'
+      );
+      await callMcpTool(server.url, authToken, 'create_diagram', {
+        id: 'B',
+        title: 'Diagram B'
+      });
+
+      const createdEvent = await createdPromise;
+      expect(createdEvent).toEqual({
+        type: 'catalog:changed',
+        action: 'created',
+        diagramId: 'B',
+        title: 'Diagram B',
+        revision: 1,
+        updatedAt: expect.any(String)
+      });
+
+      const updatedPromise = waitForWsMessage(
+        ws,
+        (event) =>
+          event.type === 'catalog:changed' && event.diagramId === 'B' && event.action === 'updated'
+      );
+      await callMcpTool(server.url, authToken, 'upsert_node', {
+        diagramId: 'B',
+        id: 'svc',
+        name: 'Service',
+        icon: 'core:server',
+        tile: { x: 2, y: 2 }
+      });
+
+      const updatedEvent = await updatedPromise;
+      expect(updatedEvent).toEqual({
+        type: 'catalog:changed',
+        action: 'updated',
+        diagramId: 'B',
+        title: 'Diagram B',
+        revision: 2,
+        updatedAt: expect.any(String)
+      });
+
+      const deletedPromise = waitForWsMessage(
+        ws,
+        (event) =>
+          event.type === 'catalog:changed' && event.diagramId === 'B' && event.action === 'deleted'
+      );
+      const deleteRes = await fetch(`${server.url}/api/diagrams/B`, {
+        method: 'DELETE',
+        headers: {
+          Authorization: `Bearer ${authToken}`
+        }
+      });
+      expect(deleteRes.status).toBe(204);
+
+      const deletedEvent = await deletedPromise;
+      expect(deletedEvent).toEqual({
+        type: 'catalog:changed',
+        action: 'deleted',
+        diagramId: 'B'
+      });
+    } finally {
+      ws.close();
     }
   });
 });

@@ -13,41 +13,63 @@ interface McpTransportOption {
   snippet: string;
 }
 
-const MCP_HTTP_SNIPPET = `{
+const DEFAULT_MCP_SERVER_ORIGIN = 'http://localhost:3000';
+
+/**
+ * Resolves the active HTTP(S) origin for MCP configuration snippets from the browser
+ * location, falling back to `http://localhost:3000` in non-browser or non-HTTP contexts.
+ *
+ * @param origin - Optional origin override (defaults to `window.location?.origin`).
+ * @returns Normalized HTTP(S) origin without trailing slashes.
+ */
+export const resolveMcpServerOrigin = (origin?: string): string => {
+  const candidate =
+    origin !== undefined
+      ? origin
+      : typeof window !== 'undefined'
+        ? window.location?.origin
+        : undefined;
+  if (candidate && /^https?:\/\//i.test(candidate)) {
+    return candidate.replace(/\/+$/, '');
+  }
+  return DEFAULT_MCP_SERVER_ORIGIN;
+};
+
+const buildMcpHttpSnippet = (origin: string): string => `{
   "mcpServers": {
     "fossflow": {
       "type": "streamable-http",
-      "url": "http://localhost:3000/mcp"
+      "url": "${origin}/mcp"
     }
   }
 }`;
 
-const MCP_STDIO_SNIPPET = `{
+const buildMcpStdioSnippet = (origin: string): string => `{
   "mcpServers": {
     "fossflow": {
       "command": "node",
       "args": ["packages/fossflow-mcp/dist/cli.js"],
       "env": {
-        "FOSSFLOW_SERVER_URL": "http://localhost:3000"
+        "FOSSFLOW_SERVER_URL": "${origin}"
       }
     }
   }
 }`;
 
-const MCP_TRANSPORTS: Record<McpTransport, McpTransportOption> = {
+const buildMcpTransports = (origin: string): Record<McpTransport, McpTransportOption> => ({
   http: {
     id: 'http',
     label: 'Streamable HTTP',
     description: 'Recommended for live canvas sync.',
-    snippet: MCP_HTTP_SNIPPET
+    snippet: buildMcpHttpSnippet(origin)
   },
   stdio: {
     id: 'stdio',
     label: 'Local stdio',
     description: 'For local monorepo CLI usage.',
-    snippet: MCP_STDIO_SNIPPET
+    snippet: buildMcpStdioSnippet(origin)
   }
-};
+});
 
 const MCP_TRANSPORT_ORDER: readonly McpTransport[] = ['http', 'stdio'];
 
@@ -87,7 +109,8 @@ export const AiLayoutPanel = () => {
   const [transport, setTransport] = useState<McpTransport>('http');
   const [copied, setCopied] = useState(false);
 
-  const activeTransport = MCP_TRANSPORTS[transport];
+  const transports = buildMcpTransports(resolveMcpServerOrigin());
+  const activeTransport = transports[transport];
 
   const handleSelectTransport = (nextTransport: McpTransport) => {
     setTransport(nextTransport);
@@ -166,7 +189,7 @@ export const AiLayoutPanel = () => {
           className="grid grid-cols-2 gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-canvas)] p-0.5"
         >
           {MCP_TRANSPORT_ORDER.map((id) => {
-            const option = MCP_TRANSPORTS[id];
+            const option = transports[id];
             const isSelected = option.id === activeTransport.id;
             return (
               <button

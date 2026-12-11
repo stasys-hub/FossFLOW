@@ -8,7 +8,7 @@ import { RightInspector } from '@/components/hud/RightInspector';
 import { ViewTabsBar } from '@/components/hud/ViewTabsBar';
 import { ZoomPill } from '@/components/hud/ZoomPill';
 import { CollapsibleSidebar } from '@/components/sidebar/CollapsibleSidebar';
-import { AiLayoutPanel } from '@/components/sidebar/panels/AiLayoutPanel';
+import { AiLayoutPanel, resolveMcpServerOrigin } from '@/components/sidebar/panels/AiLayoutPanel';
 import { DiagramsPanel } from '@/components/sidebar/panels/DiagramsPanel';
 import { ImportExportPanel } from '@/components/sidebar/panels/ImportExportPanel';
 import * as exportService from '@/services/exportService';
@@ -625,12 +625,27 @@ describe('Wave 3 UI Shell', () => {
   });
 
   describe('AiLayoutPanel', () => {
-    it('renders Streamable HTTP and Local stdio MCP config tabs, switches between them, and copies the active snippet', async () => {
+    it('resolves dynamic HTTP(S) origins and falls back to localhost:3000 otherwise', () => {
+      expect(resolveMcpServerOrigin('http://localhost:3001')).toBe('http://localhost:3001');
+      expect(resolveMcpServerOrigin('https://diagrams.example.com/')).toBe(
+        'https://diagrams.example.com'
+      );
+      expect(resolveMcpServerOrigin('file://local')).toBe('http://localhost:3000');
+      expect(resolveMcpServerOrigin('')).toBe('http://localhost:3000');
+    });
+
+    it('renders Streamable HTTP and Local stdio MCP config tabs with dynamic origin and copies the active snippet', async () => {
       const writeText = vi.fn().mockResolvedValue(undefined);
       Object.defineProperty(navigator, 'clipboard', {
         value: { writeText },
         configurable: true
       });
+
+      const expectedOrigin =
+        window.location.origin && /^https?:\/\//i.test(window.location.origin)
+          ? window.location.origin.replace(/\/+$/, '')
+          : 'http://localhost:3000';
+      expect(resolveMcpServerOrigin()).toBe(expectedOrigin);
 
       const { container } = render(<AiLayoutPanel />);
 
@@ -642,10 +657,9 @@ describe('Wave 3 UI Shell', () => {
 
       const snippetEl = container.querySelector('pre');
       expect(snippetEl?.textContent).toContain('"type": "streamable-http"');
-      expect(snippetEl?.textContent).toContain('http://localhost:3000/mcp');
+      expect(snippetEl?.textContent).toContain(`${expectedOrigin}/mcp`);
       expect(snippetEl?.textContent).not.toContain('npx');
       expect(snippetEl?.textContent).not.toContain('@fossflow/mcp');
-      expect(snippetEl?.textContent).not.toContain('localhost:3001');
 
       expect(screen.getByText('18 semantic tools')).toBeInTheDocument();
       expect(screen.getByText('4 resources')).toBeInTheDocument();
@@ -654,9 +668,7 @@ describe('Wave 3 UI Shell', () => {
 
       fireEvent.click(screen.getByRole('button', { name: 'Copy MCP configuration' }));
       await waitFor(() => {
-        expect(writeText).toHaveBeenCalledWith(
-          expect.stringContaining('http://localhost:3000/mcp')
-        );
+        expect(writeText).toHaveBeenCalledWith(expect.stringContaining(`${expectedOrigin}/mcp`));
       });
 
       fireEvent.click(stdioTab);
@@ -665,7 +677,7 @@ describe('Wave 3 UI Shell', () => {
 
       expect(snippetEl?.textContent).toContain('"command": "node"');
       expect(snippetEl?.textContent).toContain('packages/fossflow-mcp/dist/cli.js');
-      expect(snippetEl?.textContent).toContain('"FOSSFLOW_SERVER_URL": "http://localhost:3000"');
+      expect(snippetEl?.textContent).toContain(`"FOSSFLOW_SERVER_URL": "${expectedOrigin}"`);
       expect(snippetEl?.textContent).not.toContain('npx');
       expect(snippetEl?.textContent).not.toContain('@fossflow/mcp');
 

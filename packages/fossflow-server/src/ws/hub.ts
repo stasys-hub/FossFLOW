@@ -120,7 +120,8 @@ export class LiveSyncHub {
   }
 
   /**
-   * Broadcasts a `diagram:sync` event to all clients subscribed to `record.id`.
+   * Broadcasts a `diagram:sync` event to all clients subscribed to `record.id` and
+   * notifies all connected workspace clients via `catalog:changed`.
    */
   broadcastSync(record: DiagramRecord): void {
     this.broadcast(record.id, {
@@ -130,16 +131,49 @@ export class LiveSyncHub {
       updatedAt: record.updatedAt,
       document: record.document
     });
+    this.broadcastCatalogChanged({
+      action: record.revision <= 1 ? 'created' : 'updated',
+      diagramId: record.id,
+      title: record.document.title,
+      revision: record.revision,
+      updatedAt: record.updatedAt
+    });
   }
 
   /**
-   * Broadcasts a `diagram:deleted` event to all clients subscribed to `diagramId`.
+   * Broadcasts a `diagram:deleted` event to all clients subscribed to `diagramId` and
+   * notifies all connected workspace clients via `catalog:changed`.
    */
   broadcastDeleted(diagramId: string): void {
     this.broadcast(diagramId, {
       type: 'diagram:deleted',
       diagramId
     });
+    this.broadcastCatalogChanged({
+      action: 'deleted',
+      diagramId
+    });
+  }
+
+  /**
+   * Broadcasts a workspace-wide `catalog:changed` event to every open WebSocket client
+   * across all diagram rooms.
+   */
+  broadcastCatalogChanged(
+    event: Omit<Extract<ServerWsEvent, { type: 'catalog:changed' }>, 'type'>
+  ): void {
+    const payload: ServerWsEvent = {
+      type: 'catalog:changed',
+      ...event
+    };
+    const serialized = JSON.stringify(payload);
+    for (const room of this.rooms.values()) {
+      for (const client of room) {
+        if (client.readyState === WebSocket.OPEN) {
+          client.send(serialized);
+        }
+      }
+    }
   }
 
   /**

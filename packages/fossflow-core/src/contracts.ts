@@ -145,7 +145,7 @@ export interface DiagramRecord {
 
 /**
  * WebSocket broadcast messages emitted by `@fossflow/server` on `/ws/diagrams/:id`
- * whenever REST or MCP mutations persist a diagram.
+ * whenever REST or MCP mutations persist or delete a diagram.
  */
 export type ServerWsEvent =
   | {
@@ -158,6 +158,14 @@ export type ServerWsEvent =
   | {
       type: 'diagram:deleted';
       diagramId: string;
+    }
+  | {
+      type: 'catalog:changed';
+      action: 'created' | 'updated' | 'deleted';
+      diagramId: string;
+      title?: string;
+      revision?: number;
+      updatedAt?: string;
     }
   | {
       type: 'pong';

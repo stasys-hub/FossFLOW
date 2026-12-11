@@ -261,14 +261,18 @@ const isServerWsEvent = (value: unknown): value is ServerWsEvent => {
   }
   const type = (value as { type?: unknown }).type;
   return (
-    type === 'diagram:sync' || type === 'diagram:deleted' || type === 'pong' || type === 'error'
+    type === 'diagram:sync' ||
+    type === 'diagram:deleted' ||
+    type === 'catalog:changed' ||
+    type === 'pong' ||
+    type === 'error'
   );
 };
 
 /**
  * Opens a WebSocket live-sync subscription on `/ws/diagrams/:id`, handles
- * `diagram:sync` / `diagram:deleted` / `pong` events, and automatically reconnects
- * with exponential backoff until `disconnect()` is called.
+ * `diagram:sync` / `diagram:deleted` / `catalog:changed` / `pong` events, and automatically
+ * reconnects with exponential backoff until `disconnect()` is called.
  *
  * @param options - Diagram ID, optional server base URL, and event/status callbacks.
  * @returns Handle with `disconnect()` to close the socket and stop reconnecting.

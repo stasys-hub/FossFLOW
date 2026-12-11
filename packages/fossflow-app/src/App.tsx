@@ -24,10 +24,13 @@ export default function App() {
   const theme = useEditorStore((s) => s.settings.theme);
   const dirty = useEditorStore((s) => s.dirty);
   const lastError = useEditorStore((s) => s.lastError);
+  const remoteNotice = useEditorStore((s) => s.remoteNotice);
   const diagramId = useEditorStore((s) => s.diagramId);
   const document = useEditorStore((s) => s.document);
   const activeViewId = useEditorStore((s) => s.activeViewId);
   const initializeStorage = useEditorStore((s) => s.initializeStorage);
+  const openDiagram = useEditorStore((s) => s.openDiagram);
+  const dismissRemoteNotice = useEditorStore((s) => s.dismissRemoteNotice);
   const setServerState = useEditorStore((s) => s.setServerState);
   const applyTemplateToActiveView = useEditorStore((s) => s.applyTemplateToActiveView);
   const setTool = useEditorStore((s) => s.setTool);
@@ -182,6 +185,38 @@ export default function App() {
               type="button"
               onClick={() => setServerState({ lastError: null })}
               className="rounded px-1.5 py-0.5 text-[11px] font-medium text-[var(--text-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--text-primary)]"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
+
+        {remoteNotice && (
+          <div
+            role="status"
+            className={cn(
+              'fixed left-1/2 z-50 flex -translate-x-1/2 items-center gap-2.5 rounded-2xl border border-[var(--border-subtle)]',
+              'bg-[var(--surface-rail)]/95 px-3.5 py-2 text-xs text-[var(--text-primary)] shadow-2xl backdrop-blur-md',
+              lastError ? 'top-14' : 'top-3'
+            )}
+          >
+            <span>
+              New diagram available: <span className="font-semibold">{remoteNotice.title}</span>
+            </span>
+            <Button
+              variant="default"
+              size="sm"
+              className="h-6 px-2 text-[11px]"
+              onClick={() => {
+                void openDiagram(remoteNotice.diagramId).catch(() => undefined);
+              }}
+            >
+              Open
+            </Button>
+            <button
+              type="button"
+              onClick={dismissRemoteNotice}
+              className="rounded px-1.5 py-0.5 text-[11px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-subtle)] hover:text-[var(--text-primary)] cursor-pointer"
             >
               Dismiss
             </button>

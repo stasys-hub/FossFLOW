@@ -1,5 +1,6 @@
-import { createEmptyDiagram, type DiagramDocument } from '@fossflow/core';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { createEmptyDiagram, type DiagramDocument, type ServerWsEvent } from '@fossflow/core';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as apiClient from '@/services/apiClient';
 import { findNearestFreeTile, useEditorStore } from '@/store/editorStore';
 
 const resetStore = (doc?: DiagramDocument) => {
@@ -13,7 +14,8 @@ const resetStore = (doc?: DiagramDocument) => {
     syncMode: 'local',
     serverAvailable: false,
     savedDiagrams: [],
-    lastError: null
+    lastError: null,
+    remoteNotice: null
   });
   useEditorStore.getState().setDocument(base, {
     id: base.id ?? 'test-diagram',
@@ -27,6 +29,10 @@ describe('useEditorStore', () => {
   beforeEach(() => {
     window.localStorage.clear();
     resetStore();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   describe('command execution, transactions, and undo/redo', () => {
@@ -820,6 +826,125 @@ describe('useEditorStore', () => {
       expect(state.selection.nodeIds).toEqual(['early-node']);
       expect(state.past).toHaveLength(1);
       expect(state.dirty).toBe(true);
+    });
+  });
+
+  describe('catalog:changed live sync and remoteNotice', () => {
+    it('tracks remoteNotice on catalog:changed events, refreshes diagrams list, and clears on dismiss, delete, or openDiagram', async () => {
+      let onWsEvent: ((event: ServerWsEvent) => void) | undefined;
+
+      const docA = createEmptyDiagram('Diagram A', 'diagram-a');
+      const docB = createEmptyDiagram('Diagram B', 'diagram-b');
+
+      vi.spyOn(apiClient, 'connectDiagramLiveSync').mockImplementation((options) => {
+        onWsEvent = options.onEvent;
+        options.onStatusChange?.('connected');
+        return { disconnect: vi.fn() };
+      });
+
+      vi.spyOn(apiClient, 'getServerDiagram').mockImplementation(async (id) => {
+        if (id === 'diagram-b') {
+          return {
+            id: 'diagram-b',
+            revision: 1,
+            updatedAt: '2026-12-11T00:01:00.000Z',
+            document: docB
+          };
+        }
+        return {
+          id: 'diagram-a',
+          revision: 1,
+          updatedAt: '2026-12-11T00:00:00.000Z',
+          document: docA
+        };
+      });
+
+      const listSpy = vi.spyOn(apiClient, 'listServerDiagrams').mockResolvedValue([
+        {
+          id: 'diagram-a',
+          title: 'Diagram A',
+          revision: 1,
+          updatedAt: '2026-12-11T00:00:00.000Z',
+          sizeBytes: 120
+        },
+        {
+          id: 'diagram-b',
+          title: 'Diagram B',
+          revision: 1,
+          updatedAt: '2026-12-11T00:01:00.000Z',
+          sizeBytes: 120
+        }
+      ]);
+
+      useEditorStore.setState({ serverAvailable: true });
+      await useEditorStore.getState().openDiagram('diagram-a');
+      expect(onWsEvent).toBeDefined();
+
+      // Creating the currently open diagram should not raise a remote notice.
+      onWsEvent?.({
+        type: 'catalog:changed',
+        action: 'created',
+        diagramId: 'diagram-a',
+        title: 'Diagram A',
+        revision: 1,
+        updatedAt: '2026-12-11T00:00:00.000Z'
+      });
+      expect(useEditorStore.getState().remoteNotice).toBeNull();
+      expect(listSpy).toHaveBeenCalledTimes(1);
+
+      // Creating a different diagram sets remoteNotice and refreshes the list.
+      onWsEvent?.({
+        type: 'catalog:changed',
+        action: 'created',
+        diagramId: 'diagram-b',
+        title: 'Diagram B',
+        revision: 1,
+        updatedAt: '2026-12-11T00:01:00.000Z'
+      });
+      expect(useEditorStore.getState().remoteNotice).toEqual({
+        diagramId: 'diagram-b',
+        title: 'Diagram B',
+        action: 'created'
+      });
+      expect(listSpy).toHaveBeenCalledTimes(2);
+      await vi.waitFor(() => {
+        expect(useEditorStore.getState().savedDiagrams.some((d) => d.id === 'diagram-b')).toBe(
+          true
+        );
+      });
+
+      // dismissRemoteNotice clears the notice.
+      useEditorStore.getState().dismissRemoteNotice();
+      expect(useEditorStore.getState().remoteNotice).toBeNull();
+
+      // Deleting the noticed diagram clears remoteNotice.
+      onWsEvent?.({
+        type: 'catalog:changed',
+        action: 'created',
+        diagramId: 'diagram-b',
+        title: 'Diagram B'
+      });
+      expect(useEditorStore.getState().remoteNotice).not.toBeNull();
+
+      onWsEvent?.({
+        type: 'catalog:changed',
+        action: 'deleted',
+        diagramId: 'diagram-b'
+      });
+      expect(useEditorStore.getState().remoteNotice).toBeNull();
+
+      // Opening the noticed diagram clears remoteNotice.
+      onWsEvent?.({
+        type: 'catalog:changed',
+        action: 'created',
+        diagramId: 'diagram-b',
+        title: 'Diagram B'
+      });
+      expect(useEditorStore.getState().remoteNotice?.diagramId).toBe('diagram-b');
+
+      await useEditorStore.getState().openDiagram('diagram-b');
+      expect(useEditorStore.getState().diagramId).toBe('diagram-b');
+      expect(useEditorStore.getState().remoteNotice).toBeNull();
     });
   });
 });
