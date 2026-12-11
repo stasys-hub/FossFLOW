@@ -1,4 +1,9 @@
-import { type Coords, DEFAULT_TILE_SIZE, normalizeBounds } from '@fossflow/core';
+import {
+  type Coords,
+  computeNodeLabelLayout,
+  DEFAULT_TILE_SIZE,
+  normalizeBounds
+} from '@fossflow/core';
 import type React from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '@/lib/cn';
@@ -13,6 +18,7 @@ export type InlineEditTarget =
       initialValue: string;
       tile: Coords;
       labelHeight?: number;
+      descHeight?: number;
     }
   | {
       kind: 'zone';
@@ -89,9 +95,15 @@ export function InlineLabelEditor({
     if (target.kind === 'node') {
       const center = tileToWorld(target.tile, tileSize);
       const activeHalfH = halfH * 0.62;
+      const { labelY } = computeNodeLabelLayout({
+        centerY: center.y,
+        activeHalfH,
+        labelHeight: target.labelHeight,
+        descHeight: target.descHeight ?? 0
+      });
       worldPt = {
         x: center.x,
-        y: center.y + activeHalfH + (target.labelHeight ?? 15)
+        y: labelY
       };
     } else if (target.kind === 'zone') {
       const { from } = normalizeBounds(target.from, target.to);

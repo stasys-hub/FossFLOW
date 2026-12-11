@@ -737,6 +737,66 @@ describe('useEditorStore', () => {
         useEditorStore.getState().createFromTemplate('nonexistent-template')
       ).rejects.toThrow(/Unknown starter template/i);
     });
+
+    it('populates the active view via applyTemplateToActiveView while preserving other views and supporting single-step undo', () => {
+      const store = useEditorStore.getState();
+      store.executeCommand({
+        type: 'upsertNode',
+        id: 'main-api',
+        name: 'Main API',
+        icon: 'core:server',
+        tile: { x: 1, y: 1 }
+      });
+
+      const view2Id = store.createView('View 2');
+      useEditorStore.setState({ past: [], future: [] });
+      const originalDiagramId = useEditorStore.getState().diagramId;
+
+      store.setSelection({ nodeIds: ['main-api'] });
+      store.applyTemplateToActiveView('microservices');
+
+      let state = useEditorStore.getState();
+      expect(state.diagramId).toBe(originalDiagramId);
+      expect(state.activeViewId).toBe(view2Id);
+      expect(state.dirty).toBe(true);
+      expect(state.past).toHaveLength(1);
+      expect(state.future).toEqual([]);
+      expect(state.selection).toEqual({
+        nodeIds: [],
+        zoneIds: [],
+        connectorIds: [],
+        textBoxIds: []
+      });
+      expect(state.validationIssues).toEqual([]);
+
+      const mainView = state.document.views.find((v) => v.id === 'main');
+      const view2 = state.document.views.find((v) => v.id === view2Id);
+      expect(mainView?.items.map((n) => n.id)).toEqual(['main-api']);
+      expect(view2?.items.length).toBeGreaterThan(5);
+
+      // Single undo restores View 2 back to empty without altering Main.
+      state.undo();
+      state = useEditorStore.getState();
+      expect(state.document.views.find((v) => v.id === view2Id)?.items).toEqual([]);
+      expect(state.document.views.find((v) => v.id === 'main')?.items.map((n) => n.id)).toEqual([
+        'main-api'
+      ]);
+      expect(state.validationIssues).toEqual([]);
+    });
+
+    it('allows applying the same starter template to both Main and View 2 with zero validation errors', () => {
+      const store = useEditorStore.getState();
+      store.applyTemplateToActiveView('kubernetes-cluster');
+      const view2Id = store.createView('View 2');
+      store.applyTemplateToActiveView('kubernetes-cluster');
+
+      const state = useEditorStore.getState();
+      const mainView = state.document.views.find((v) => v.id === 'main');
+      const view2 = state.document.views.find((v) => v.id === view2Id);
+      expect(mainView?.items.length).toBeGreaterThan(5);
+      expect(view2?.items.length).toBe(mainView?.items.length);
+      expect(state.validationIssues).toEqual([]);
+    });
   });
 
   describe('storage initialization race safety', () => {

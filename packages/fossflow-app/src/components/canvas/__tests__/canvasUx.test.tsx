@@ -1,5 +1,5 @@
 import { createEmptyDiagram, type DiagramDocument } from '@fossflow/core';
-import { cleanup, createEvent, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, createEvent, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { IconsPanel } from '@/components/sidebar/panels/IconsPanel';
 import { useEditorStore } from '@/store/editorStore';
@@ -417,6 +417,39 @@ describe('Wave 3A Canvas Interactive UX', () => {
 
       expect(useEditorStore.getState().document.views[0]?.connectors).toHaveLength(0);
       expect(canvas.querySelector('[data-connector-draft="true"]')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('Elevated node label height and dotted stem', () => {
+    it('renders a dotted vertical stem when labelHeight > 0 and omits it when labelHeight is 0 or unset', () => {
+      render(<IsometricCanvas />);
+      const canvas = screen.getByTestId('isometric-canvas');
+
+      // node-a has labelHeight: 16 -> stem line rendered with dotted stroke-dasharray
+      const nodeA = canvas.querySelector('[data-node-id="node-a"]');
+      const stemA = nodeA?.querySelector('[data-label-stem="true"]');
+      expect(stemA).toBeInTheDocument();
+      expect(stemA).toHaveAttribute('stroke-dasharray', '0 5.5');
+
+      // node-b has no labelHeight -> no stem rendered
+      const nodeB = canvas.querySelector('[data-node-id="node-b"]');
+      expect(nodeB?.querySelector('[data-label-stem="true"]')).not.toBeInTheDocument();
+
+      // Reset node-a labelHeight to 0 -> stem disappears
+      act(() => {
+        useEditorStore.getState().executeCommand({
+          type: 'upsertNode',
+          viewId: 'main',
+          id: 'node-a',
+          name: 'API Gateway',
+          icon: 'core:gateway',
+          tile: { x: 0, y: 0 },
+          labelHeight: 0
+        });
+      });
+      expect(
+        canvas.querySelector('[data-node-id="node-a"] [data-label-stem="true"]')
+      ).not.toBeInTheDocument();
     });
   });
 });

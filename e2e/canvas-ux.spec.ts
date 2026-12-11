@@ -42,7 +42,9 @@ test.describe('FossFLOW canvas UX regressions', () => {
     const diagramsPanel = page.getByRole('region', { name: 'Diagrams panel' });
     await expect(diagramsPanel).toBeVisible();
 
-    await diagramsPanel.getByRole('button', { name: /microservices platform/i }).click();
+    await diagramsPanel
+      .getByRole('button', { name: 'New diagram from Microservices Platform' })
+      .click();
 
     await expect(page.getByRole('application', { name: /microservices platform/i })).toBeVisible();
     const canvas = page.getByTestId('isometric-canvas');
@@ -176,6 +178,57 @@ test.describe('FossFLOW canvas UX regressions', () => {
     await expect(ioPanel.getByRole('button', { name: /(copy|copied) png/i })).toBeEnabled({
       timeout: 10_000
     });
+
+    expect(pageErrors).toEqual([]);
+    expect(consoleErrors).toEqual([]);
+  });
+
+  test('fills View 2 with a starter template while preserving Main and adjusts node label height with dotted stem', async ({
+    page
+  }) => {
+    const { pageErrors, consoleErrors } = attachErrorCollectors(page);
+
+    await page.goto('/');
+    await expect(page.getByRole('application')).toBeVisible({ timeout: 15_000 });
+
+    const canvas = page.getByTestId('isometric-canvas');
+    await expect(canvas.getByText('App Server')).toBeVisible();
+
+    const tablist = page.getByRole('tablist', { name: 'Diagram views' });
+    const tabs = tablist.getByRole('tab');
+    await expect(tabs).toHaveCount(1);
+
+    await page.getByRole('button', { name: 'Add view' }).click();
+    await expect(tabs).toHaveCount(2);
+    await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true');
+
+    const quickStart = page.getByRole('region', { name: 'Quick-start templates' });
+    await expect(quickStart).toBeVisible();
+    await quickStart.getByRole('button', { name: /kubernetes cluster/i }).click();
+
+    await expect(tabs).toHaveCount(2);
+    await expect(canvas.getByText('Ingress Controller')).toBeVisible();
+
+    // Switching back to Main confirms original nodes were preserved.
+    await tabs.first().click();
+    await expect(canvas.getByText('App Server')).toBeVisible();
+
+    // Select a node and raise its label height via RightInspector slider.
+    await canvas.locator('[data-node-id]').first().locator('image').first().click();
+    const inspector = page.getByLabel('Selection inspector');
+    await expect(inspector).toBeVisible();
+
+    const labelHeightSlider = inspector.getByRole('slider', { name: 'Label height' });
+    await labelHeightSlider.fill('120');
+    await expect(inspector.getByText('120px')).toBeVisible();
+
+    // Vertical SVG <line> elements have 0 bounding-box width in Chromium, so assert DOM attachment & span.
+    const stem = canvas.locator('[data-label-stem="true"]').first();
+    await expect(stem).toBeAttached();
+    await expect(stem).toHaveAttribute('stroke-dasharray', '0 5.5');
+    const y1 = Number(await stem.getAttribute('y1'));
+    const y2 = Number(await stem.getAttribute('y2'));
+    expect(y1).toBeGreaterThan(y2);
 
     expect(pageErrors).toEqual([]);
     expect(consoleErrors).toEqual([]);

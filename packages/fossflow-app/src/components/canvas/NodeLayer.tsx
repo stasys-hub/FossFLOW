@@ -1,6 +1,7 @@
 import {
   type Coords,
   type CustomIcon,
+  computeNodeLabelLayout,
   DEFAULT_TILE_SIZE,
   formatNodeDescriptionLines,
   getCoreIcon,
@@ -374,13 +375,17 @@ export function NodeLayer({
         const coreIsoSize = tileSize * 0.86;
         const customIsoSize = tileSize * 0.74;
         const flatBadgeSize = tileHalfW * 1.24;
-        const labelOffsetY = viewNode.labelHeight ?? 15;
-        const labelY = c.y + activeHalfH + labelOffsetY;
         const pillWidth = Math.max(46, label.length * 6.9 + 16);
         const descLines = showNodeDescriptions ? formatNodeDescriptionLines(item?.description) : [];
         const descLineHeight = 11.5;
-        const descTop = labelY + 9;
         const descHeight = descLines.length > 0 ? descLines.length * descLineHeight + 6 : 0;
+        const labelLayout = computeNodeLabelLayout({
+          centerY: c.y,
+          activeHalfH,
+          labelHeight: viewNode.labelHeight,
+          descHeight
+        });
+        const { labelY, descTop, isElevated, stemBaseY, stemTopY } = labelLayout;
         const descWidth =
           descLines.length > 0
             ? Math.max(
@@ -563,6 +568,32 @@ export function NodeLayer({
                 >
                   {glyph}
                 </text>
+              </>
+            )}
+
+            {isElevated && (
+              <>
+                <line
+                  data-label-stem="true"
+                  x1={c.x}
+                  y1={stemBaseY}
+                  x2={c.x}
+                  y2={stemTopY}
+                  stroke="var(--text-muted)"
+                  strokeOpacity={0.65}
+                  strokeWidth={2}
+                  strokeLinecap="round"
+                  strokeDasharray="0 5.5"
+                  pointerEvents="none"
+                />
+                <circle
+                  cx={c.x}
+                  cy={stemBaseY}
+                  r={2.2}
+                  fill="var(--text-muted)"
+                  fillOpacity={0.7}
+                  pointerEvents="none"
+                />
               </>
             )}
 

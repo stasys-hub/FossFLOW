@@ -29,11 +29,10 @@ export default function App() {
   const activeViewId = useEditorStore((s) => s.activeViewId);
   const initializeStorage = useEditorStore((s) => s.initializeStorage);
   const setServerState = useEditorStore((s) => s.setServerState);
-  const createFromTemplate = useEditorStore((s) => s.createFromTemplate);
+  const applyTemplateToActiveView = useEditorStore((s) => s.applyTemplateToActiveView);
   const setTool = useEditorStore((s) => s.setTool);
 
   const [dismissedQuickStartKey, setDismissedQuickStartKey] = useState<string | null>(null);
-  const [creatingTemplateId, setCreatingTemplateId] = useState<string | null>(null);
 
   useEffect(() => {
     void initializeStorage();
@@ -67,15 +66,11 @@ export default function App() {
   const quickStartKey = `${diagramId}:${activeView?.id ?? activeViewId}`;
   const showQuickStart = isEmptyView && dismissedQuickStartKey !== quickStartKey;
 
-  const handleQuickStartTemplate = async (templateId: string) => {
-    if (creatingTemplateId !== null) return;
-    setCreatingTemplateId(templateId);
+  const handleQuickStartTemplate = (templateId: string) => {
     try {
-      await createFromTemplate(templateId);
+      applyTemplateToActiveView(templateId);
     } catch {
-      // Store surfaces persistence errors via lastError.
-    } finally {
-      setCreatingTemplateId(null);
+      // Store surfaces errors via lastError.
     }
   };
 
@@ -114,7 +109,8 @@ export default function App() {
                       Empty Canvas Quick-Start
                     </h2>
                     <p className="text-[11px] text-[var(--text-muted)]">
-                      Pick an architecture template or place a node directly on the grid.
+                      Pick an architecture template to fill this view or place a node directly on
+                      the grid.
                     </p>
                   </div>
                 </div>
@@ -147,35 +143,30 @@ export default function App() {
               </div>
 
               <div className="mt-3 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-                {STARTER_TEMPLATES.map((template) => {
-                  const isCreating = creatingTemplateId === template.id;
-                  return (
-                    <button
-                      key={template.id}
-                      type="button"
-                      disabled={creatingTemplateId !== null}
-                      onClick={() => void handleQuickStartTemplate(template.id)}
-                      className={cn(
-                        'flex flex-col gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-subtle)] p-2.5 text-left',
-                        'transition-colors hover:border-[var(--accent)]/50 hover:bg-[var(--surface-hover)]',
-                        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]',
-                        'disabled:pointer-events-none disabled:opacity-60 cursor-pointer'
-                      )}
-                    >
-                      <div className="flex w-full items-center justify-between gap-2">
-                        <span className="truncate text-xs font-semibold text-[var(--text-primary)]">
-                          {isCreating ? `Creating ${template.name}...` : template.name}
-                        </span>
-                        <Badge variant="neutral" className="shrink-0 text-[10px]">
-                          {template.category}
-                        </Badge>
-                      </div>
-                      <span className="text-[10px] text-[var(--text-muted)]">
-                        {template.nodeCount} nodes · {template.zoneCount} zones
+                {STARTER_TEMPLATES.map((template) => (
+                  <button
+                    key={template.id}
+                    type="button"
+                    onClick={() => handleQuickStartTemplate(template.id)}
+                    className={cn(
+                      'flex flex-col gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-subtle)] p-2.5 text-left',
+                      'transition-colors hover:border-[var(--accent)]/50 hover:bg-[var(--surface-hover)]',
+                      'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] cursor-pointer'
+                    )}
+                  >
+                    <div className="flex w-full items-center justify-between gap-2">
+                      <span className="truncate text-xs font-semibold text-[var(--text-primary)]">
+                        {template.name}
                       </span>
-                    </button>
-                  );
-                })}
+                      <Badge variant="neutral" className="shrink-0 text-[10px]">
+                        {template.category}
+                      </Badge>
+                    </div>
+                    <span className="text-[10px] text-[var(--text-muted)]">
+                      {template.nodeCount} nodes · {template.zoneCount} zones
+                    </span>
+                  </button>
+                ))}
               </div>
             </section>
           </div>

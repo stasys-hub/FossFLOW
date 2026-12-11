@@ -58,6 +58,7 @@ export const CommandPalette = () => {
   const settings = useEditorStore((s) => s.settings);
 
   const createNewDiagram = useEditorStore((s) => s.createNewDiagram);
+  const applyTemplateToActiveView = useEditorStore((s) => s.applyTemplateToActiveView);
   const createFromTemplate = useEditorStore((s) => s.createFromTemplate);
   const createView = useEditorStore((s) => s.createView);
   const saveCurrentDiagram = useEditorStore((s) => s.saveCurrentDiagram);
@@ -284,18 +285,30 @@ export const CommandPalette = () => {
       }
     ];
 
-    const templateEntries: PaletteItem[] = STARTER_TEMPLATES.map((template) => ({
-      id: `template:${template.id}`,
-      category: 'Template' as const,
-      label: `New from Template: ${template.name}`,
-      subtitle: `${template.category} · ${template.nodeCount} nodes, ${template.zoneCount} zones`,
-      icon: LayoutTemplate,
-      run: () => {
-        void createFromTemplate(template.id).catch(() => {
-          // Store action surfaces server errors via lastError.
-        });
+    const templateEntries: PaletteItem[] = STARTER_TEMPLATES.flatMap((template) => [
+      {
+        id: `template:apply:${template.id}`,
+        category: 'Template' as const,
+        label: `Apply Template to View: ${template.name}`,
+        subtitle: `${template.category} · ${template.nodeCount} nodes, ${template.zoneCount} zones (fills current view)`,
+        icon: LayoutTemplate,
+        run: () => {
+          applyTemplateToActiveView(template.id);
+        }
+      },
+      {
+        id: `template:new:${template.id}`,
+        category: 'Template' as const,
+        label: `New from Template: ${template.name}`,
+        subtitle: `${template.category} · Create a new diagram (${template.nodeCount} nodes)`,
+        icon: FolderPlus,
+        run: () => {
+          void createFromTemplate(template.id).catch(() => {
+            // Store action surfaces server errors via lastError.
+          });
+        }
       }
-    })).filter(
+    ]).filter(
       (entry) =>
         !normalized ||
         entry.label.toLowerCase().includes(normalized) ||
@@ -362,6 +375,7 @@ export const CommandPalette = () => {
     settings.projectFlatIcons,
     settings.showNodeDescriptions,
     createNewDiagram,
+    applyTemplateToActiveView,
     createFromTemplate,
     createView,
     saveCurrentDiagram,

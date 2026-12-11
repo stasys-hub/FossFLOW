@@ -1,5 +1,6 @@
 import {
   applyCommands,
+  applyTemplateToView,
   autoLayout,
   type Coords,
   type CustomIcon,
@@ -660,6 +661,34 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
         past: nextPast,
         future: [],
         dirty: true,
+        validationIssues: validateDiagram(nextDoc),
+        lastError: null
+      });
+      scheduleLocalPersist(get);
+    },
+
+    applyTemplateToActiveView: (templateId: string) => {
+      activeTransactionBase = null;
+      const state = get();
+      const previous = structuredClone(state.document);
+      let nextDoc: DiagramDocument;
+      try {
+        nextDoc = applyTemplateToView(state.document, state.activeViewId, templateId);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Failed to apply template.';
+        set({ lastError: message });
+        throw error;
+      }
+
+      const nextPast = [...state.past, previous].slice(-MAX_HISTORY);
+
+      set({
+        document: nextDoc,
+        past: nextPast,
+        future: [],
+        dirty: true,
+        selection: { ...EMPTY_SELECTION },
+        hoveredNodeId: null,
         validationIssues: validateDiagram(nextDoc),
         lastError: null
       });

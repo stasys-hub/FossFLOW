@@ -185,6 +185,8 @@ interface NodeInspectorProps {
 const NodeInspector = ({ viewId, nodeItem, viewNode }: NodeInspectorProps) => {
   const customIcons = useEditorStore((s) => s.document.customIcons);
   const executeCommand = useEditorStore((s) => s.executeCommand);
+  const beginTransaction = useEditorStore((s) => s.beginTransaction);
+  const commitTransaction = useEditorStore((s) => s.commitTransaction);
   const addCustomIcon = useEditorStore((s) => s.addCustomIcon);
   const duplicateSelection = useEditorStore((s) => s.duplicateSelection);
   const deleteSelection = useEditorStore((s) => s.deleteSelection);
@@ -209,12 +211,18 @@ const NodeInspector = ({ viewId, nodeItem, viewNode }: NodeInspectorProps) => {
   const activeIconEntry = catalogIcons.find((entry) => entry.id === nodeItem.icon);
   const activeCustomIcon = customIcons.find((icon) => icon.id === nodeItem.icon);
 
-  const commitNodeFields = (patch: { name?: string; icon?: string; description?: string }) => {
+  const commitNodeFields = (patch: {
+    name?: string;
+    icon?: string;
+    description?: string;
+    labelHeight?: number;
+  }) => {
     const nextName = (patch.name ?? nameDraft).trim();
     if (!nextName) {
       setNameDraft(nodeItem.name);
       return;
     }
+    const nextLabelHeight = patch.labelHeight ?? viewNode.labelHeight;
     executeCommand({
       type: 'upsertNode',
       viewId,
@@ -224,7 +232,9 @@ const NodeInspector = ({ viewId, nodeItem, viewNode }: NodeInspectorProps) => {
       description: patch.description ?? descDraft,
       ...(nodeItem.tags ? { tags: nodeItem.tags } : {}),
       tile: viewNode.tile,
-      ...(viewNode.labelHeight !== undefined ? { labelHeight: viewNode.labelHeight } : {})
+      ...(nextLabelHeight !== undefined && nextLabelHeight > 0
+        ? { labelHeight: nextLabelHeight }
+        : {})
     });
   };
 
@@ -411,6 +421,53 @@ const NodeInspector = ({ viewId, nodeItem, viewNode }: NodeInspectorProps) => {
             )}
           />
         )}
+      </div>
+
+      <div className="flex flex-col gap-1.5">
+        <div className="flex items-center justify-between gap-2">
+          <label
+            htmlFor="inspector-node-label-height"
+            className="text-[11px] font-medium text-[var(--text-muted)]"
+          >
+            Label Height
+          </label>
+          <div className="flex items-center gap-2">
+            <span className="font-mono text-[11px] text-[var(--text-secondary)]">
+              {(viewNode.labelHeight ?? 0) === 0 ? 'Default' : `${viewNode.labelHeight}px`}
+            </span>
+            {(viewNode.labelHeight ?? 0) > 0 && (
+              <button
+                type="button"
+                onClick={() => commitNodeFields({ labelHeight: 0 })}
+                className="rounded px-1.5 py-0.5 text-[10px] font-medium text-[var(--accent)] hover:bg-[var(--accent-soft)] cursor-pointer"
+              >
+                Reset
+              </button>
+            )}
+          </div>
+        </div>
+        <input
+          id="inspector-node-label-height"
+          type="range"
+          aria-label="Label height"
+          min={0}
+          max={280}
+          step={10}
+          value={viewNode.labelHeight ?? 0}
+          onPointerDown={() => beginTransaction()}
+          onPointerUp={() => commitTransaction()}
+          onPointerCancel={() => commitTransaction()}
+          onChange={(event) => {
+            const nextValue = Number.parseInt(event.target.value, 10);
+            commitNodeFields({
+              labelHeight: Number.isFinite(nextValue) && nextValue > 0 ? nextValue : 0
+            });
+          }}
+          className="h-1.5 w-full cursor-pointer appearance-none rounded-lg bg-[var(--surface-subtle)] accent-[var(--accent)]"
+        />
+        <p className="text-[10px] text-[var(--text-muted)]">
+          Lift label above icon with a dotted guide line to avoid overlaps.
+        </p>
       </div>
 
       <div className="grid grid-cols-2 gap-2">

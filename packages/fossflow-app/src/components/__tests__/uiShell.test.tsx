@@ -254,6 +254,37 @@ describe('Wave 3 UI Shell', () => {
       expect(deleteSelection).toHaveBeenCalledTimes(1);
     });
 
+    it('adjusts node labelHeight via slider and resets it with Reset button', () => {
+      useEditorStore.setState({
+        selection: { nodeIds: ['api-gw'], zoneIds: [], connectorIds: [], textBoxIds: [] }
+      });
+
+      render(<RightInspector />);
+
+      expect(screen.getByText('Default')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Reset' })).not.toBeInTheDocument();
+
+      const slider = screen.getByRole('slider', { name: 'Label height' }) as HTMLInputElement;
+      expect(slider.value).toBe('0');
+
+      fireEvent.change(slider, { target: { value: '120' } });
+
+      const updatedNode = useEditorStore
+        .getState()
+        .document.views[0]?.items.find((vi) => vi.id === 'api-gw');
+      expect(updatedNode?.labelHeight).toBe(120);
+      expect(screen.getByText('120px')).toBeInTheDocument();
+
+      const resetBtn = screen.getByRole('button', { name: 'Reset' });
+      fireEvent.click(resetBtn);
+
+      const resetNode = useEditorStore
+        .getState()
+        .document.views[0]?.items.find((vi) => vi.id === 'api-gw');
+      expect(resetNode?.labelHeight).toBeUndefined();
+      expect(screen.getByText('Default')).toBeInTheDocument();
+    });
+
     it('renders multi-selection summary when multiple items are selected', () => {
       useEditorStore.setState({
         selection: {
@@ -521,7 +552,7 @@ describe('Wave 3 UI Shell', () => {
   });
 
   describe('DiagramsPanel', () => {
-    it('renders all 4 starter templates and calls createFromTemplate on click', async () => {
+    it('renders all 4 starter templates, fills current active view on card click, and creates new diagram on secondary button click', async () => {
       const createFromTemplate = vi.fn().mockResolvedValue(undefined);
       useEditorStore.setState({ createFromTemplate });
 
@@ -532,8 +563,20 @@ describe('Wave 3 UI Shell', () => {
         expect(screen.getByText(template.name)).toBeInTheDocument();
       }
 
-      const k8sBtn = screen.getByRole('button', { name: /Kubernetes Cluster/i });
-      fireEvent.click(k8sBtn);
+      // Primary card click fills the active view without changing diagramId.
+      const k8sCardBtn = screen.getByRole('button', { name: /^Kubernetes Cluster/i });
+      fireEvent.click(k8sCardBtn);
+
+      const afterApply = useEditorStore.getState();
+      expect(afterApply.diagramId).toBe('payment-arch');
+      expect(afterApply.document.views[0]?.items.length).toBeGreaterThan(5);
+      expect(createFromTemplate).not.toHaveBeenCalled();
+
+      // Secondary icon button explicitly creates a brand-new separate diagram.
+      const newDiagramBtn = screen.getByRole('button', {
+        name: 'New diagram from Kubernetes Cluster'
+      });
+      fireEvent.click(newDiagramBtn);
 
       await waitFor(() => {
         expect(createFromTemplate).toHaveBeenCalledWith('kubernetes-cluster');
@@ -546,6 +589,7 @@ describe('Wave 3 UI Shell', () => {
       const createView = vi.fn(() => 'view-2');
       const wrapSelectionInZone = vi.fn(() => 'zone-1');
       const alignSelectedNodes = vi.fn();
+      const applyTemplateToActiveView = vi.fn();
       const createFromTemplate = vi.fn().mockResolvedValue(undefined);
 
       useEditorStore.setState({
@@ -559,6 +603,7 @@ describe('Wave 3 UI Shell', () => {
         createView,
         wrapSelectionInZone,
         alignSelectedNodes,
+        applyTemplateToActiveView,
         createFromTemplate
       });
 
@@ -570,10 +615,11 @@ describe('Wave 3 UI Shell', () => {
       expect(screen.getByText('Wrap Selection in Zone')).toBeInTheDocument();
       expect(screen.getByText('Align Selected Nodes (Iso X)')).toBeInTheDocument();
       expect(screen.getByText('Align Selected Nodes (Iso Y)')).toBeInTheDocument();
+      expect(screen.getByText('Apply Template to View: AI / RAG Agent Stack')).toBeInTheDocument();
       expect(screen.getByText('New from Template: AI / RAG Agent Stack')).toBeInTheDocument();
 
-      fireEvent.click(screen.getByText('Align Selected Nodes (Iso X)'));
-      expect(alignSelectedNodes).toHaveBeenCalledWith('x');
+      fireEvent.click(screen.getByText('Apply Template to View: AI / RAG Agent Stack'));
+      expect(applyTemplateToActiveView).toHaveBeenCalledWith('ai-rag-stack');
     });
   });
 });

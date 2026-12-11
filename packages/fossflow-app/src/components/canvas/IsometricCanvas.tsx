@@ -2,6 +2,7 @@ import {
   type Connector,
   type Coords,
   DEFAULT_TILE_SIZE,
+  formatNodeDescriptionLines,
   getCoreIcon,
   normalizeBounds,
   type TextBox,
@@ -366,15 +367,20 @@ export function IsometricCanvas() {
       const viewNode = activeView.items.find((vi) => vi.id === nodeId);
       if (!viewNode) return;
       const item = document.items.find((entry) => entry.id === nodeId);
+      const descLines = settings.showNodeDescriptions
+        ? formatNodeDescriptionLines(item?.description)
+        : [];
+      const descHeight = descLines.length > 0 ? descLines.length * 11.5 + 6 : 0;
       setInlineEditTarget({
         kind: 'node',
         id: nodeId,
         initialValue: item?.name ?? nodeId,
         tile: { x: viewNode.tile.x, y: viewNode.tile.y },
-        ...(viewNode.labelHeight !== undefined ? { labelHeight: viewNode.labelHeight } : {})
+        ...(viewNode.labelHeight !== undefined ? { labelHeight: viewNode.labelHeight } : {}),
+        descHeight
       });
     },
-    [activeView, document.items]
+    [activeView, document.items, settings.showNodeDescriptions]
   );
 
   const openZoneInlineEdit = useCallback(

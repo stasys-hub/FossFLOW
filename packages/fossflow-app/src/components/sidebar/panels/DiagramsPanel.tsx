@@ -27,6 +27,7 @@ export const DiagramsPanel = () => {
   const diagramId = useEditorStore((s) => s.diagramId);
   const savedDiagrams = useEditorStore((s) => s.savedDiagrams);
   const createNewDiagram = useEditorStore((s) => s.createNewDiagram);
+  const applyTemplateToActiveView = useEditorStore((s) => s.applyTemplateToActiveView);
   const createFromTemplate = useEditorStore((s) => s.createFromTemplate);
   const openDiagram = useEditorStore((s) => s.openDiagram);
   const saveCurrentDiagram = useEditorStore((s) => s.saveCurrentDiagram);
@@ -40,6 +41,14 @@ export const DiagramsPanel = () => {
     const trimmed = newTitle.trim();
     void createNewDiagram(trimmed.length > 0 ? trimmed : undefined);
     setNewTitle('');
+  };
+
+  const handleApplyTemplateToView = (templateId: string) => {
+    try {
+      applyTemplateToActiveView(templateId);
+    } catch {
+      // Store surfaces errors via lastError.
+    }
   };
 
   const handleCreateFromTemplate = async (templateId: string) => {
@@ -158,38 +167,59 @@ export const DiagramsPanel = () => {
         {STARTER_TEMPLATES.map((template) => {
           const isCreating = creatingTemplateId === template.id;
           return (
-            <button
+            <div
               key={template.id}
-              type="button"
-              disabled={creatingTemplateId !== null}
-              onClick={() => void handleCreateFromTemplate(template.id)}
               className={cn(
-                'flex flex-col gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-subtle)] p-2.5 text-left',
-                'transition-colors hover:border-[var(--accent)]/50 hover:bg-[var(--surface-hover)]',
-                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]',
-                'disabled:pointer-events-none disabled:opacity-60 cursor-pointer'
+                'group flex items-start gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-subtle)] p-2.5',
+                'transition-colors hover:border-[var(--accent)]/50 hover:bg-[var(--surface-hover)]'
               )}
             >
-              <div className="flex w-full items-center justify-between gap-2">
-                <span className="truncate text-xs font-semibold text-[var(--text-primary)]">
-                  {template.name}
-                </span>
-                <Badge variant="neutral" className="shrink-0 text-[10px]">
-                  {template.category}
-                </Badge>
-              </div>
-              <p className="line-clamp-2 text-[11px] leading-relaxed text-[var(--text-secondary)]">
-                {template.description}
-              </p>
-              <div className="flex items-center justify-between text-[10px] text-[var(--text-muted)]">
-                <span>
-                  {template.nodeCount} nodes · {template.zoneCount} zones
-                </span>
-                <span className="font-medium text-[var(--accent)]">
-                  {isCreating ? 'Creating...' : 'Use template'}
-                </span>
-              </div>
-            </button>
+              <button
+                type="button"
+                disabled={creatingTemplateId !== null}
+                onClick={() => handleApplyTemplateToView(template.id)}
+                className={cn(
+                  'flex min-w-0 flex-1 flex-col gap-1.5 rounded-lg text-left',
+                  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]',
+                  'disabled:pointer-events-none disabled:opacity-60 cursor-pointer'
+                )}
+              >
+                <div className="flex w-full items-center justify-between gap-2">
+                  <span className="truncate text-xs font-semibold text-[var(--text-primary)]">
+                    {template.name}
+                  </span>
+                  <Badge variant="neutral" className="shrink-0 text-[10px]">
+                    {template.category}
+                  </Badge>
+                </div>
+                <p className="line-clamp-2 text-[11px] leading-relaxed text-[var(--text-secondary)]">
+                  {template.description}
+                </p>
+                <div className="flex items-center justify-between text-[10px] text-[var(--text-muted)]">
+                  <span>
+                    {template.nodeCount} nodes · {template.zoneCount} zones
+                  </span>
+                  <span className="font-medium text-[var(--accent)]">
+                    {isCreating ? 'Creating...' : 'Fills current view'}
+                  </span>
+                </div>
+              </button>
+              <button
+                type="button"
+                disabled={creatingTemplateId !== null}
+                aria-label={`New diagram from ${template.name}`}
+                title="Create as a new diagram"
+                onClick={() => void handleCreateFromTemplate(template.id)}
+                className={cn(
+                  'flex h-7 w-7 shrink-0 items-center justify-center rounded-lg',
+                  'text-[var(--text-muted)] transition-colors hover:bg-[var(--accent-soft)] hover:text-[var(--accent)]',
+                  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]',
+                  'disabled:pointer-events-none disabled:opacity-60 cursor-pointer'
+                )}
+              >
+                <FolderPlus className="h-3.5 w-3.5" />
+              </button>
+            </div>
           );
         })}
       </div>

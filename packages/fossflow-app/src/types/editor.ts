@@ -130,6 +130,8 @@ export interface EditorStoreState {
   undo: () => void;
   redo: () => void;
   runAutoLayout: (strategy: LayoutStrategy) => void;
+  /** Populates the currently active view with a built-in starter template in one undoable step. */
+  applyTemplateToActiveView: (templateId: string) => void;
   setDocument: (
     document: DiagramDocument,
     meta?: { id?: string; revision?: number; updatedAt?: string; markClean?: boolean }
