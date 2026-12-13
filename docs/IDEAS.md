@@ -1,6 +1,26 @@
 # Feature Ideas Backlog
 
-Candidate features that have not been scheduled yet. Nothing here is approved for implementation. Ideas marked **ADR required** change the public diagram schema or the rendering model and need an accepted ADR first (see [AGENTS.md](../AGENTS.md)).
+Candidate features and their planning status. Nothing here is approved for implementation until it is scheduled below and, where needed, its ADR is accepted. Ideas marked **ADR required** change the public diagram schema or the rendering model and need an accepted ADR first (see [AGENTS.md](../AGENTS.md)).
+
+---
+
+## Next Up (maintainer-selected, 2026-12-13)
+
+The maintainer selected these ideas for implementation **after the legacy cleanup** (`chore/remove-legacy-packages`) lands on `main`:
+
+1. **I-5 Animated connectors** that show data flow, plus **I-6 step-through presentation mode**.
+2. **I-7 Smoother interactions:** placement previews, snap feedback, and short animations on move and undo.
+
+Planned delivery:
+
+| Order | Branch | Scope | Gate |
+|---|---|---|---|
+| 1 | `feat/canvas-micro-interactions` | I-7: ghost placement preview, snap pulse, drop/connect target highlight, tweened move/undo/auto-layout transitions | None (no schema change) |
+| 2 | `docs/adr-0007-animated-connectors-presentation` | ADR-0007 covering the optional connector `animated` field and any stored presentation sequence | **ADR required** (schema) |
+| 3 | `feat/animated-connectors` | I-5 after ADR-0007 is accepted: canvas, SVG export, inspector toggle, MCP support | ADR-0007 |
+| 4 | `feat/presentation-mode` | I-6 after ADR-0007 is accepted: full-screen step-through across views with smooth camera transitions | ADR-0007 if a sequence is persisted |
+
+> All motion must respect `prefers-reduced-motion`.
 
 ---
 
@@ -14,9 +34,9 @@ Candidate features that have not been scheduled yet. Nothing here is approved fo
 | I-2 | Elevated zones (zones as raised slabs) | Extrusion / clay volume | High | M | **ADR required** (schema) |
 | I-3 | Pattern stamps (reusable sub-diagram fragments) | Preset stamps | High | S–M | Optional ADR if stamps become a stored format |
 | I-4 | Array-duplicate and mirror selection | Symmetry toggle | Medium | S | None |
-| I-5 | Animated connectors (flow direction) | Record & playback loops | Medium | S | None |
-| I-6 | Step-through presentation mode across views | Record & playback loops | Medium | M | None |
-| I-7 | Tactile micro-interactions | Overall UI feel | Medium | S | None |
+| I-5 | Animated connectors (flow direction) **— Next Up** | Record & playback loops | Medium | S | **ADR required** (optional schema field) |
+| I-6 | Step-through presentation mode across views **— Next Up** | Record & playback loops | Medium | M | ADR required only if a sequence is persisted |
+| I-7 | Tactile micro-interactions **— Next Up** | Overall UI feel | Medium | S | None |
 | ✗ | GLB / 3D model export | GLB export | Rejected | — | Requires a heavy 3D runtime (three.js) and does not fit 2.5D diagrams |
 
 ### I-1: Flat ⇄ isometric view toggle
