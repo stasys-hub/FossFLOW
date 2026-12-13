@@ -10,13 +10,21 @@ import {
   type ViewNode
 } from '@fossflow/core';
 import type React from 'react';
-import { Fragment, useMemo } from 'react';
+import { Fragment, useEffect, useMemo, useRef } from 'react';
 import { useEditorStore } from '@/store/editorStore';
 import type { EditorTool } from '@/types/editor';
 import {
+  buildConnectNodesCommand,
+  type CanvasRect,
+  type EditableConnectorRoute,
+  extractConnectorRoute,
+  findClosestAnchorSegmentIndex,
   formatSvgPoints,
   getPolylineMidpoint,
+  pruneRedundantWaypoints,
   resolveDiagramColor,
+  screenToTile,
+  screenToWorld,
   simplifyCollinearPoints,
   trimSegmentEndpoint
 } from './canvasMath';
@@ -34,6 +42,8 @@ export interface ConnectorLayerProps {
   connectors: readonly Connector[];
   /** View nodes used for anchor resolution and obstacle avoidance. */
   viewNodes: readonly ViewNode[];
+  /** Active diagram view ID for command dispatches. */
+  viewId: string;
   /** Document color palette lookup map. */
   colorMap: ReadonlyMap<string, string>;
   /** Currently active editor tool. */
@@ -42,6 +52,8 @@ export interface ConnectorLayerProps {
   selectedConnectorIds: readonly string[];
   /** Active draft connector preview (if currently drawing/connecting). */
   connectorDraft: ConnectorDraft | null;
+  /** Getter returning the live canvas bounding rect for pointer-to-tile projection. */
+  getCanvasRect: () => CanvasRect;
   /** Whether temporary Spacebar panning is currently active. */
   isSpacePanning: boolean;
   /** Invoked on right-click (`contextmenu`) on a connector. */
@@ -54,10 +66,27 @@ interface RoutedConnectorEntry {
   connector: Connector;
   points: ScreenPoint[];
   midpoint: ScreenPoint | undefined;
+  editableRoute: EditableConnectorRoute | null;
+  anchorPoints: ScreenPoint[];
+  segmentMidpoints: ScreenPoint[];
+}
+
+interface WaypointDragSessionOptions {
+  connector: Connector;
+  route: EditableConnectorRoute;
+  sourceTile: Coords;
+  targetTile: Coords;
+  waypointIndex: number;
+  mode: 'insert' | 'move';
+  startClientX: number;
+  startClientY: number;
+  thresholdPx: number;
+  initialTile: Coords | null;
 }
 
 const DEFAULT_CONNECTOR_COLOR = '#64748b';
 const MAX_INTERACTIVE_PATHFINDER_CELLS = 100_000;
+const DRAG_THRESHOLD_PX = 4;
 
 const sanitizeMarkerKey = (color: string): string => color.replace(/[^a-zA-Z0-9_-]/g, '_');
 
@@ -87,7 +116,7 @@ const routeWaypoints = (
   waypoints: readonly Coords[],
   allNodeTiles: ReadonlySet<string>,
   bounds: { minX: number; minY: number; maxX: number; maxY: number }
-): Coords[] => {
+): { fullPath: Coords[]; segments: Coords[][] } => {
   const offsetX = bounds.minX - 2;
   const offsetY = bounds.minY - 2;
   const gridSize = {
@@ -101,6 +130,7 @@ const routeWaypoints = (
     gridSize.width * gridSize.height <= MAX_INTERACTIVE_PATHFINDER_CELLS;
 
   const fullPath: Coords[] = [];
+  const segments: Coords[][] = [];
 
   for (let i = 0; i < waypoints.length - 1; i += 1) {
     const start = waypoints[i];
@@ -143,13 +173,14 @@ const routeWaypoints = (
       segment = [start, end];
     }
 
+    segments.push(segment);
     for (const [segIndex, tile] of segment.entries()) {
       if (i > 0 && segIndex === 0) continue;
       fullPath.push(tile);
     }
   }
 
-  return fullPath;
+  return { fullPath, segments };
 };
 
 const getDashArray = (style: Connector['style']): string | undefined => {
@@ -160,20 +191,31 @@ const getDashArray = (style: Connector['style']): string | undefined => {
 
 /**
  * Renders routed isometric connectors with A* obstacle avoidance, stroke patterns, directional SVG
- * `<marker>` arrowheads, midpoint description badges, wide click hit-targets, and live draft
- * preview lines.
+ * `<marker>` arrowheads, midpoint description badges, wide click hit-targets, interactive bend/waypoint
+ * handles, and live draft preview lines.
  */
 export function ConnectorLayer({
   connectors,
   viewNodes,
+  viewId,
   colorMap,
   tool,
   selectedConnectorIds,
   connectorDraft,
+  getCanvasRect,
   isSpacePanning,
   onConnectorContextMenu,
   tileSize = DEFAULT_TILE_SIZE
 }: ConnectorLayerProps) {
+  const cleanupRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    return () => {
+      cleanupRef.current?.();
+      cleanupRef.current = null;
+    };
+  }, []);
+
   const selectedSet = useMemo(() => new Set(selectedConnectorIds), [selectedConnectorIds]);
   const canInteract = tool === 'select' && !isSpacePanning;
 
@@ -207,10 +249,10 @@ export function ConnectorLayer({
     const entries: RoutedConnectorEntry[] = [];
 
     for (const connector of connectors) {
-      const waypoints = resolveConnectorWaypoints(connector, nodeTileMap, anchorTileMap);
-      if (waypoints.length < 2) continue;
+      const anchorTiles = resolveConnectorWaypoints(connector, nodeTileMap, anchorTileMap);
+      if (anchorTiles.length < 2) continue;
 
-      const routedTiles = routeWaypoints(waypoints, allNodeTiles, bounds);
+      const { fullPath: routedTiles, segments } = routeWaypoints(anchorTiles, allNodeTiles, bounds);
       if (routedTiles.length < 2) continue;
 
       const rawScreenPts = routedTiles.map((tile) => isoToScreen(tile, tileSize));
@@ -232,10 +274,35 @@ export function ConnectorLayer({
         screenPts[lastIdx] = trimSegmentEndpoint(prev, pn, trimDist);
       }
 
+      const editableRoute = extractConnectorRoute(connector);
+      const anchorPoints = anchorTiles.map((tile) => isoToScreen(tile, tileSize));
+      const segmentMidpoints: ScreenPoint[] = [];
+
+      if (editableRoute && segments.length === editableRoute.waypoints.length + 1) {
+        for (let segIdx = 0; segIdx < segments.length; segIdx += 1) {
+          const segTiles = segments[segIdx];
+          const fromPt = anchorPoints[segIdx];
+          const toPt = anchorPoints[segIdx + 1];
+          if (!segTiles || !fromPt || !toPt) continue;
+
+          const segScreenPts = simplifyCollinearPoints(
+            segTiles.map((tile) => isoToScreen(tile, tileSize))
+          );
+          const chordMid: ScreenPoint = {
+            x: (fromPt.x + toPt.x) / 2,
+            y: (fromPt.y + toPt.y) / 2
+          };
+          segmentMidpoints.push(getPolylineMidpoint(segScreenPts) ?? chordMid);
+        }
+      }
+
       entries.push({
         connector,
         points: screenPts,
-        midpoint: getPolylineMidpoint(screenPts)
+        midpoint: getPolylineMidpoint(screenPts),
+        editableRoute,
+        anchorPoints,
+        segmentMidpoints
       });
     }
 
@@ -251,28 +318,235 @@ export function ConnectorLayer({
     return Array.from(colors);
   }, [colorMap, routedEntries]);
 
+  const startWaypointDragSession = ({
+    connector,
+    route,
+    sourceTile,
+    targetTile,
+    waypointIndex,
+    mode,
+    startClientX,
+    startClientY,
+    thresholdPx,
+    initialTile
+  }: WaypointDragSessionOptions) => {
+    cleanupRef.current?.();
+
+    let didStart = false;
+    let lastTile = initialTile ? { x: initialTile.x, y: initialTile.y } : null;
+    let latestWaypoints = route.waypoints;
+
+    const buildUpdatedWaypoints = (tile: Coords): Coords[] => {
+      if (mode === 'insert') {
+        const next = [...route.waypoints];
+        next.splice(waypointIndex, 0, { x: tile.x, y: tile.y });
+        return next;
+      }
+      return route.waypoints.map((wp, idx) =>
+        idx === waypointIndex ? { x: tile.x, y: tile.y } : wp
+      );
+    };
+
+    const handlePointerMove = (moveEvent: PointerEvent) => {
+      if (!didStart && thresholdPx > 0) {
+        const dist = Math.hypot(moveEvent.clientX - startClientX, moveEvent.clientY - startClientY);
+        if (dist <= thresholdPx) {
+          return;
+        }
+      }
+
+      const currentStore = useEditorStore.getState();
+      const nextTile = screenToTile(
+        { x: moveEvent.clientX, y: moveEvent.clientY },
+        getCanvasRect(),
+        currentStore.viewport,
+        tileSize
+      );
+
+      if (lastTile && nextTile.x === lastTile.x && nextTile.y === lastTile.y) {
+        return;
+      }
+
+      if (!didStart) {
+        didStart = true;
+        currentStore.beginTransaction();
+      }
+
+      lastTile = nextTile;
+      latestWaypoints = buildUpdatedWaypoints(nextTile);
+
+      currentStore.executeCommand(
+        buildConnectNodesCommand(
+          viewId,
+          connector,
+          route.sourceItemId,
+          route.targetItemId,
+          latestWaypoints
+        )
+      );
+    };
+
+    const finishDrag = () => {
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', finishDrag);
+      window.removeEventListener('pointercancel', finishDrag);
+      cleanupRef.current = null;
+
+      if (!didStart) return;
+
+      const currentStore = useEditorStore.getState();
+      const cleaned = pruneRedundantWaypoints(latestWaypoints, sourceTile, targetTile);
+      if (cleaned.length !== latestWaypoints.length) {
+        currentStore.executeCommand(
+          buildConnectNodesCommand(
+            viewId,
+            connector,
+            route.sourceItemId,
+            route.targetItemId,
+            cleaned
+          )
+        );
+      }
+      currentStore.commitTransaction();
+    };
+
+    window.addEventListener('pointermove', handlePointerMove);
+    window.addEventListener('pointerup', finishDrag);
+    window.addEventListener('pointercancel', finishDrag);
+    cleanupRef.current = finishDrag;
+  };
+
   const handleConnectorPointerDown = (
     event: React.PointerEvent<SVGGElement>,
-    connectorId: string
+    entry: RoutedConnectorEntry
   ) => {
     if (!canInteract || event.button !== 0) return;
     event.stopPropagation();
 
+    const { connector, editableRoute, anchorPoints } = entry;
     const store = useEditorStore.getState();
     if (event.shiftKey) {
-      const exists = store.selection.connectorIds.includes(connectorId);
+      const exists = store.selection.connectorIds.includes(connector.id);
       const nextIds = exists
-        ? store.selection.connectorIds.filter((id) => id !== connectorId)
-        : [...store.selection.connectorIds, connectorId];
+        ? store.selection.connectorIds.filter((id) => id !== connector.id)
+        : [...store.selection.connectorIds, connector.id];
       store.setSelection({ connectorIds: nextIds });
-    } else {
-      store.setSelection({
-        nodeIds: [],
-        zoneIds: [],
-        connectorIds: [connectorId],
-        textBoxIds: []
-      });
+      return;
     }
+
+    store.setSelection({
+      nodeIds: [],
+      zoneIds: [],
+      connectorIds: [connector.id],
+      textBoxIds: []
+    });
+
+    if (!editableRoute) return;
+    const sourceTile = nodeTileMap.get(editableRoute.sourceItemId);
+    const targetTile = nodeTileMap.get(editableRoute.targetItemId);
+    if (!sourceTile || !targetTile) return;
+
+    event.preventDefault();
+    const pointerWorld = screenToWorld(
+      { x: event.clientX, y: event.clientY },
+      getCanvasRect(),
+      store.viewport
+    );
+    const insertIndex = findClosestAnchorSegmentIndex(pointerWorld, anchorPoints);
+
+    startWaypointDragSession({
+      connector,
+      route: editableRoute,
+      sourceTile,
+      targetTile,
+      waypointIndex: insertIndex,
+      mode: 'insert',
+      startClientX: event.clientX,
+      startClientY: event.clientY,
+      thresholdPx: DRAG_THRESHOLD_PX,
+      initialTile: null
+    });
+  };
+
+  const handleWaypointPointerDown = (
+    event: React.PointerEvent<SVGCircleElement>,
+    connector: Connector,
+    route: EditableConnectorRoute,
+    waypointIndex: number,
+    waypointTile: Coords
+  ) => {
+    if (!canInteract || event.button !== 0) return;
+    event.stopPropagation();
+    event.preventDefault();
+
+    const sourceTile = nodeTileMap.get(route.sourceItemId);
+    const targetTile = nodeTileMap.get(route.targetItemId);
+    if (!sourceTile || !targetTile) return;
+
+    startWaypointDragSession({
+      connector,
+      route,
+      sourceTile,
+      targetTile,
+      waypointIndex,
+      mode: 'move',
+      startClientX: event.clientX,
+      startClientY: event.clientY,
+      thresholdPx: 0,
+      initialTile: waypointTile
+    });
+  };
+
+  const handleWaypointDoubleClick = (
+    event: React.MouseEvent<SVGCircleElement>,
+    connector: Connector,
+    route: EditableConnectorRoute,
+    waypointIndex: number
+  ) => {
+    if (!canInteract) return;
+    event.stopPropagation();
+    event.preventDefault();
+
+    const nextWaypoints = route.waypoints.filter((_, idx) => idx !== waypointIndex);
+    useEditorStore
+      .getState()
+      .executeCommand(
+        buildConnectNodesCommand(
+          viewId,
+          connector,
+          route.sourceItemId,
+          route.targetItemId,
+          nextWaypoints
+        )
+      );
+  };
+
+  const handleMidpointPointerDown = (
+    event: React.PointerEvent<SVGCircleElement>,
+    connector: Connector,
+    route: EditableConnectorRoute,
+    segmentIndex: number
+  ) => {
+    if (!canInteract || event.button !== 0) return;
+    event.stopPropagation();
+    event.preventDefault();
+
+    const sourceTile = nodeTileMap.get(route.sourceItemId);
+    const targetTile = nodeTileMap.get(route.targetItemId);
+    if (!sourceTile || !targetTile) return;
+
+    startWaypointDragSession({
+      connector,
+      route,
+      sourceTile,
+      targetTile,
+      waypointIndex: segmentIndex,
+      mode: 'insert',
+      startClientX: event.clientX,
+      startClientY: event.clientY,
+      thresholdPx: 0,
+      initialTile: null
+    });
   };
 
   let draftPoints: [ScreenPoint, ScreenPoint] | null = null;
@@ -328,7 +602,8 @@ export function ConnectorLayer({
         })}
       </defs>
 
-      {routedEntries.map(({ connector, points, midpoint }) => {
+      {routedEntries.map((entry) => {
+        const { connector, points, midpoint, editableRoute, segmentMidpoints } = entry;
         const isSelected = selectedSet.has(connector.id);
         const baseColor = resolveDiagramColor(connector.color, colorMap, DEFAULT_CONNECTOR_COLOR);
         const strokeColor = isSelected ? 'var(--accent)' : baseColor;
@@ -344,6 +619,7 @@ export function ConnectorLayer({
 
         const descText = connector.description?.trim() ?? '';
         const descWidth = descText.length > 0 ? Math.max(44, descText.length * 6.8 + 16) : 0;
+        const showHandles = isSelected && canInteract && editableRoute !== null;
 
         return (
           // biome-ignore lint/a11y/noStaticElementInteractions: SVG connector primitive relies on canvas application keyboard navigation and pointer/context gestures.
@@ -351,10 +627,10 @@ export function ConnectorLayer({
             key={connector.id}
             data-connector-id={connector.id}
             style={{
-              cursor: canInteract ? 'pointer' : undefined,
+              cursor: canInteract ? (isSelected ? 'grab' : 'pointer') : undefined,
               pointerEvents: canInteract ? 'auto' : 'none'
             }}
-            onPointerDown={(event) => handleConnectorPointerDown(event, connector.id)}
+            onPointerDown={(event) => handleConnectorPointerDown(event, entry)}
             onContextMenu={(event) => {
               if (!onConnectorContextMenu) return;
               event.preventDefault();
@@ -362,7 +638,7 @@ export function ConnectorLayer({
               onConnectorContextMenu(connector, event);
             }}
           >
-            {/* Wide transparent hit-stroke so thin connectors remain effortless to click. */}
+            {/* Wide transparent hit-stroke so thin connectors remain effortless to click and drag. */}
             <polyline
               points={pointsAttr}
               fill="none"
@@ -423,6 +699,57 @@ export function ConnectorLayer({
                 </text>
               </g>
             )}
+
+            {showHandles &&
+              segmentMidpoints.map((segMid, segIndex) => {
+                const startAnchorId = connector.anchors[segIndex]?.id ?? 'start';
+                const endAnchorId = connector.anchors[segIndex + 1]?.id ?? 'end';
+                return (
+                  <circle
+                    key={`mid-${connector.id}-${startAnchorId}-${endAnchorId}`}
+                    cx={segMid.x}
+                    cy={segMid.y}
+                    r={4.5}
+                    fill="var(--accent)"
+                    fillOpacity={0.55}
+                    stroke="var(--surface-elevated)"
+                    strokeWidth={1.5}
+                    data-connector-midpoint={`${connector.id}:${segIndex}`}
+                    aria-label={`Bend segment ${segIndex + 1}`}
+                    style={{ cursor: 'grab' }}
+                    onPointerDown={(event) =>
+                      handleMidpointPointerDown(event, connector, editableRoute, segIndex)
+                    }
+                  />
+                );
+              })}
+
+            {showHandles &&
+              editableRoute.waypoints.map((wpTile, wpIndex) => {
+                const wpPos = isoToScreen(wpTile, tileSize);
+                const wpAnchorId = connector.anchors[wpIndex + 1]?.id ?? `${wpTile.x},${wpTile.y}`;
+                return (
+                  // biome-ignore lint/a11y/noStaticElementInteractions: SVG waypoint handle relies on pointer drag and double-click removal gestures.
+                  <circle
+                    key={`wp-${connector.id}-${wpAnchorId}`}
+                    cx={wpPos.x}
+                    cy={wpPos.y}
+                    r={6}
+                    fill="var(--surface-elevated)"
+                    stroke="var(--accent)"
+                    strokeWidth={2.25}
+                    data-connector-waypoint={`${connector.id}:${wpIndex}`}
+                    aria-label={`Move waypoint ${wpIndex + 1}`}
+                    style={{ cursor: 'grab' }}
+                    onPointerDown={(event) =>
+                      handleWaypointPointerDown(event, connector, editableRoute, wpIndex, wpTile)
+                    }
+                    onDoubleClick={(event) =>
+                      handleWaypointDoubleClick(event, connector, editableRoute, wpIndex)
+                    }
+                  />
+                );
+              })}
           </g>
         );
       })}

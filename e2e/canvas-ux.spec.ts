@@ -233,4 +233,51 @@ test.describe('FossFLOW canvas UX regressions', () => {
     expect(pageErrors).toEqual([]);
     expect(consoleErrors).toEqual([]);
   });
+
+  test('bends a connector by dragging its midpoint handle and resets the path via Selection inspector', async ({
+    page
+  }) => {
+    const { pageErrors, consoleErrors } = attachErrorCollectors(page);
+
+    await page.goto('/');
+    await expect(page.getByRole('application')).toBeVisible({ timeout: 15_000 });
+
+    const canvas = page.getByTestId('isometric-canvas');
+    await expect(canvas.getByText('App Server')).toBeVisible();
+
+    const connectorHit = canvas.locator('[data-connector-id="conn-gw-api"] polyline').first();
+    await expect(connectorHit).toBeVisible();
+    await connectorHit.click();
+
+    const midpoint = canvas.locator('[data-connector-midpoint="conn-gw-api:0"]');
+    await expect(midpoint).toBeVisible();
+
+    const midBox = await midpoint.boundingBox();
+    expect(midBox).not.toBeNull();
+    const startX = (midBox?.x ?? 0) + (midBox?.width ?? 0) / 2;
+    const startY = (midBox?.y ?? 0) + (midBox?.height ?? 0) / 2;
+
+    await page.mouse.move(startX, startY);
+    await page.mouse.down();
+    await page.mouse.move(startX + 40, startY + 70, { steps: 6 });
+    await page.mouse.up();
+
+    const waypoint = canvas.locator('[data-connector-waypoint="conn-gw-api:0"]');
+    await expect(waypoint).toBeVisible();
+
+    const inspector = page.getByLabel('Selection inspector');
+    await expect(inspector).toBeVisible();
+    await expect(inspector.getByText('1 custom bend')).toBeVisible();
+
+    const resetButton = inspector.getByRole('button', { name: 'Reset Path' });
+    await expect(resetButton).toBeVisible();
+    await resetButton.click();
+
+    await expect(waypoint).toHaveCount(0);
+    await expect(inspector.getByText('Auto-routed')).toBeVisible();
+    await expect(resetButton).toHaveCount(0);
+
+    expect(pageErrors).toEqual([]);
+    expect(consoleErrors).toEqual([]);
+  });
 });

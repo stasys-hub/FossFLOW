@@ -1,6 +1,8 @@
 import {
+  type Connector,
   type Coords,
   DEFAULT_TILE_SIZE,
+  type DiagramCommand,
   isoToScreen,
   normalizeBounds,
   type ScreenPoint,
@@ -421,6 +423,153 @@ export const simplifyCollinearPoints = (points: readonly ScreenPoint[]): ScreenP
     simplified.push(last);
   }
   return simplified;
+};
+
+/** Editable item-to-item connector endpoints and intermediate tile waypoints. */
+export interface EditableConnectorRoute {
+  sourceItemId: string;
+  targetItemId: string;
+  waypoints: Coords[];
+}
+
+/**
+ * Extracts editable node endpoints and intermediate tile waypoints from a connector.
+ * Returns `null` when either endpoint is not anchored to a node item (`ref.item`).
+ *
+ * @param connector - Connector to inspect.
+ * @returns Editable source/target node IDs and cloned waypoint tiles, or `null`.
+ */
+export const extractConnectorRoute = (connector: Connector): EditableConnectorRoute | null => {
+  const sourceItemId = connector.anchors[0]?.ref.item;
+  const targetItemId = connector.anchors[connector.anchors.length - 1]?.ref.item;
+  if (!sourceItemId || !targetItemId) {
+    return null;
+  }
+
+  const waypoints = connector.anchors
+    .slice(1, -1)
+    .flatMap((anchor) => (anchor.ref.tile ? [{ x: anchor.ref.tile.x, y: anchor.ref.tile.y }] : []));
+
+  return {
+    sourceItemId,
+    targetItemId,
+    waypoints
+  };
+};
+
+/**
+ * Removes adjacent duplicate waypoints and waypoints overlapping the source or target node tiles
+ * so committed connector routes remain clean and free of zero-length segments.
+ *
+ * @param waypoints - Candidate intermediate waypoint tiles.
+ * @param sourceTile - Optional source node tile to deduplicate against the first waypoint.
+ * @param targetTile - Optional target node tile to deduplicate against the final waypoint.
+ * @returns Cleaned array of distinct intermediate waypoint tiles.
+ */
+export const pruneRedundantWaypoints = (
+  waypoints: readonly Coords[],
+  sourceTile?: Coords,
+  targetTile?: Coords
+): Coords[] => {
+  const cleaned: Coords[] = [];
+  let prevTile = sourceTile;
+
+  for (const wp of waypoints) {
+    if (prevTile && wp.x === prevTile.x && wp.y === prevTile.y) {
+      continue;
+    }
+    const nextWp = { x: wp.x, y: wp.y };
+    cleaned.push(nextWp);
+    prevTile = nextWp;
+  }
+
+  const last = cleaned[cleaned.length - 1];
+  if (targetTile && last && last.x === targetTile.x && last.y === targetTile.y) {
+    cleaned.pop();
+  }
+
+  return cleaned;
+};
+
+/**
+ * Builds a `connectNodes` diagram command that updates waypoints while preserving existing
+ * connector styling, direction, width, color, and description metadata.
+ *
+ * @param viewId - Active diagram view identifier.
+ * @param connector - Existing connector whose metadata should be preserved.
+ * @param sourceItemId - Source node identifier.
+ * @param targetItemId - Target node identifier.
+ * @param waypoints - Updated ordered intermediate tile waypoints.
+ * @returns `connectNodes` diagram command ready for store execution.
+ */
+export const buildConnectNodesCommand = (
+  viewId: string,
+  connector: Connector,
+  sourceItemId: string,
+  targetItemId: string,
+  waypoints: readonly Coords[]
+): DiagramCommand => ({
+  type: 'connectNodes',
+  viewId,
+  id: connector.id,
+  sourceItemId,
+  targetItemId,
+  waypoints: waypoints.map((tile) => ({ x: tile.x, y: tile.y })),
+  width: connector.width,
+  style: connector.style,
+  direction: connector.direction,
+  ...(connector.color !== undefined ? { color: connector.color } : {}),
+  ...(connector.description !== undefined ? { description: connector.description } : {})
+});
+
+/**
+ * Finds the index (`0 .. anchorPoints.length - 2`) of the anchor-to-anchor segment closest
+ * in world space to `pointerWorld`.
+ *
+ * @param pointerWorld - Pointer coordinates in world space.
+ * @param anchorPoints - Ordered anchor centers in world space.
+ * @returns Zero-based segment index (`0` when fewer than 2 anchor points exist).
+ */
+export const findClosestAnchorSegmentIndex = (
+  pointerWorld: ScreenPoint,
+  anchorPoints: readonly ScreenPoint[]
+): number => {
+  if (anchorPoints.length < 2) {
+    return 0;
+  }
+
+  let bestIndex = 0;
+  let bestDistSq = Number.POSITIVE_INFINITY;
+
+  for (let i = 0; i < anchorPoints.length - 1; i += 1) {
+    const a = anchorPoints[i];
+    const b = anchorPoints[i + 1];
+    if (!a || !b) continue;
+
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const lenSq = dx * dx + dy * dy;
+
+    let distSq: number;
+    if (lenSq === 0) {
+      distSq = (pointerWorld.x - a.x) ** 2 + (pointerWorld.y - a.y) ** 2;
+    } else {
+      const t = Math.max(
+        0,
+        Math.min(1, ((pointerWorld.x - a.x) * dx + (pointerWorld.y - a.y) * dy) / lenSq)
+      );
+      const projX = a.x + t * dx;
+      const projY = a.y + t * dy;
+      distSq = (pointerWorld.x - projX) ** 2 + (pointerWorld.y - projY) ** 2;
+    }
+
+    if (distSq < bestDistSq) {
+      bestDistSq = distSq;
+      bestIndex = i;
+    }
+  }
+
+  return bestIndex;
 };
 
 /**

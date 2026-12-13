@@ -452,4 +452,153 @@ describe('Wave 3A Canvas Interactive UX', () => {
       ).not.toBeInTheDocument();
     });
   });
+
+  describe('Draggable connector paths and waypoints', () => {
+    const seedConnector = (waypoints: Array<{ x: number; y: number }> = []) => {
+      act(() => {
+        const store = useEditorStore.getState();
+        store.executeCommand({
+          type: 'connectNodes',
+          viewId: 'main',
+          id: 'conn-ab',
+          sourceItemId: 'node-a',
+          targetItemId: 'node-b',
+          waypoints,
+          style: 'DASHED',
+          direction: 'BIDIRECTIONAL',
+          color: 'emerald',
+          description: 'gRPC'
+        });
+        useEditorStore.setState({ past: [], future: [] });
+      });
+    };
+
+    it('renders midpoint handles on selection and inserts a waypoint in 1 undoable step when dragged', () => {
+      seedConnector();
+      render(<IsometricCanvas />);
+      const canvas = screen.getByTestId('isometric-canvas');
+
+      expect(canvas.querySelector('[data-connector-midpoint]')).not.toBeInTheDocument();
+
+      const connEl = canvas.querySelector('[data-connector-id="conn-ab"]') as Element;
+      expect(connEl).not.toBeNull();
+
+      // Click without dragging (> 4px) selects the connector without creating a waypoint.
+      fireEvent.pointerDown(connEl, { button: 0, clientX: 650, clientY: 425 });
+      fireEvent.pointerUp(window, { clientX: 650, clientY: 425 });
+
+      expect(useEditorStore.getState().selection.connectorIds).toEqual(['conn-ab']);
+      expect(useEditorStore.getState().past).toHaveLength(0);
+
+      const midpointHandle = canvas.querySelector('[data-connector-midpoint="conn-ab:0"]');
+      expect(midpointHandle).toBeInTheDocument();
+
+      // Drag midpoint handle across multiple tiles -> commits as 1 undoable step.
+      fireEvent.pointerDown(midpointHandle as Element, { button: 0, clientX: 650, clientY: 425 });
+      fireEvent.pointerMove(window, { clientX: 650, clientY: 475 });
+      fireEvent.pointerMove(window, { clientX: 600, clientY: 450 });
+      fireEvent.pointerUp(window, { clientX: 600, clientY: 450 });
+
+      const afterDrag = useEditorStore.getState();
+      expect(afterDrag.past).toHaveLength(1);
+      const updatedConn = afterDrag.document.views[0]?.connectors.find((c) => c.id === 'conn-ab');
+      expect(updatedConn?.anchors).toHaveLength(3);
+      expect(updatedConn?.anchors[1]?.ref.tile).toEqual({ x: 1, y: 1 });
+      expect(canvas.querySelector('[data-connector-waypoint="conn-ab:0"]')).toBeInTheDocument();
+      expect(canvas.querySelectorAll('[data-connector-midpoint]')).toHaveLength(2);
+
+      // Single undo restores the unbent auto-routed connector.
+      act(() => {
+        useEditorStore.getState().undo();
+      });
+      const revertedConn = useEditorStore
+        .getState()
+        .document.views[0]?.connectors.find((c) => c.id === 'conn-ab');
+      expect(revertedConn?.anchors).toHaveLength(2);
+    });
+
+    it('drags directly on a connector line to bend it in 1 undoable step', () => {
+      seedConnector();
+      render(<IsometricCanvas />);
+      const canvas = screen.getByTestId('isometric-canvas');
+      const connEl = canvas.querySelector('[data-connector-id="conn-ab"]') as Element;
+
+      fireEvent.pointerDown(connEl, { button: 0, clientX: 650, clientY: 425 });
+      fireEvent.pointerMove(window, { clientX: 600, clientY: 450 });
+      fireEvent.pointerUp(window, { clientX: 600, clientY: 450 });
+
+      const state = useEditorStore.getState();
+      expect(state.past).toHaveLength(1);
+      const conn = state.document.views[0]?.connectors.find((c) => c.id === 'conn-ab');
+      expect(conn?.anchors).toHaveLength(3);
+      expect(conn?.anchors[1]?.ref.tile).toEqual({ x: 1, y: 1 });
+    });
+
+    it('drags an existing waypoint to a new tile and removes it on double-click', () => {
+      seedConnector([{ x: 1, y: 1 }]);
+      act(() => {
+        useEditorStore.getState().setSelection({
+          nodeIds: [],
+          zoneIds: [],
+          connectorIds: ['conn-ab'],
+          textBoxIds: []
+        });
+      });
+
+      render(<IsometricCanvas />);
+      const canvas = screen.getByTestId('isometric-canvas');
+      const wpHandle = canvas.querySelector('[data-connector-waypoint="conn-ab:0"]') as Element;
+      expect(wpHandle).toBeInTheDocument();
+
+      // Drag waypoint from (1, 1) [600, 450] to (2, 2) [600, 500].
+      fireEvent.pointerDown(wpHandle, { button: 0, clientX: 600, clientY: 450 });
+      fireEvent.pointerMove(window, { clientX: 600, clientY: 500 });
+      fireEvent.pointerUp(window, { clientX: 600, clientY: 500 });
+
+      const movedState = useEditorStore.getState();
+      expect(movedState.past).toHaveLength(1);
+      const movedConn = movedState.document.views[0]?.connectors.find((c) => c.id === 'conn-ab');
+      expect(movedConn?.anchors[1]?.ref.tile).toEqual({ x: 2, y: 2 });
+
+      // Double-click removes the waypoint cleanly.
+      const movedHandle = canvas.querySelector('[data-connector-waypoint="conn-ab:0"]') as Element;
+      fireEvent.doubleClick(movedHandle);
+
+      const removedConn = useEditorStore
+        .getState()
+        .document.views[0]?.connectors.find((c) => c.id === 'conn-ab');
+      expect(removedConn?.anchors).toHaveLength(2);
+      expect(canvas.querySelector('[data-connector-waypoint]')).not.toBeInTheDocument();
+    });
+
+    it('shows Reset Path in connector context menu only when bent and clears waypoints while preserving styling', () => {
+      seedConnector([
+        { x: 1, y: 1 },
+        { x: 2, y: 1 }
+      ]);
+      render(<IsometricCanvas />);
+      const canvas = screen.getByTestId('isometric-canvas');
+      const connEl = canvas.querySelector('[data-connector-id="conn-ab"]') as Element;
+
+      fireEvent.contextMenu(connEl, { clientX: 620, clientY: 440 });
+      const resetItem = screen.getByRole('menuitem', { name: 'Reset Path' });
+      expect(resetItem).toBeInTheDocument();
+
+      fireEvent.click(resetItem);
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+
+      const resetConn = useEditorStore
+        .getState()
+        .document.views[0]?.connectors.find((c) => c.id === 'conn-ab');
+      expect(resetConn?.anchors).toHaveLength(2);
+      expect(resetConn?.style).toBe('DASHED');
+      expect(resetConn?.direction).toBe('BIDIRECTIONAL');
+      expect(resetConn?.color).toBe('emerald');
+      expect(resetConn?.description).toBe('gRPC');
+
+      // Right-clicking an unbent connector omits Reset Path.
+      fireEvent.contextMenu(connEl, { clientX: 650, clientY: 425 });
+      expect(screen.queryByRole('menuitem', { name: 'Reset Path' })).not.toBeInTheDocument();
+    });
+  });
 });
