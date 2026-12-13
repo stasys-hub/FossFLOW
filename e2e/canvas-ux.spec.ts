@@ -328,4 +328,67 @@ test.describe('FossFLOW canvas UX regressions', () => {
     expect(pageErrors).toEqual([]);
     expect(consoleErrors).toEqual([]);
   });
+
+  test('moves connector label via Label Position slider, scales node icons via Icon Scale slider, and renders grid corner fade', async ({
+    page
+  }) => {
+    const { pageErrors, consoleErrors } = attachErrorCollectors(page);
+
+    await page.goto('/');
+    await expect(page.getByRole('application')).toBeVisible({ timeout: 15_000 });
+
+    const canvas = page.getByTestId('isometric-canvas');
+    await expect(canvas.getByText('App Server')).toBeVisible();
+
+    // Viewport grid vignette mask is active on the live canvas.
+    await expect(canvas.locator('[data-grid-vignette="true"]')).toBeAttached();
+    await expect(canvas.locator('[data-canvas-grid="true"]')).toHaveAttribute(
+      'mask',
+      'url(#fossflow-grid-vignette-mask)'
+    );
+
+    // Select connector and slide its label along the path.
+    const connectorHit = canvas.locator('[data-connector-id="conn-gw-api"] polyline').first();
+    await connectorHit.click();
+
+    const inspector = page.getByLabel('Selection inspector');
+    await expect(inspector).toBeVisible();
+
+    const labelGroup = canvas.locator('[data-connector-label="conn-gw-api"]');
+    const centerX = Number(await labelGroup.locator('text').getAttribute('x'));
+
+    const posSlider = inspector.getByRole('slider', { name: 'Connector label position' });
+    await posSlider.fill('20');
+    await expect(inspector.getByText('20%')).toBeVisible();
+    await expect(labelGroup).toHaveAttribute('data-label-position', '0.2');
+
+    const shiftedX = Number(await labelGroup.locator('text').getAttribute('x'));
+    expect(shiftedX).not.toBe(centerX);
+
+    await inspector.getByRole('button', { name: 'Reset' }).click();
+    await expect(inspector.getByText('Center')).toBeVisible();
+    await expect(labelGroup).toHaveAttribute('data-label-position', '0.5');
+
+    // Select a node and adjust its Icon Scale slider.
+    const firstNode = canvas.locator('[data-node-id]').first();
+    const nodeImage = firstNode.locator('image').first();
+    const initialWidth = Number(await nodeImage.getAttribute('width'));
+    await nodeImage.click();
+
+    const scaleSlider = inspector.getByRole('slider', { name: 'Icon scale' });
+    await scaleSlider.fill('150');
+    await expect(inspector.getByText('150%')).toBeVisible();
+
+    const scaledWidth = Number(await nodeImage.getAttribute('width'));
+    expect(scaledWidth).toBeCloseTo(initialWidth * 1.5, 1);
+
+    // Reset icon scale restores original width.
+    await inspector.getByRole('button', { name: 'Reset' }).click();
+    await expect(firstNode).not.toHaveAttribute('data-icon-scale');
+    const resetWidth = Number(await nodeImage.getAttribute('width'));
+    expect(resetWidth).toBeCloseTo(initialWidth, 1);
+
+    expect(pageErrors).toEqual([]);
+    expect(consoleErrors).toEqual([]);
+  });
 });

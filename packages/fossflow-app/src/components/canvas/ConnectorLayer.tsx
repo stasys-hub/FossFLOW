@@ -3,6 +3,7 @@ import {
   type Coords,
   DEFAULT_TILE_SIZE,
   findPath,
+  getPolylinePointAt,
   getTileBounds,
   isoToScreen,
   type ScreenPoint,
@@ -20,7 +21,6 @@ import {
   extractConnectorRoute,
   findClosestAnchorSegmentIndex,
   formatSvgPoints,
-  getPolylineMidpoint,
   pruneRedundantWaypoints,
   resolveDiagramColor,
   screenToTile,
@@ -65,7 +65,7 @@ export interface ConnectorLayerProps {
 interface RoutedConnectorEntry {
   connector: Connector;
   points: ScreenPoint[];
-  midpoint: ScreenPoint | undefined;
+  labelPoint: ScreenPoint | undefined;
   editableRoute: EditableConnectorRoute | null;
   anchorPoints: ScreenPoint[];
   segmentMidpoints: ScreenPoint[];
@@ -292,14 +292,14 @@ export function ConnectorLayer({
             x: (fromPt.x + toPt.x) / 2,
             y: (fromPt.y + toPt.y) / 2
           };
-          segmentMidpoints.push(getPolylineMidpoint(segScreenPts) ?? chordMid);
+          segmentMidpoints.push(getPolylinePointAt(segScreenPts, 0.5) ?? chordMid);
         }
       }
 
       entries.push({
         connector,
         points: screenPts,
-        midpoint: getPolylineMidpoint(screenPts),
+        labelPoint: getPolylinePointAt(screenPts, connector.labelPosition ?? 0.5),
         editableRoute,
         anchorPoints,
         segmentMidpoints
@@ -605,7 +605,7 @@ export function ConnectorLayer({
       </defs>
 
       {routedEntries.map((entry) => {
-        const { connector, points, midpoint, editableRoute, segmentMidpoints } = entry;
+        const { connector, points, labelPoint, editableRoute, segmentMidpoints } = entry;
         const isSelected = selectedSet.has(connector.id);
         const baseColor = resolveDiagramColor(connector.color, colorMap, DEFAULT_CONNECTOR_COLOR);
         const strokeColor = isSelected ? 'var(--accent)' : baseColor;
@@ -676,11 +676,15 @@ export function ConnectorLayer({
               pointerEvents="none"
             />
 
-            {descText.length > 0 && midpoint && (
-              <g pointerEvents="none">
+            {descText.length > 0 && labelPoint && (
+              <g
+                pointerEvents="none"
+                data-connector-label={connector.id}
+                data-label-position={String(connector.labelPosition ?? 0.5)}
+              >
                 <rect
-                  x={midpoint.x - descWidth / 2}
-                  y={midpoint.y - 10}
+                  x={labelPoint.x - descWidth / 2}
+                  y={labelPoint.y - 10}
                   width={descWidth}
                   height={20}
                   rx={10}
@@ -689,8 +693,8 @@ export function ConnectorLayer({
                   strokeWidth={1.1}
                 />
                 <text
-                  x={midpoint.x}
-                  y={midpoint.y + 3.5}
+                  x={labelPoint.x}
+                  y={labelPoint.y + 3.5}
                   textAnchor="middle"
                   fontSize={10.5}
                   fontWeight={600}

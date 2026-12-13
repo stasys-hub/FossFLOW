@@ -745,5 +745,70 @@ describe('Wave 3A Canvas Interactive UX', () => {
       });
       expect(svg).toHaveAttribute('data-motion-mode', 'layout');
     });
+
+    it('renders the viewport grid corner vignette mask, scaled node visuals, and repositioned connector labels', () => {
+      act(() => {
+        const store = useEditorStore.getState();
+        store.executeCommands([
+          {
+            type: 'upsertNode',
+            viewId: 'main',
+            id: 'node-a',
+            name: 'API Gateway',
+            icon: 'core:gateway',
+            tile: { x: 0, y: 0 },
+            iconScale: 1.5
+          },
+          {
+            type: 'connectNodes',
+            viewId: 'main',
+            id: 'conn-ab',
+            sourceItemId: 'node-a',
+            targetItemId: 'node-b',
+            description: 'gRPC',
+            labelPosition: 0.25
+          }
+        ]);
+      });
+
+      render(<IsometricCanvas />);
+      const canvas = screen.getByTestId('isometric-canvas');
+
+      // Grid vignette mask is applied with soft non-zero edge opacity.
+      const gridRect = canvas.querySelector('[data-canvas-grid="true"]');
+      expect(gridRect).toHaveAttribute('mask', 'url(#fossflow-grid-vignette-mask)');
+      const vignetteMask = canvas.querySelector('[data-grid-vignette="true"]');
+      expect(vignetteMask).toBeInTheDocument();
+
+      // Node renders with effective icon scale attribute and proportionally larger <image>.
+      const nodeA = canvas.querySelector('[data-node-id="node-a"]');
+      const nodeB = canvas.querySelector('[data-node-id="node-b"]');
+      expect(nodeA).toHaveAttribute('data-icon-scale', '1.5');
+      const widthA = Number(nodeA?.querySelector('image')?.getAttribute('width'));
+      const widthB = Number(nodeB?.querySelector('image')?.getAttribute('width'));
+      expect(widthA).toBeCloseTo(widthB * 1.5, 1);
+
+      // Connector label carries custom labelPosition and shifts when updated.
+      const labelBefore = canvas.querySelector('[data-connector-label="conn-ab"]');
+      expect(labelBefore).toHaveAttribute('data-label-position', '0.25');
+      const xBefore = Number(labelBefore?.querySelector('text')?.getAttribute('x'));
+
+      act(() => {
+        useEditorStore.getState().executeCommand({
+          type: 'connectNodes',
+          viewId: 'main',
+          id: 'conn-ab',
+          sourceItemId: 'node-a',
+          targetItemId: 'node-b',
+          description: 'gRPC',
+          labelPosition: 0.8
+        });
+      });
+
+      const labelAfter = canvas.querySelector('[data-connector-label="conn-ab"]');
+      expect(labelAfter).toHaveAttribute('data-label-position', '0.8');
+      const xAfter = Number(labelAfter?.querySelector('text')?.getAttribute('x'));
+      expect(xAfter).toBeGreaterThan(xBefore);
+    });
   });
 });

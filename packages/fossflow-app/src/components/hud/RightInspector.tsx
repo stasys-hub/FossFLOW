@@ -1,14 +1,18 @@
-import type {
-  Connector,
-  ConnectorDirection,
-  ConnectorStyle,
-  Coords,
-  DiagramColor,
-  DiagramView,
-  NodeItem,
-  TextBox,
-  ViewNode,
-  Zone
+import {
+  type Connector,
+  type ConnectorDirection,
+  type ConnectorStyle,
+  type Coords,
+  type DiagramColor,
+  type DiagramCommand,
+  type DiagramView,
+  MAX_ICON_SCALE,
+  MIN_ICON_SCALE,
+  type NodeItem,
+  resolveEffectiveIconScale,
+  type TextBox,
+  type ViewNode,
+  type Zone
 } from '@fossflow/core';
 import DOMPurify from 'dompurify';
 import { Copy, Eye, Pencil, Trash2 } from 'lucide-react';
@@ -187,6 +191,7 @@ interface NodeInspectorProps {
 const NodeInspector = ({ viewId, nodeItem, viewNode }: NodeInspectorProps) => {
   const customIcons = useEditorStore((s) => s.document.customIcons);
   const executeCommand = useEditorStore((s) => s.executeCommand);
+  const executeCommands = useEditorStore((s) => s.executeCommands);
   const beginTransaction = useEditorStore((s) => s.beginTransaction);
   const commitTransaction = useEditorStore((s) => s.commitTransaction);
   const addCustomIcon = useEditorStore((s) => s.addCustomIcon);
@@ -218,6 +223,7 @@ const NodeInspector = ({ viewId, nodeItem, viewNode }: NodeInspectorProps) => {
     icon?: string;
     description?: string;
     labelHeight?: number;
+    iconScale?: number | null;
   }) => {
     const nextName = (patch.name ?? nameDraft).trim();
     if (!nextName) {
@@ -225,6 +231,12 @@ const NodeInspector = ({ viewId, nodeItem, viewNode }: NodeInspectorProps) => {
       return;
     }
     const nextLabelHeight = patch.labelHeight ?? viewNode.labelHeight;
+    const nextIconScale =
+      patch.iconScale === null
+        ? undefined
+        : patch.iconScale !== undefined
+          ? patch.iconScale
+          : viewNode.iconScale;
     executeCommand({
       type: 'upsertNode',
       viewId,
@@ -236,8 +248,86 @@ const NodeInspector = ({ viewId, nodeItem, viewNode }: NodeInspectorProps) => {
       tile: viewNode.tile,
       ...(nextLabelHeight !== undefined && nextLabelHeight > 0
         ? { labelHeight: nextLabelHeight }
+        : {}),
+      ...(nextIconScale !== undefined && Math.abs(nextIconScale - 1) > 0.005
+        ? { iconScale: Number(nextIconScale.toFixed(2)) }
         : {})
     });
+  };
+
+  const effectiveIconScale = resolveEffectiveIconScale(activeCustomIcon?.scale, viewNode.iconScale);
+  const effectiveIconScalePct = Math.round(effectiveIconScale * 100);
+  const customBaselineScale = activeCustomIcon?.scale ?? 1;
+  const canApplyScaleToAll =
+    Boolean(activeCustomIcon) && Math.abs(effectiveIconScale - customBaselineScale) > 0.005;
+
+  const handleIconScaleChange = (nextPct: number) => {
+    if (!Number.isFinite(nextPct)) return;
+    const desiredEffective = nextPct / 100;
+    const nextNodeMultiplier = Math.max(
+      MIN_ICON_SCALE,
+      Math.min(MAX_ICON_SCALE, desiredEffective / customBaselineScale)
+    );
+    if (Math.abs(nextNodeMultiplier - 1) <= 0.005) {
+      commitNodeFields({ iconScale: null });
+    } else {
+      commitNodeFields({ iconScale: Number(nextNodeMultiplier.toFixed(2)) });
+    }
+  };
+
+  const handleResetIconScale = () => {
+    if (viewNode.iconScale !== undefined) {
+      commitNodeFields({ iconScale: null });
+      return;
+    }
+    if (activeCustomIcon && activeCustomIcon.scale !== undefined) {
+      const { scale: _omitted, ...restIcon } = activeCustomIcon;
+      addCustomIcon(restIcon);
+    }
+  };
+
+  const handleApplyIconScaleToAll = () => {
+    if (!activeCustomIcon) return;
+    const state = useEditorStore.getState();
+    const normalizedScale = Number(effectiveIconScale.toFixed(2));
+    const { scale: _prevScale, ...iconWithoutScale } = activeCustomIcon;
+    const commands: DiagramCommand[] = [
+      {
+        type: 'upsertCustomIcon',
+        icon:
+          Math.abs(normalizedScale - 1) > 0.005
+            ? { ...iconWithoutScale, scale: normalizedScale }
+            : iconWithoutScale
+      }
+    ];
+
+    const matchingItemIds = new Set(
+      state.document.items
+        .filter((item) => item.icon === activeCustomIcon.id)
+        .map((item) => item.id)
+    );
+    const itemById = new Map(state.document.items.map((item) => [item.id, item]));
+
+    for (const view of state.document.views) {
+      for (const candidate of view.items) {
+        if (!matchingItemIds.has(candidate.id) || candidate.iconScale === undefined) continue;
+        const item = itemById.get(candidate.id);
+        if (!item) continue;
+        commands.push({
+          type: 'upsertNode',
+          viewId: view.id,
+          id: candidate.id,
+          name: item.name,
+          icon: item.icon,
+          ...(item.description !== undefined ? { description: item.description } : {}),
+          ...(item.tags !== undefined ? { tags: [...item.tags] } : {}),
+          tile: candidate.tile,
+          ...(candidate.labelHeight !== undefined ? { labelHeight: candidate.labelHeight } : {})
+        });
+      }
+    }
+
+    executeCommands(commands);
   };
 
   const commitTileCoords = () => {
@@ -472,6 +562,57 @@ const NodeInspector = ({ viewId, nodeItem, viewNode }: NodeInspectorProps) => {
         </p>
       </div>
 
+      <div className="flex flex-col gap-1.5">
+        <div className="flex items-center justify-between gap-2">
+          <label
+            htmlFor="inspector-node-icon-scale"
+            className="text-[11px] font-medium text-[var(--text-muted)]"
+          >
+            Icon Scale
+          </label>
+          <div className="flex items-center gap-1.5">
+            <span className="font-mono text-[11px] text-[var(--text-secondary)]">
+              {`${effectiveIconScalePct}%`}
+            </span>
+            {canApplyScaleToAll && (
+              <button
+                type="button"
+                onClick={handleApplyIconScaleToAll}
+                className="rounded px-1.5 py-0.5 text-[10px] font-medium text-[var(--accent)] hover:bg-[var(--accent-soft)] cursor-pointer"
+              >
+                Apply to all
+              </button>
+            )}
+            {(effectiveIconScalePct !== 100 || viewNode.iconScale !== undefined) && (
+              <button
+                type="button"
+                onClick={handleResetIconScale}
+                className="rounded px-1.5 py-0.5 text-[10px] font-medium text-[var(--accent)] hover:bg-[var(--accent-soft)] cursor-pointer"
+              >
+                Reset
+              </button>
+            )}
+          </div>
+        </div>
+        <input
+          id="inspector-node-icon-scale"
+          type="range"
+          aria-label="Icon scale"
+          min={50}
+          max={200}
+          step={5}
+          value={Math.max(50, Math.min(200, effectiveIconScalePct))}
+          onPointerDown={() => beginTransaction()}
+          onPointerUp={() => commitTransaction()}
+          onPointerCancel={() => commitTransaction()}
+          onChange={(event) => handleIconScaleChange(Number.parseInt(event.target.value, 10))}
+          className="h-1.5 w-full cursor-pointer appearance-none rounded-lg bg-[var(--surface-subtle)] accent-[var(--accent)]"
+        />
+        <p className="text-[10px] text-[var(--text-muted)]">
+          Normalize oversized or small icons from mixed icon packs.
+        </p>
+      </div>
+
       <div className="grid grid-cols-2 gap-2">
         <div className="flex flex-col gap-1">
           <label
@@ -638,6 +779,8 @@ interface ConnectorInspectorProps {
 
 const ConnectorInspector = ({ viewId, connector, colors }: ConnectorInspectorProps) => {
   const executeCommand = useEditorStore((s) => s.executeCommand);
+  const beginTransaction = useEditorStore((s) => s.beginTransaction);
+  const commitTransaction = useEditorStore((s) => s.commitTransaction);
   const deleteSelection = useEditorStore((s) => s.deleteSelection);
   const [descDraft, setDescDraft] = useState(connector.description ?? '');
 
@@ -648,9 +791,11 @@ const ConnectorInspector = ({ viewId, connector, colors }: ConnectorInspectorPro
   const route = extractConnectorRoute(connector);
   const waypoints = route?.waypoints ?? [];
   const canEditEndpoints = route !== null;
+  const labelPositionPct = Math.round((connector.labelPosition ?? 0.5) * 100);
 
   const commitConnector = (patch: {
     description?: string;
+    labelPosition?: number | null;
     style?: ConnectorStyle;
     direction?: ConnectorDirection;
     color?: string;
@@ -663,14 +808,24 @@ const ConnectorInspector = ({ viewId, connector, colors }: ConnectorInspectorPro
         : descDraft !== (connector.description ?? '')
           ? descDraft
           : connector.description;
+    const nextLabelPosition =
+      patch.labelPosition === null
+        ? undefined
+        : patch.labelPosition !== undefined
+          ? patch.labelPosition
+          : connector.labelPosition;
+    const { labelPosition: _prevPos, ...connectorBase } = connector;
     executeCommand(
       buildConnectNodesCommand(
         viewId,
         {
-          ...connector,
+          ...connectorBase,
           style: patch.style ?? connector.style,
           direction: patch.direction ?? connector.direction,
           ...(nextDescription !== undefined ? { description: nextDescription } : {}),
+          ...(nextLabelPosition !== undefined && Math.abs(nextLabelPosition - 0.5) > 0.005
+            ? { labelPosition: Number(nextLabelPosition.toFixed(2)) }
+            : {}),
           ...(patch.color !== undefined || connector.color !== undefined
             ? { color: patch.color ?? connector.color }
             : {})
@@ -705,6 +860,54 @@ const ConnectorInspector = ({ viewId, connector, colors }: ConnectorInspectorPro
           }}
           placeholder="e.g. HTTPS / gRPC"
         />
+      </div>
+
+      <div className="flex flex-col gap-1.5">
+        <div className="flex items-center justify-between gap-2">
+          <label
+            htmlFor="inspector-conn-label-pos"
+            className="text-[11px] font-medium text-[var(--text-muted)]"
+          >
+            Label Position
+          </label>
+          <div className="flex items-center gap-2">
+            <span className="font-mono text-[11px] text-[var(--text-secondary)]">
+              {labelPositionPct === 50 ? 'Center' : `${labelPositionPct}%`}
+            </span>
+            {labelPositionPct !== 50 && (
+              <button
+                type="button"
+                disabled={!canEditEndpoints}
+                onClick={() => commitConnector({ labelPosition: null })}
+                className="rounded px-1.5 py-0.5 text-[10px] font-medium text-[var(--accent)] hover:bg-[var(--accent-soft)] cursor-pointer"
+              >
+                Reset
+              </button>
+            )}
+          </div>
+        </div>
+        <input
+          id="inspector-conn-label-pos"
+          type="range"
+          aria-label="Connector label position"
+          min={5}
+          max={95}
+          step={5}
+          disabled={!canEditEndpoints}
+          value={Math.max(5, Math.min(95, labelPositionPct))}
+          onPointerDown={() => beginTransaction()}
+          onPointerUp={() => commitTransaction()}
+          onPointerCancel={() => commitTransaction()}
+          onChange={(event) => {
+            const nextPct = Number.parseInt(event.target.value, 10);
+            if (!Number.isFinite(nextPct)) return;
+            commitConnector({ labelPosition: nextPct === 50 ? null : nextPct / 100 });
+          }}
+          className="h-1.5 w-full cursor-pointer appearance-none rounded-lg bg-[var(--surface-subtle)] accent-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-50"
+        />
+        <p className="text-[10px] text-[var(--text-muted)]">
+          Slide label along the connector path to avoid overlapping text.
+        </p>
       </div>
 
       <div className="flex flex-col gap-1.5">

@@ -80,7 +80,7 @@ export function PlacementGhost({
     const { customIcon, catalogIcon, label, metrics } = resolveIconDetails(iconId);
     const tint = occupied ? '#ef4444' : mode === 'drag' ? 'var(--accent)' : metrics.accentColor;
     const pillWidth = Math.max(46, label.length * 6.9 + 16);
-    const labelY = metrics.activeHalfH + 15;
+    const labelY = metrics.labelAnchorHalfH + 15;
 
     const didSnapAway =
       mode === 'drag' &&
