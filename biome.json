@@ -16,13 +16,10 @@
       "!**/playwright-report",
       "!**/test-results",
       "!**/__snapshots__",
-      "!packages/fossflow-lib/docs",
       "!packages/fossflow-app/public",
-      "!packages/fossflow-app/src/paymentFlowExample.json",
       "!external_icons",
       "!diagram-*.json",
       "!package-lock.json",
-      "!.codesandbox",
       "!**/*.md",
       "!**/*.html",
       "!**/*.yml",
@@ -47,27 +44,6 @@
       }
     }
   },
-  "overrides": [
-    {
-      "includes": ["packages/fossflow-lib/src/**"],
-      "linter": {
-        "rules": {
-          "a11y": {
-            "useButtonType": "warn",
-            "noSvgWithoutTitle": "warn",
-            "noAutofocus": "warn",
-            "useIframeTitle": "warn"
-          },
-          "correctness": {
-            "useExhaustiveDependencies": "warn"
-          },
-          "suspicious": {
-            "noArrayIndexKey": "warn"
-          }
-        }
-      }
-    }
-  ],
   "css": {
     "parser": {
       "tailwindDirectives": true

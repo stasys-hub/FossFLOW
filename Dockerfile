@@ -6,15 +6,13 @@ WORKDIR /app
 # Copy workspace manifests first for deterministic layer caching
 COPY package.json package-lock.json tsconfig.base.json ./
 COPY packages/fossflow-core/package.json ./packages/fossflow-core/
-COPY packages/fossflow-lib/package.json ./packages/fossflow-lib/
 COPY packages/fossflow-app/package.json ./packages/fossflow-app/
 COPY packages/fossflow-server/package.json ./packages/fossflow-server/
 COPY packages/fossflow-mcp/package.json ./packages/fossflow-mcp/
-COPY packages/fossflow-backend/package.json ./packages/fossflow-backend/
 
 RUN npm ci
 
-# Copy monorepo sources and build core, renderer lib, web app, and server
+# Copy monorepo sources and build core, web app, MCP server, and server
 COPY packages ./packages
 
 RUN npm run build --workspace=packages/fossflow-core \
