@@ -18,6 +18,7 @@ This directory tracks all significant architectural, tooling, licensing, UI, and
 | [ADR-0004](./0004-ui-ux-and-canvas-remap.md) | UI/UX Overhaul, Canvas Controls, and Native SVG Export | Accepted | 2026-12-10 |
 | [ADR-0005](./0005-ai-native-core-and-mcp-server.md) | AI-Native Core Model and Native MCP Server | Accepted | 2026-12-10 |
 | [ADR-0006](./0006-optional-icon-packs-and-typography.md) | Optional Icon Pack Architecture and Self-Hosted Typography | Accepted | 2026-12-10 |
+| [ADR-0007](./0007-connector-label-position-and-icon-scale.md) | Connector Label Position and Icon Scaling | Proposed | 2026-12-13 |
 
 ## Creating a New ADR
 
