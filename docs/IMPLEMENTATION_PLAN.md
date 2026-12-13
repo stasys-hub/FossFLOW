@@ -79,3 +79,10 @@ Every phase is gated on approval of its corresponding ADR(s) in [docs/adr/README
 - [x] Multi-view tabs bar (`upsertView`, `removeView`), multi-select convenience toolbar (`Wrap in Zone`, collision-free `Align Iso X/Y`, `Distribute Iso X/Y`, `reorderElements`), 1-click SVG/2× PNG clipboard copy, and 4 validated starter architecture templates that populate the active view cleanly (`applyTemplateToView`).
 - [x] Server pack manager parity (recursive Git Trees discovery + batched Iconify JSON mirror fallback) and hardened CI/CD (removed legacy GitHub Pages/CircleCI, added Docker non-root + `/healthz`/`/readyz` smoke tests, expanded Playwright E2E suite).
 - [x] Expanded native MCP server to **18 tools**, **4 resources**, and **2 prompts** with installed icon pack discovery, workspace-wide `catalog:changed` live sync + `"New diagram available"` browser toast, dynamic MCP origin config in `AiLayoutPanel`, `skills/fossflow-architect/SKILL.md`, `docs/AI_AND_MCP.md`, `llms.txt`, and `schemas/diagram.v2.schema.json`.
+- [x] Editable connector paths: drag a connector body to insert a bend point, drag or double-click waypoint handles, and `Reset Path` in the context menu and inspector.
+
+---
+
+## Backlog
+
+Unscheduled feature ideas and review follow-ups are tracked in [IDEAS.md](./IDEAS.md).
