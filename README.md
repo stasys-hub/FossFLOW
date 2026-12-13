@@ -2,16 +2,20 @@
 
 Self-hostable, AI-native isometric architecture diagramming studio.
 
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-GitHub%20Pages-7c6cf6?style=flat)](https://stasys-hub.github.io/FossFLOW/)
 [![CI](https://github.com/stasys-hub/FossFLOW/actions/workflows/ci.yml/badge.svg)](https://github.com/stasys-hub/FossFLOW/actions/workflows/ci.yml)
 [![Docker Build](https://github.com/stasys-hub/FossFLOW/actions/workflows/docker.yml/badge.svg)](https://github.com/stasys-hub/FossFLOW/actions/workflows/docker.yml)
+[![Pages Deploy](https://github.com/stasys-hub/FossFLOW/actions/workflows/pages.yml/badge.svg)](https://github.com/stasys-hub/FossFLOW/actions/workflows/pages.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
+
+> **Try it now:** Open the [**Live Studio Demo**](https://stasys-hub.github.io/FossFLOW/) directly in your browser — no install or account required (diagrams save locally in your browser with IndexedDB icon packs and full SVG/PNG/JSON export).
 
 ![FossFLOW isometric architecture diagramming studio](docs/assets/studio-screenshot.png)
 
 ## Highlights
 
 - **Headless Core (`@fossflow/core`)** — Pure TypeScript v2 Zod schema, JSON Schema export, immutable command mutations, 18 built-in MIT isometric core icons, 8-directional A* pathfinding, semantic auto-layout (`placeInZone`, `placeRelativeTo`, `autoLayout`), and deterministic vector SVG export with optional 2.5D tile projection.
-- **Modern Studio UI (`packages/fossflow-app`)** — Built on React, Tailwind CSS v4, Radix UI, Lucide, Zustand, and self-hosted Roboto typography. Includes a collapsible left sidebar, bottom tool dock, contextual right inspector, `Cmd/Ctrl+K` command palette, drag-and-drop placement, context menus, inline editing, multi-view diagrams, starter templates, optional 2.5D tile projection for flat 2D logos, dark/light themes, 100-step undo/redo, and SVG/2x PNG/JSON/clipboard export.
+- **Modern Studio UI (`packages/fossflow-app`)** — Built on React, Tailwind CSS v4, Radix UI, Lucide, Zustand, and self-hosted Roboto typography. Includes a collapsible left sidebar, bottom tool dock, contextual right inspector, `Cmd/Ctrl+K` command palette, drag-and-drop placement with ghost previews and snap pulses, editable connector paths & sliding labels, per-node & per-icon scaling (`ADR-0007`), elevated `labelHeight` callouts, context menus, inline editing, multi-view diagrams, starter templates, optional 2.5D tile projection for flat 2D logos, dark/light themes, 100-step undo/redo with smooth motion transitions, and SVG/2x PNG/JSON/clipboard export.
 - **Optional Icon Packs & Open Iconify Search (`ADR-0006`)** — 3-tab `Icons & Assets` browser (`Library` | `Packs` | `Online`) supporting curated optional packs (`cloud-native-isometric`, `simple-icons-infra`, `open-tech-logos`), IndexedDB browser persistence in local-only mode, `DATA_DIR/packs/` persistence on self-hosted servers, and batched open-license Iconify search (`MIT`, `Apache-2.0`, `ISC`, `CC0-1.0`) with mirror fallback.
 - **Self-Hostable Hono Server + Live WebSocket Sync (`@fossflow/server`)** — Single-process non-root Node 22 server serving the static SPA, validated REST API with atomic JSON writes, real-time WebSocket live canvas sync (`/ws/diagrams/:id`), optional Bearer `AUTH_TOKEN`, `/healthz` and `/readyz` probes, and hardened Docker Compose packaging.
 - **Native MCP Server & Agent Skill (`@fossflow/mcp`)** — Native Model Context Protocol server over `stdio` and Streamable HTTP (`/mcp`) exposing **18 semantic tools**, **4 token-efficient resources** (`icons://catalog`, `templates://catalog`, `diagram://{id}`, `diagram://{id}/svg`), and **2 guided prompts** (`design_architecture`, `review_diagram`) wired into live WebSocket sync, paired with the [`fossflow-architect`](./skills/fossflow-architect/SKILL.md) Agent Skill.
@@ -26,6 +30,10 @@ Self-hostable, AI-native isometric architecture diagramming studio.
 | [`packages/fossflow-mcp`](./packages/fossflow-mcp) | `@fossflow/mcp` | Native MCP server (`stdio` CLI and Streamable HTTP handler) |
 
 ## Quick Start
+
+### Hosted Browser Demo
+
+Open [https://stasys-hub.github.io/FossFLOW/](https://stasys-hub.github.io/FossFLOW/) to try FossFLOW Studio immediately in local browser mode (`localStorage` + IndexedDB icon packs). To enable shared disk persistence, WebSocket live canvas sync, and the native `/mcp` endpoint, self-host with Docker Compose below.
 
 ### Local Development
 
@@ -127,8 +135,9 @@ npm run icons:install -- cloud-native-isometric simple-icons-infra # Pre-install
 | [LLM-GENERATION-GUIDE.md](./LLM-GENERATION-GUIDE.md) | Standalone v2 JSON authoring guide and built-in `core:*` icon reference |
 | [docs/SELF_HOSTING.md](./docs/SELF_HOSTING.md) | Docker Compose, Bearer auth, reverse proxies, optional icon packs, and backups |
 | [AGENTS.md](./AGENTS.md) | Engineering standards, testing rules, and ADR gatekeeping |
-| [docs/adr/README.md](./docs/adr/README.md) | Architecture Decision Log (`ADR-0001` through `ADR-0006`) |
+| [docs/adr/README.md](./docs/adr/README.md) | Architecture Decision Log (`ADR-0001` through `ADR-0007`) |
 | [docs/IMPLEMENTATION_PLAN.md](./docs/IMPLEMENTATION_PLAN.md) | Phased rewrite roadmap |
+| [docs/IDEAS.md](./docs/IDEAS.md) | Feature ideas backlog and upcoming Phase 8 work |
 
 ## License & Credits
 
