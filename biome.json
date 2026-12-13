@@ -17,7 +17,6 @@
       "!**/test-results",
       "!**/__snapshots__",
       "!packages/fossflow-app/public",
-      "!packages/fossflow-app/src/paymentFlowExample.json",
       "!external_icons",
       "!diagram-*.json",
       "!package-lock.json",
