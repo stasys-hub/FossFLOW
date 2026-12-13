@@ -280,4 +280,52 @@ test.describe('FossFLOW canvas UX regressions', () => {
     expect(pageErrors).toEqual([]);
     expect(consoleErrors).toEqual([]);
   });
+
+  test('shows placement ghost, drop-target zone highlight, snap pulse, undo motion mode, and respects prefers-reduced-motion', async ({
+    page
+  }) => {
+    const { pageErrors, consoleErrors } = attachErrorCollectors(page);
+
+    await page.goto('/');
+    await expect(page.getByRole('application')).toBeVisible({ timeout: 15_000 });
+
+    const canvas = page.getByTestId('isometric-canvas');
+    const svg = canvas.locator('svg[role="application"]');
+    await expect(canvas.getByText('App Server')).toBeVisible();
+
+    const box = await canvas.boundingBox();
+    expect(box).not.toBeNull();
+    const hoverX = Math.round((box?.x ?? 0) + (box?.width ?? 1200) * 0.56);
+    const hoverY = Math.round((box?.y ?? 0) + (box?.height ?? 720) * 0.62);
+
+    // Activate Node tool and hover a free tile to reveal the lifted icon ghost preview.
+    await page.keyboard.press('n');
+    await page.mouse.move(hoverX, hoverY);
+
+    const ghost = canvas.locator('[data-placement-ghost="node"]');
+    await expect(ghost).toBeVisible();
+    await expect(ghost.locator('image')).toBeVisible();
+
+    // Clicking places the node, sets motion mode, and triggers Undo history transition cleanly.
+    const beforeCount = await canvas.locator('[data-node-id]').count();
+    await page.mouse.click(hoverX, hoverY);
+    await expect(canvas.locator('[data-node-id]')).toHaveCount(beforeCount + 1);
+    await expect(svg).toHaveAttribute('data-motion-mode', 'move');
+
+    // Undo transitions via 'history' motion mode.
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(canvas.locator('[data-node-id]')).toHaveCount(beforeCount);
+    await expect(svg).toHaveAttribute('data-motion-mode', 'history');
+
+    // Under prefers-reduced-motion: reduce, transform transitions collapse to 0s.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const transitionDuration = await canvas
+      .locator('[data-node-id]')
+      .first()
+      .evaluate((el) => window.getComputedStyle(el).transitionDuration);
+    expect(transitionDuration).toBe('0s');
+
+    expect(pageErrors).toEqual([]);
+    expect(consoleErrors).toEqual([]);
+  });
 });

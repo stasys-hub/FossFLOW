@@ -22,6 +22,8 @@ export interface TextBoxLayerProps {
   onTextBoxDoubleClick?: (textBox: TextBox, event: React.MouseEvent<SVGGElement>) => void;
   /** Invoked on right-click (`contextmenu`) on a text box. */
   onTextBoxContextMenu?: (textBox: TextBox, event: React.MouseEvent<SVGGElement>) => void;
+  /** Invoked when a text box drag finishes on a new tile to trigger a snap pulse. */
+  onTextBoxLand?: (tile: Coords) => void;
   /** Full horizontal width of one isometric tile in world pixels. */
   tileSize?: number;
 }
@@ -46,6 +48,7 @@ export function TextBoxLayer({
   isSpacePanning,
   onTextBoxDoubleClick,
   onTextBoxContextMenu,
+  onTextBoxLand,
   tileSize = DEFAULT_TILE_SIZE
 }: TextBoxLayerProps) {
   const dragRef = useRef<ActiveTextDrag | null>(null);
@@ -149,6 +152,7 @@ export function TextBoxLayer({
       dragRef.current = null;
       if (finished?.didMove) {
         useEditorStore.getState().commitTransaction();
+        onTextBoxLand?.(finished.lastTile);
       }
     };
 
@@ -165,8 +169,8 @@ export function TextBoxLayer({
         const fontSize = Math.max(10, Math.min(48, tb.fontSize));
         const boxWidth = Math.max(54, tb.content.length * (fontSize * 0.58) + 22);
         const boxHeight = fontSize + 16;
-        const x = center.x - boxWidth / 2;
-        const y = center.y - boxHeight / 2;
+        const x = -boxWidth / 2;
+        const y = -boxHeight / 2;
         const isSelected = selectedSet.has(tb.id);
 
         return (
@@ -175,7 +179,9 @@ export function TextBoxLayer({
             key={tb.id}
             data-textbox-id={tb.id}
             data-orientation={tb.orientation}
+            className="fossflow-animated-transform"
             style={{
+              transform: `translate(${center.x}px, ${center.y}px)`,
               cursor: canInteract ? 'move' : undefined,
               pointerEvents: canInteract ? 'auto' : 'none'
             }}
@@ -217,8 +223,8 @@ export function TextBoxLayer({
               strokeWidth={isSelected ? 1.75 : 1.2}
             />
             <text
-              x={center.x}
-              y={center.y + fontSize * 0.35}
+              x={0}
+              y={fontSize * 0.35}
               textAnchor="middle"
               fontSize={fontSize}
               fontWeight={600}

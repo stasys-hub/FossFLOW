@@ -947,4 +947,58 @@ describe('useEditorStore', () => {
       expect(useEditorStore.getState().remoteNotice).toBeNull();
     });
   });
+
+  describe('canvas motionHint and draggingIconId state', () => {
+    it('tracks motionHint across document loads, drags, discrete moves, undo/redo, auto-layout, and view switches', () => {
+      const store = useEditorStore.getState();
+      expect(store.motionHint).toBe('none');
+
+      // Discrete command sets 'move'.
+      store.executeCommand({
+        type: 'upsertNode',
+        id: 'n1',
+        name: 'Gateway',
+        tile: { x: 1, y: 1 }
+      });
+      expect(useEditorStore.getState().motionHint).toBe('move');
+
+      // Drag transaction sets 'drag' during movement and 'move' on commit.
+      useEditorStore.getState().beginTransaction();
+      expect(useEditorStore.getState().motionHint).toBe('drag');
+      useEditorStore.getState().executeCommand({
+        type: 'moveNodes',
+        moves: [{ id: 'n1', tile: { x: 3, y: 2 } }]
+      });
+      expect(useEditorStore.getState().motionHint).toBe('drag');
+      useEditorStore.getState().commitTransaction();
+      expect(useEditorStore.getState().motionHint).toBe('move');
+
+      // Undo and Redo switch motionHint to 'history'.
+      useEditorStore.getState().undo();
+      expect(useEditorStore.getState().motionHint).toBe('history');
+      useEditorStore.getState().redo();
+      expect(useEditorStore.getState().motionHint).toBe('history');
+
+      // Auto-layout switches motionHint to 'layout'.
+      useEditorStore.getState().runAutoLayout('grid');
+      expect(useEditorStore.getState().motionHint).toBe('layout');
+
+      // Switching views or loading a fresh document resets motionHint to 'none'.
+      const secondViewId = useEditorStore.getState().createView('Secondary');
+      expect(useEditorStore.getState().motionHint).toBe('none');
+      useEditorStore.getState().setActiveView(secondViewId);
+      expect(useEditorStore.getState().motionHint).toBe('none');
+
+      useEditorStore.getState().setDocument(createEmptyDiagram('Reloaded', 'reloaded'));
+      expect(useEditorStore.getState().motionHint).toBe('none');
+    });
+
+    it('updates and clears draggingIconId cleanly', () => {
+      expect(useEditorStore.getState().draggingIconId).toBeNull();
+      useEditorStore.getState().setDraggingIconId('core:database');
+      expect(useEditorStore.getState().draggingIconId).toBe('core:database');
+      useEditorStore.getState().setDraggingIconId(null);
+      expect(useEditorStore.getState().draggingIconId).toBeNull();
+    });
+  });
 });

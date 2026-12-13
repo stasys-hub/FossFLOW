@@ -5,7 +5,6 @@ import {
   DEFAULT_TILE_SIZE,
   formatNodeDescriptionLines,
   getCoreIcon,
-  getCoreIconDataUrl,
   isoToScreen,
   type NodeItem,
   type ViewNode
@@ -15,7 +14,8 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useEditorStore } from '@/store/editorStore';
 import type { EditorTool } from '@/types/editor';
 import type { ConnectorDraft } from './ConnectorLayer';
-import { type CanvasRect, formatSvgPoints, screenToTile, shadeHexColor } from './canvasMath';
+import { type CanvasRect, formatSvgPoints, screenToTile } from './canvasMath';
+import { computeNodeVisualMetrics, NodeIconVisual } from './NodeIconVisual';
 
 export interface NodeLayerProps {
   /** Positioned nodes in the active diagram view. */
@@ -48,6 +48,12 @@ export interface NodeLayerProps {
   onNodeContextMenu?: (node: ViewNode, event: React.MouseEvent<SVGGElement>) => void;
   /** Invoked on pointerdown on a node's quick-connect `+` handle in `select` mode. */
   onStartQuickConnect?: (node: ViewNode, event: React.PointerEvent<SVGGElement>) => void;
+  /** Reports active tiles while nodes are being dragged (or `null` when idle) for drop-target zone highlights. */
+  onNodeDragTilesChange?: (tiles: readonly Coords[] | null) => void;
+  /** Invoked when a node drag finishes on new tile coordinates to trigger snap pulse feedback. */
+  onNodeDragLand?: (tiles: readonly Coords[]) => void;
+  /** Node IDs that were just placed and should play a brief drop-in pop animation. */
+  recentNodeIds?: ReadonlySet<string>;
   /** Full horizontal width of one isometric tile in world pixels. */
   tileSize?: number;
   /** When true (default), flat 2D icons (`isIsometric: false`) are projected onto 2.5D isometric tiles. */
@@ -66,19 +72,10 @@ interface ActiveNodeDrag {
   didMove: boolean;
 }
 
-const DEFAULT_NODE_ACCENT = '#64748b';
-const SAFE_ICON_URL_REGEX =
-  /^(?:data:image\/(?:png|jpeg|jpg|webp|gif|svg\+xml)(?:;[a-z0-9=+.-]+)*,|https?:\/\/|\/)/i;
-
-const deriveFallbackGlyph = (name: string): string => {
-  const cleaned = name.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
-  return cleaned.slice(0, 3) || 'ICO';
-};
-
 /**
  * Renders depth-sorted isometric nodes (3D core blocks or custom icons on isometric plinths)
- * with hover/selection rings, non-blocking label pills, multi-node drag movement, and connector
- * endpoint interactions.
+ * with hover/selection/connect-target rings, smooth CSS transform transitions, non-blocking
+ * label pills, multi-node drag movement, and connector endpoint interactions.
  */
 export function NodeLayer({
   viewNodes,
@@ -96,6 +93,9 @@ export function NodeLayer({
   onNodeDoubleClick,
   onNodeContextMenu,
   onStartQuickConnect,
+  onNodeDragTilesChange,
+  onNodeDragLand,
+  recentNodeIds,
   tileSize = DEFAULT_TILE_SIZE,
   projectFlatIcons = true,
   showNodeDescriptions = true
@@ -134,14 +134,24 @@ export function NodeLayer({
 
   const halfW = tileSize / 2;
   const halfH = tileSize / 4;
-  const blockHalfW = halfW * 0.62;
-  const blockHalfH = halfH * 0.62;
-  const tileHalfW = halfW * 0.72;
-  const tileHalfH = halfH * 0.72;
-  const extrudeH = tileSize * 0.34;
-  const plinthH = tileSize * 0.14;
   const ringHalfW = halfW * 0.84;
   const ringHalfH = halfH * 0.84;
+  const outerHaloHalfW = halfW * 0.96;
+  const outerHaloHalfH = halfH * 0.96;
+
+  // All ring polygons are centered at local (0, 0) because each node `<g>` is CSS-translated.
+  const ringPoints = formatSvgPoints([
+    { x: 0, y: -ringHalfH },
+    { x: ringHalfW, y: 0 },
+    { x: 0, y: ringHalfH },
+    { x: -ringHalfW, y: 0 }
+  ]);
+  const outerHaloPoints = formatSvgPoints([
+    { x: 0, y: -outerHaloHalfH },
+    { x: outerHaloHalfW, y: 0 },
+    { x: 0, y: outerHaloHalfH },
+    { x: -outerHaloHalfW, y: 0 }
+  ]);
 
   const isSelectMode = tool === 'select' && !isSpacePanning;
   const isConnectorMode = tool === 'connector' && !isSpacePanning;
@@ -267,6 +277,7 @@ export function NodeLayer({
 
       active.lastDeltaX = dx;
       active.lastDeltaY = dy;
+      onNodeDragTilesChange?.(moves.map((move) => move.tile));
 
       currentStore.executeCommand({
         type: 'moveNodes',
@@ -280,6 +291,7 @@ export function NodeLayer({
       window.removeEventListener('pointerup', finishDrag);
       window.removeEventListener('pointercancel', finishDrag);
       cleanupRef.current = null;
+      onNodeDragTilesChange?.(null);
 
       const finished = dragRef.current;
       dragRef.current = null;
@@ -288,6 +300,14 @@ export function NodeLayer({
       const currentStore = useEditorStore.getState();
       if (finished.didMove) {
         currentStore.commitTransaction();
+        const landedTiles: Coords[] = [];
+        for (const startTile of finished.initialPositions.values()) {
+          landedTiles.push({
+            x: startTile.x + finished.lastDeltaX,
+            y: startTile.y + finished.lastDeltaY
+          });
+        }
+        onNodeDragLand?.(landedTiles);
       } else if (finished.wasAlreadyMultiSelected) {
         currentStore.setSelection({
           nodeIds: [finished.clickedNodeId],
@@ -317,71 +337,35 @@ export function NodeLayer({
         const label = item?.name ?? viewNode.id;
         const iconId = item?.icon ?? 'core:server';
         const coreIcon = getCoreIcon(iconId);
-        const coreIconUrl = coreIcon ? getCoreIconDataUrl(coreIcon.id) : undefined;
         const customIcon = coreIcon ? undefined : customIconMap.get(iconId);
-        const hasValidCustomImage =
-          Boolean(customIcon) && SAFE_ICON_URL_REGEX.test(customIcon?.url.trim() ?? '');
-        const isFlatCustomIcon =
-          projectFlatIcons && hasValidCustomImage && customIcon?.isIsometric === false;
-
-        const accentColor = coreIcon?.accentColor ?? DEFAULT_NODE_ACCENT;
-        const topFill = accentColor;
-        const leftFill = shadeHexColor(accentColor, 0.82);
-        const rightFill = shadeHexColor(accentColor, 0.64);
-        const strokeColor = shadeHexColor(accentColor, 0.45);
+        const metrics = computeNodeVisualMetrics(
+          iconId,
+          customIcon,
+          undefined,
+          tileSize,
+          projectFlatIcons
+        );
 
         const c = isoToScreen(viewNode.tile, tileSize);
         const isSelected = selectedSet.has(viewNode.id);
         const isHovered = hoveredNodeId === viewNode.id;
         const isConnectorSource = connectorDraft?.sourceNodeId === viewNode.id;
-        const isConnectorTarget =
-          Boolean(connectorDraft) && isHovered && connectorDraft?.sourceNodeId !== viewNode.id;
+        const isConnectorCandidate =
+          Boolean(connectorDraft) && connectorDraft?.sourceNodeId !== viewNode.id;
+        const isConnectorTarget = isConnectorCandidate && isHovered;
+        const isRecent = Boolean(recentNodeIds?.has(viewNode.id));
         const showQuickConnect =
           isSelectMode &&
           !connectorDraft &&
           (isHovered || (isSelected && selectedNodeIds.length === 1));
 
-        const ringPoints = formatSvgPoints([
-          { x: c.x, y: c.y - ringHalfH },
-          { x: c.x + ringHalfW, y: c.y },
-          { x: c.x, y: c.y + ringHalfH },
-          { x: c.x - ringHalfW, y: c.y }
-        ]);
-
-        const shadowPoints = formatSvgPoints([
-          { x: c.x, y: c.y - blockHalfH * 0.92 + 3 },
-          { x: c.x + blockHalfW * 0.92, y: c.y + 3 },
-          { x: c.x, y: c.y + blockHalfH * 0.92 + 3 },
-          { x: c.x - blockHalfW * 0.92, y: c.y + 3 }
-        ]);
-
-        const activeHalfW = isFlatCustomIcon ? tileHalfW : blockHalfW;
-        const activeHalfH = isFlatCustomIcon ? tileHalfH : blockHalfH;
-        const bRight = { x: c.x + activeHalfW, y: c.y };
-        const bBottom = { x: c.x, y: c.y + activeHalfH };
-        const bLeft = { x: c.x - activeHalfW, y: c.y };
-
-        const height = isFlatCustomIcon ? plinthH : extrudeH;
-        const tTop = { x: c.x, y: c.y - activeHalfH - height };
-        const tRight = { x: c.x + activeHalfW, y: c.y - height };
-        const tBottom = { x: c.x, y: c.y + activeHalfH - height };
-        const tLeft = { x: c.x - activeHalfW, y: c.y - height };
-
-        const leftFace = formatSvgPoints([tLeft, tBottom, bBottom, bLeft]);
-        const rightFace = formatSvgPoints([tBottom, tRight, bRight, bBottom]);
-        const topFace = formatSvgPoints([tTop, tRight, tBottom, tLeft]);
-
-        const glyph = coreIcon?.glyph ?? deriveFallbackGlyph(customIcon?.name ?? label);
-        const coreIsoSize = tileSize * 0.86;
-        const customIsoSize = tileSize * 0.74;
-        const flatBadgeSize = tileHalfW * 1.24;
         const pillWidth = Math.max(46, label.length * 6.9 + 16);
         const descLines = showNodeDescriptions ? formatNodeDescriptionLines(item?.description) : [];
         const descLineHeight = 11.5;
         const descHeight = descLines.length > 0 ? descLines.length * descLineHeight + 6 : 0;
         const labelLayout = computeNodeLabelLayout({
-          centerY: c.y,
-          activeHalfH,
+          centerY: 0,
+          activeHalfH: metrics.activeHalfH,
           labelHeight: viewNode.labelHeight,
           descHeight
         });
@@ -401,7 +385,10 @@ export function NodeLayer({
             data-node-id={viewNode.id}
             data-core-icon={coreIcon?.id}
             data-icon-glyph={coreIcon?.glyph}
+            data-connect-target={isConnectorTarget ? 'true' : undefined}
+            className="fossflow-animated-transform"
             style={{
+              transform: `translate(${c.x}px, ${c.y}px)`,
               cursor: isConnectorMode ? 'crosshair' : isSelectMode ? 'pointer' : undefined,
               pointerEvents: allowPointerEvents ? 'auto' : 'none'
             }}
@@ -426,279 +413,222 @@ export function NodeLayer({
               onNodeContextMenu(viewNode, event);
             }}
           >
-            {/* Subtle hover glow ring */}
-            {isHovered && !isSelected && !isConnectorSource && !isConnectorTarget && (
-              <polygon
-                points={ringPoints}
-                fill="var(--accent-soft)"
-                fillOpacity={0.5}
-                stroke="var(--accent)"
-                strokeOpacity={0.6}
-                strokeWidth={1.5}
-                strokeLinejoin="round"
-                pointerEvents="none"
-              />
-            )}
+            <g className={isRecent ? 'fossflow-node-enter' : undefined}>
+              {/* Subtle hover glow ring */}
+              {isHovered && !isSelected && !isConnectorSource && !isConnectorTarget && (
+                <polygon
+                  points={ringPoints}
+                  fill="var(--accent-soft)"
+                  fillOpacity={0.5}
+                  stroke="var(--accent)"
+                  strokeOpacity={0.6}
+                  strokeWidth={1.5}
+                  strokeLinejoin="round"
+                  pointerEvents="none"
+                />
+              )}
 
-            {/* Bright selection diamond ring */}
-            {isSelected && (
-              <polygon
-                points={ringPoints}
-                fill="var(--accent-soft)"
-                stroke="var(--accent)"
-                strokeWidth={2.25}
-                strokeLinejoin="round"
-                pointerEvents="none"
-              />
-            )}
+              {/* Subtle candidate ring on other nodes while dragging/picking a connector target */}
+              {isConnectorCandidate && !isConnectorTarget && !isSelected && (
+                <polygon
+                  points={ringPoints}
+                  fill="var(--accent-soft)"
+                  fillOpacity={0.22}
+                  stroke="var(--accent)"
+                  strokeOpacity={0.45}
+                  strokeWidth={1.25}
+                  strokeDasharray="3 3"
+                  strokeLinejoin="round"
+                  pointerEvents="none"
+                  data-connect-candidate="true"
+                />
+              )}
 
-            {/* Active connector source / target lock rings */}
-            {(isConnectorSource || isConnectorTarget) && (
-              <polygon
-                points={ringPoints}
-                fill="var(--accent-soft)"
-                stroke="var(--accent)"
-                strokeWidth={2.5}
-                strokeDasharray={isConnectorTarget ? '4 3' : undefined}
-                strokeLinejoin="round"
-                pointerEvents="none"
-              />
-            )}
+              {/* Bright selection diamond ring */}
+              {isSelected && (
+                <polygon
+                  points={ringPoints}
+                  fill="var(--accent-soft)"
+                  stroke="var(--accent)"
+                  strokeWidth={2.25}
+                  strokeLinejoin="round"
+                  pointerEvents="none"
+                />
+              )}
 
-            {coreIcon && coreIconUrl ? (
-              <image
-                href={coreIconUrl}
-                x={c.x - coreIsoSize / 2}
-                y={c.y - coreIsoSize * 0.72}
-                width={coreIsoSize}
-                height={coreIsoSize}
-                preserveAspectRatio="xMidYMid meet"
+              {/* Active connector source lock ring */}
+              {isConnectorSource && (
+                <polygon
+                  points={ringPoints}
+                  fill="var(--accent-soft)"
+                  stroke="var(--accent)"
+                  strokeWidth={2.5}
+                  strokeLinejoin="round"
+                  pointerEvents="none"
+                />
+              )}
+
+              {/* Energized connect target lock-on ring + outer halo */}
+              {isConnectorTarget && (
+                <g className="fossflow-target-lock" pointerEvents="none">
+                  <polygon
+                    points={outerHaloPoints}
+                    fill="none"
+                    stroke="var(--accent)"
+                    strokeOpacity={0.45}
+                    strokeWidth={2}
+                    strokeLinejoin="round"
+                  />
+                  <polygon
+                    points={ringPoints}
+                    fill="var(--accent)"
+                    fillOpacity={0.22}
+                    stroke="var(--accent)"
+                    strokeWidth={2.75}
+                    strokeLinejoin="round"
+                  />
+                </g>
+              )}
+
+              <NodeIconVisual
+                iconId={iconId}
+                label={label}
+                customIcon={customIcon}
+                tileSize={tileSize}
+                projectFlatIcons={projectFlatIcons}
               />
-            ) : hasValidCustomImage && customIcon ? (
-              isFlatCustomIcon ? (
+
+              {isElevated && (
                 <>
-                  {/* 2.5D extruded isometric token tile with flat 2D logo projected onto top plane */}
-                  <polygon
-                    points={leftFace}
-                    fill="#cbd5e1"
-                    stroke="#64748b"
-                    strokeWidth={1.1}
-                    strokeLinejoin="round"
-                  />
-                  <polygon
-                    points={rightFace}
-                    fill="#94a3b8"
-                    stroke="#64748b"
-                    strokeWidth={1.1}
-                    strokeLinejoin="round"
-                  />
-                  <polygon
-                    points={topFace}
-                    fill="#f8fafc"
-                    stroke="#64748b"
-                    strokeWidth={1.1}
-                    strokeLinejoin="round"
-                  />
-                  <g
-                    transform={`translate(${c.x}, ${c.y - plinthH}) matrix(0.5, 0.25, -0.5, 0.25, 0, 0)`}
-                  >
-                    <image
-                      href={customIcon.url.trim()}
-                      x={-flatBadgeSize / 2}
-                      y={-flatBadgeSize / 2}
-                      width={flatBadgeSize}
-                      height={flatBadgeSize}
-                      preserveAspectRatio="xMidYMid meet"
-                    />
-                  </g>
-                </>
-              ) : (
-                <>
-                  {/* True 3D isometric artwork anchored directly on a subtle ground shadow */}
-                  <polygon
-                    points={shadowPoints}
-                    fill="#0f172a"
-                    fillOpacity={0.14}
+                  <line
+                    data-label-stem="true"
+                    x1={0}
+                    y1={stemBaseY}
+                    x2={0}
+                    y2={stemTopY}
+                    stroke="var(--text-muted)"
+                    strokeOpacity={0.65}
+                    strokeWidth={2}
+                    strokeLinecap="round"
+                    strokeDasharray="0 5.5"
                     pointerEvents="none"
                   />
-                  <image
-                    href={customIcon.url.trim()}
-                    x={c.x - customIsoSize / 2}
-                    y={c.y - customIsoSize * 0.72}
-                    width={customIsoSize}
-                    height={customIsoSize}
-                    preserveAspectRatio="xMidYMid meet"
+                  <circle
+                    cx={0}
+                    cy={stemBaseY}
+                    r={2.2}
+                    fill="var(--text-muted)"
+                    fillOpacity={0.7}
+                    pointerEvents="none"
                   />
                 </>
-              )
-            ) : (
-              <>
-                {/* Fallback 3D shaded isometric block */}
-                <polygon
-                  points={leftFace}
-                  fill={leftFill}
-                  stroke={strokeColor}
-                  strokeWidth={1.2}
-                  strokeLinejoin="round"
-                />
-                <polygon
-                  points={rightFace}
-                  fill={rightFill}
-                  stroke={strokeColor}
-                  strokeWidth={1.2}
-                  strokeLinejoin="round"
-                />
-                <polygon
-                  points={topFace}
-                  fill={topFill}
-                  stroke={strokeColor}
-                  strokeWidth={1.2}
-                  strokeLinejoin="round"
+              )}
+
+              {/* Label pill strictly disables pointer events so labels never block clicks on adjacent nodes. */}
+              <g pointerEvents="none" style={{ pointerEvents: 'none' }}>
+                <rect
+                  x={-pillWidth / 2}
+                  y={labelY - 11}
+                  width={pillWidth}
+                  height={18}
+                  rx={4}
+                  fill="var(--surface-elevated)"
+                  fillOpacity={0.94}
+                  stroke={
+                    isSelected || isConnectorTarget ? 'var(--accent)' : 'var(--border-strong)'
+                  }
+                  strokeWidth={1}
+                  pointerEvents="none"
                 />
                 <text
-                  x={c.x}
-                  y={c.y - extrudeH + 3.5}
+                  x={0}
+                  y={labelY + 2}
                   textAnchor="middle"
-                  fontSize={Math.max(9.5, tileSize * 0.11)}
-                  fontWeight={700}
-                  letterSpacing="0.04em"
-                  fill="#ffffff"
+                  fontSize={11}
+                  fontWeight={600}
+                  fill="var(--text-primary)"
                   pointerEvents="none"
                   style={{ userSelect: 'none' }}
                 >
-                  {glyph}
+                  {label}
                 </text>
-              </>
-            )}
+                {descLines.length > 0 && (
+                  <g className="fossflow-node-description" pointerEvents="none">
+                    <rect
+                      x={-descWidth / 2}
+                      y={descTop}
+                      width={descWidth}
+                      height={descHeight}
+                      rx={4}
+                      fill="var(--surface-elevated)"
+                      fillOpacity={0.86}
+                      stroke="var(--border-subtle)"
+                      strokeWidth={0.8}
+                      pointerEvents="none"
+                    />
+                    {descLines[0] && (
+                      <text
+                        x={0}
+                        y={descTop + 11.5}
+                        textAnchor="middle"
+                        fontSize={9.5}
+                        fontWeight={400}
+                        fill="var(--text-secondary)"
+                        pointerEvents="none"
+                        style={{ userSelect: 'none' }}
+                      >
+                        {descLines[0]}
+                      </text>
+                    )}
+                    {descLines[1] && (
+                      <text
+                        x={0}
+                        y={descTop + 11.5 + descLineHeight}
+                        textAnchor="middle"
+                        fontSize={9.5}
+                        fontWeight={400}
+                        fill="var(--text-secondary)"
+                        pointerEvents="none"
+                        style={{ userSelect: 'none' }}
+                      >
+                        {descLines[1]}
+                      </text>
+                    )}
+                  </g>
+                )}
+              </g>
 
-            {isElevated && (
-              <>
-                <line
-                  data-label-stem="true"
-                  x1={c.x}
-                  y1={stemBaseY}
-                  x2={c.x}
-                  y2={stemTopY}
-                  stroke="var(--text-muted)"
-                  strokeOpacity={0.65}
-                  strokeWidth={2}
-                  strokeLinecap="round"
-                  strokeDasharray="0 5.5"
-                  pointerEvents="none"
-                />
-                <circle
-                  cx={c.x}
-                  cy={stemBaseY}
-                  r={2.2}
-                  fill="var(--text-muted)"
-                  fillOpacity={0.7}
-                  pointerEvents="none"
-                />
-              </>
-            )}
-
-            {/* Label pill strictly disables pointer events so labels never block clicks on adjacent nodes. */}
-            <g pointerEvents="none" style={{ pointerEvents: 'none' }}>
-              <rect
-                x={c.x - pillWidth / 2}
-                y={labelY - 11}
-                width={pillWidth}
-                height={18}
-                rx={4}
-                fill="var(--surface-elevated)"
-                fillOpacity={0.94}
-                stroke={isSelected ? 'var(--accent)' : 'var(--border-strong)'}
-                strokeWidth={1}
-                pointerEvents="none"
-              />
-              <text
-                x={c.x}
-                y={labelY + 2}
-                textAnchor="middle"
-                fontSize={11}
-                fontWeight={600}
-                fill="var(--text-primary)"
-                pointerEvents="none"
-                style={{ userSelect: 'none' }}
-              >
-                {label}
-              </text>
-              {descLines.length > 0 && (
-                <g className="fossflow-node-description" pointerEvents="none">
-                  <rect
-                    x={c.x - descWidth / 2}
-                    y={descTop}
-                    width={descWidth}
-                    height={descHeight}
-                    rx={4}
+              {showQuickConnect && (
+                <g
+                  aria-label={`Connect from ${label}`}
+                  data-testid={`quick-connect-handle-${viewNode.id}`}
+                  transform={`translate(${ringHalfW * 0.88}, ${-ringHalfH * 0.56})`}
+                  style={{ cursor: 'crosshair', pointerEvents: 'auto' }}
+                  onPointerDown={(event) => {
+                    if (event.button !== 0) return;
+                    event.stopPropagation();
+                    event.preventDefault();
+                    onStartQuickConnect?.(viewNode, event);
+                  }}
+                >
+                  <circle
+                    cx={0}
+                    cy={0}
+                    r={8.5}
                     fill="var(--surface-elevated)"
-                    fillOpacity={0.86}
-                    stroke="var(--border-subtle)"
-                    strokeWidth={0.8}
+                    stroke="var(--accent)"
+                    strokeWidth={1.75}
+                  />
+                  <path
+                    d="M -3.5 0 L 3.5 0 M 0 -3.5 L 0 3.5"
+                    stroke="var(--accent)"
+                    strokeWidth={1.75}
+                    strokeLinecap="round"
                     pointerEvents="none"
                   />
-                  {descLines[0] && (
-                    <text
-                      x={c.x}
-                      y={descTop + 11.5}
-                      textAnchor="middle"
-                      fontSize={9.5}
-                      fontWeight={400}
-                      fill="var(--text-secondary)"
-                      pointerEvents="none"
-                      style={{ userSelect: 'none' }}
-                    >
-                      {descLines[0]}
-                    </text>
-                  )}
-                  {descLines[1] && (
-                    <text
-                      x={c.x}
-                      y={descTop + 11.5 + descLineHeight}
-                      textAnchor="middle"
-                      fontSize={9.5}
-                      fontWeight={400}
-                      fill="var(--text-secondary)"
-                      pointerEvents="none"
-                      style={{ userSelect: 'none' }}
-                    >
-                      {descLines[1]}
-                    </text>
-                  )}
                 </g>
               )}
             </g>
-
-            {showQuickConnect && (
-              <g
-                aria-label={`Connect from ${label}`}
-                data-testid={`quick-connect-handle-${viewNode.id}`}
-                transform={`translate(${c.x + ringHalfW * 0.88}, ${c.y - ringHalfH * 0.56})`}
-                style={{ cursor: 'crosshair', pointerEvents: 'auto' }}
-                onPointerDown={(event) => {
-                  if (event.button !== 0) return;
-                  event.stopPropagation();
-                  event.preventDefault();
-                  onStartQuickConnect?.(viewNode, event);
-                }}
-              >
-                <circle
-                  cx={0}
-                  cy={0}
-                  r={8.5}
-                  fill="var(--surface-elevated)"
-                  stroke="var(--accent)"
-                  strokeWidth={1.75}
-                />
-                <path
-                  d="M -3.5 0 L 3.5 0 M 0 -3.5 L 0 3.5"
-                  stroke="var(--accent)"
-                  strokeWidth={1.75}
-                  strokeLinecap="round"
-                  pointerEvents="none"
-                />
-              </g>
-            )}
           </g>
         );
       })}

@@ -39,6 +39,10 @@ export interface ZoneLayerProps {
   onZoneDoubleClick?: (zone: Zone, event: React.MouseEvent<SVGPolygonElement>) => void;
   /** Invoked on right-click (`contextmenu`) on a zone. */
   onZoneContextMenu?: (zone: Zone, event: React.MouseEvent<SVGPolygonElement>) => void;
+  /** Zone IDs currently hovered as drop targets during icon placement or node dragging. */
+  dropTargetZoneIds?: ReadonlySet<string>;
+  /** Invoked when a zone drag or resize commits on new bounds to trigger a snap pulse. */
+  onZoneLand?: (from: Coords, to: Coords, color?: string) => void;
   /** Full horizontal width of one isometric tile in world pixels. */
   tileSize?: number;
 }
@@ -90,6 +94,8 @@ export function ZoneLayer({
   isSpacePanning,
   onZoneDoubleClick,
   onZoneContextMenu,
+  dropTargetZoneIds,
+  onZoneLand,
   tileSize = DEFAULT_TILE_SIZE
 }: ZoneLayerProps) {
   const resizeRef = useRef<ActiveZoneResize | null>(null);
@@ -244,6 +250,14 @@ export function ZoneLayer({
       dragRef.current = null;
       if (active?.didMove) {
         useEditorStore.getState().commitTransaction();
+        onZoneLand?.(
+          {
+            x: active.initialFrom.x + active.lastDeltaX,
+            y: active.initialFrom.y + active.lastDeltaY
+          },
+          { x: active.initialTo.x + active.lastDeltaX, y: active.initialTo.y + active.lastDeltaY },
+          resolveDiagramColor(active.color, colorMap, DEFAULT_ZONE_COLOR)
+        );
       }
     };
 
@@ -321,8 +335,14 @@ export function ZoneLayer({
       window.removeEventListener('pointercancel', finishResize);
       cleanupRef.current = null;
       if (resizeRef.current) {
+        const finished = resizeRef.current;
         resizeRef.current = null;
         useEditorStore.getState().commitTransaction();
+        onZoneLand?.(
+          finished.lastFrom,
+          finished.lastTo,
+          resolveDiagramColor(finished.color, colorMap, DEFAULT_ZONE_COLOR)
+        );
       }
     };
 
@@ -337,48 +357,66 @@ export function ZoneLayer({
       {zones.map((zone) => {
         const { from, to } = normalizeBounds(zone.from, zone.to);
         const corners = getIsoDiamondPoints(from, to, tileSize);
-        const [topVertex, rightVertex, bottomVertex, leftVertex] = corners;
+        const [topVertex] = corners;
+        const localCorners = corners.map((corner) => ({
+          x: corner.x - topVertex.x,
+          y: corner.y - topVertex.y
+        }));
+        const [localTop, localRight, localBottom, localLeft] = localCorners as [
+          ScreenPoint,
+          ScreenPoint,
+          ScreenPoint,
+          ScreenPoint
+        ];
         const zoneColor = resolveDiagramColor(zone.color, colorMap, DEFAULT_ZONE_COLOR);
         const isSelected = selectedSet.has(zone.id);
+        const isDropTarget = Boolean(dropTargetZoneIds?.has(zone.id));
         const showResizeHandles = canInteract && isSelected && selectedZoneIds.length === 1;
 
         const handles: CornerHandleSpec[] = [
           {
             key: 'from',
-            point: topVertex,
+            point: localTop,
             fixedCorner: { x: to.x, y: to.y },
             cursor: 'ns-resize'
           },
           {
             key: 'topRight',
-            point: rightVertex,
+            point: localRight,
             fixedCorner: { x: from.x, y: to.y },
             cursor: 'ew-resize'
           },
           {
             key: 'to',
-            point: bottomVertex,
+            point: localBottom,
             fixedCorner: { x: from.x, y: from.y },
             cursor: 'ns-resize'
           },
           {
             key: 'bottomLeft',
-            point: leftVertex,
+            point: localLeft,
             fixedCorner: { x: to.x, y: from.y },
             cursor: 'ew-resize'
           }
         ];
 
         return (
-          <g key={zone.id} data-zone-id={zone.id}>
+          <g
+            key={zone.id}
+            data-zone-id={zone.id}
+            data-drop-target={isDropTarget ? 'true' : undefined}
+            className="fossflow-animated-transform"
+            style={{ transform: `translate(${topVertex.x}px, ${topVertex.y}px)` }}
+          >
             {/* biome-ignore lint/a11y/noStaticElementInteractions: SVG zone primitive relies on canvas application keyboard navigation and pointer/context gestures. */}
             <polygon
-              points={formatSvgPoints(corners)}
-              fill={zoneColor}
-              fillOpacity={isSelected ? 0.2 : 0.12}
-              stroke={isSelected ? 'var(--accent)' : zoneColor}
-              strokeWidth={isSelected ? 2.5 : 1.75}
+              points={formatSvgPoints(localCorners)}
+              fill={isDropTarget ? 'var(--accent)' : zoneColor}
+              fillOpacity={isDropTarget ? 0.22 : isSelected ? 0.2 : 0.12}
+              stroke={isDropTarget || isSelected ? 'var(--accent)' : zoneColor}
+              strokeWidth={isDropTarget ? 2.75 : isSelected ? 2.5 : 1.75}
               strokeLinejoin="round"
+              className={isDropTarget ? 'fossflow-drop-zone-pulse' : undefined}
               data-zone-id={zone.id}
               style={{
                 cursor: canInteract ? 'grab' : undefined,
@@ -402,17 +440,14 @@ export function ZoneLayer({
             />
 
             {zone.label && zone.label.trim().length > 0 && (
-              <g
-                transform={`matrix(0.86, 0.43, -0.86, 0.43, ${topVertex.x}, ${topVertex.y + 10})`}
-                pointerEvents="none"
-              >
+              <g transform="matrix(0.86, 0.43, -0.86, 0.43, 0, 10)" pointerEvents="none">
                 <text
                   x={12}
                   y={10}
                   fontSize={12}
                   fontWeight={700}
                   letterSpacing="0.04em"
-                  fill={isSelected ? 'var(--accent)' : zoneColor}
+                  fill={isDropTarget || isSelected ? 'var(--accent)' : zoneColor}
                   style={{ userSelect: 'none' }}
                 >
                   {zone.label}
