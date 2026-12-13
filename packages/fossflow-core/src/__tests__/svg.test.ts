@@ -3,7 +3,13 @@ import { getCoreIconDataUrl, getCoreIconSvg } from '../catalog/coreIconSvgs.js';
 import { CORE_ICONS } from '../catalog/defaultIcons.js';
 import { applyCommands } from '../commands.js';
 import { createEmptyDiagram } from '../schema/diagram.js';
-import { computeNodeLabelLayout, exportDiagramToSvg, formatNodeDescriptionLines } from '../svg.js';
+import {
+  computeNodeLabelLayout,
+  exportDiagramToSvg,
+  formatNodeDescriptionLines,
+  getPolylinePointAt,
+  resolveEffectiveIconScale
+} from '../svg.js';
 
 describe('exportDiagramToSvg', () => {
   it('renders an empty diagram into valid deterministic SVG', () => {
@@ -301,5 +307,94 @@ describe('exportDiagramToSvg', () => {
     const renderedLabelTextY = Number(labelTextMatch?.[1]);
     expect(renderedLabelTextY).toBeLessThan(0);
     expect(renderedLabelTextY).toBeGreaterThan(elevatedMinY);
+  });
+
+  it('positions connector labels via labelPosition (0..1) and scales node icons via ViewNode.iconScale and CustomIcon.scale', () => {
+    // Arc-length interpolation helper checks
+    const lShape = [
+      { x: 0, y: 0 },
+      { x: 100, y: 0 },
+      { x: 100, y: 100 }
+    ];
+    expect(getPolylinePointAt(lShape, 0)).toEqual({ x: 0, y: 0 });
+    expect(getPolylinePointAt(lShape, 0.25)).toEqual({ x: 50, y: 0 });
+    expect(getPolylinePointAt(lShape, 0.5)).toEqual({ x: 100, y: 0 });
+    expect(getPolylinePointAt(lShape, 0.75)).toEqual({ x: 100, y: 50 });
+    expect(getPolylinePointAt(lShape, 1)).toEqual({ x: 100, y: 100 });
+    expect(getPolylinePointAt(lShape, -5)).toEqual({ x: 0, y: 0 });
+    expect(getPolylinePointAt(lShape, 5)).toEqual({ x: 100, y: 100 });
+
+    // Effective icon scale clamping & multiplication checks
+    expect(resolveEffectiveIconScale(undefined, undefined)).toBe(1);
+    expect(resolveEffectiveIconScale(1.5, 1.2)).toBeCloseTo(1.8, 5);
+    expect(resolveEffectiveIconScale(2, 2)).toBe(2.5);
+    expect(resolveEffectiveIconScale(0.2, 0.5)).toBe(0.4);
+
+    const tinySvgUrl = `data:image/svg+xml;base64,${Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"></svg>').toString('base64')}`;
+
+    const buildDoc = (labelPosition: number, nodeScale: number, customScale: number) =>
+      applyCommands(createEmptyDiagram('Scale & Label Pos'), [
+        {
+          type: 'upsertCustomIcon',
+          icon: {
+            id: 'pack-k8s',
+            name: 'K8s',
+            url: tinySvgUrl,
+            isIsometric: true,
+            collection: 'custom',
+            scale: customScale
+          }
+        },
+        {
+          type: 'upsertNode',
+          id: 'src',
+          name: 'Source',
+          icon: 'core:gateway',
+          tile: { x: 0, y: 0 },
+          iconScale: nodeScale
+        },
+        {
+          type: 'upsertNode',
+          id: 'dst',
+          name: 'Cluster',
+          icon: 'pack-k8s',
+          tile: { x: 4, y: 0 }
+        },
+        {
+          type: 'connectNodes',
+          id: 'c1',
+          sourceItemId: 'src',
+          targetItemId: 'dst',
+          description: 'gRPC',
+          labelPosition
+        }
+      ]).document;
+
+    const svgEarly = exportDiagramToSvg(buildDoc(0.2, 1.5, 1.25), { showGrid: true });
+    const svgLate = exportDiagramToSvg(buildDoc(0.8, 1, 1), { showGrid: true });
+
+    // Connector label position moves along the connector path
+    const earlyLabelX = Number(/data-label-position="0\.2"><rect x="([^"]+)"/.exec(svgEarly)?.[1]);
+    const lateLabelX = Number(/data-label-position="0\.8"><rect x="([^"]+)"/.exec(svgLate)?.[1]);
+    expect(Number.isFinite(earlyLabelX)).toBe(true);
+    expect(Number.isFinite(lateLabelX)).toBe(true);
+    expect(lateLabelX).toBeGreaterThan(earlyLabelX);
+
+    // Scaled nodes reflect effective iconScale in data attribute and <image> dimensions
+    expect(svgEarly).toContain(
+      'data-node-id="src" data-core-icon="core:gateway" data-icon-glyph="GW" data-icon-scale="1.5"'
+    );
+    expect(svgEarly).toContain('data-node-id="dst" data-icon-scale="1.25"');
+
+    const scaledImgWidth = Number(
+      /data-node-id="src"[^>]*><image[^>]*width="([^"]+)"/.exec(svgEarly)?.[1]
+    );
+    const defaultImgWidth = Number(
+      /data-node-id="src"[^>]*><image[^>]*width="([^"]+)"/.exec(svgLate)?.[1]
+    );
+    expect(scaledImgWidth).toBeCloseTo(defaultImgWidth * 1.5, 1);
+
+    // Viewport-only grid vignette mask must never leak into exported SVGs
+    expect(svgEarly).not.toContain('grid-vignette');
   });
 });

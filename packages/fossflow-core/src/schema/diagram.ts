@@ -6,6 +6,12 @@ export const SCHEMA_VERSION = '2.0' as const;
 /** Safe identifier pattern for diagram IDs and element IDs (prevents path traversal). */
 export const SAFE_ID_REGEX = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/;
 
+/** Minimum allowed icon scale factor on nodes and custom icons. */
+export const MIN_ICON_SCALE = 0.4;
+
+/** Maximum allowed icon scale factor on nodes and custom icons. */
+export const MAX_ICON_SCALE = 2.5;
+
 export const safeIdSchema = z
   .string()
   .regex(
@@ -33,7 +39,8 @@ export const customIconSchema = z.object({
   name: z.string().min(1),
   url: z.string().min(1),
   isIsometric: z.boolean().default(true),
-  collection: z.string().default('custom')
+  collection: z.string().default('custom'),
+  scale: z.number().min(MIN_ICON_SCALE).max(MAX_ICON_SCALE).optional()
 });
 
 export const nodeItemSchema = z.object({
@@ -47,7 +54,8 @@ export const nodeItemSchema = z.object({
 export const viewNodeSchema = z.object({
   id: z.string().min(1),
   tile: coordsSchema,
-  labelHeight: z.number().min(0).max(400).optional()
+  labelHeight: z.number().min(0).max(400).optional(),
+  iconScale: z.number().min(MIN_ICON_SCALE).max(MAX_ICON_SCALE).optional()
 });
 
 export const zoneSchema = z.object({
@@ -83,7 +91,8 @@ export const connectorSchema = z.object({
   width: z.number().positive().max(40).default(10),
   style: connectorStyleSchema.default('SOLID'),
   direction: connectorDirectionSchema.default('FORWARD'),
-  description: z.string().optional()
+  description: z.string().optional(),
+  labelPosition: z.number().min(0).max(1).optional()
 });
 
 export const textBoxSchema = z.object({

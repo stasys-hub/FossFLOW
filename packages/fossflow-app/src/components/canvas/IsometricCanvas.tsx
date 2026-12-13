@@ -6,6 +6,7 @@ import {
   getCoreIcon,
   isTileInsideZone,
   normalizeBounds,
+  resolveEffectiveIconScale,
   type TextBox,
   type ViewNode,
   type Zone
@@ -379,6 +380,10 @@ export function IsometricCanvas() {
       const viewNode = activeView.items.find((vi) => vi.id === nodeId);
       if (!viewNode) return;
       const item = document.items.find((entry) => entry.id === nodeId);
+      const customIcon = item
+        ? document.customIcons.find((icon) => icon.id === item.icon)
+        : undefined;
+      const effectiveScale = resolveEffectiveIconScale(customIcon?.scale, viewNode.iconScale);
       const descLines = settings.showNodeDescriptions
         ? formatNodeDescriptionLines(item?.description)
         : [];
@@ -389,10 +394,11 @@ export function IsometricCanvas() {
         initialValue: item?.name ?? nodeId,
         tile: { x: viewNode.tile.x, y: viewNode.tile.y },
         ...(viewNode.labelHeight !== undefined ? { labelHeight: viewNode.labelHeight } : {}),
+        ...(effectiveScale !== 1 ? { iconScale: effectiveScale } : {}),
         descHeight
       });
     },
-    [activeView, document.items, settings.showNodeDescriptions]
+    [activeView, document.customIcons, document.items, settings.showNodeDescriptions]
   );
 
   const openZoneInlineEdit = useCallback(
@@ -454,7 +460,8 @@ export function IsometricCanvas() {
           ...(item?.description !== undefined ? { description: item.description } : {}),
           ...(item?.tags !== undefined ? { tags: [...item.tags] } : {}),
           tile: viewNode.tile,
-          ...(viewNode.labelHeight !== undefined ? { labelHeight: viewNode.labelHeight } : {})
+          ...(viewNode.labelHeight !== undefined ? { labelHeight: viewNode.labelHeight } : {}),
+          ...(viewNode.iconScale !== undefined ? { iconScale: viewNode.iconScale } : {})
         });
         return;
       }

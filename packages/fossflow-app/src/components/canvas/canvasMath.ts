@@ -519,7 +519,8 @@ export const buildConnectNodesCommand = (
   style: connector.style,
   direction: connector.direction,
   ...(connector.color !== undefined ? { color: connector.color } : {}),
-  ...(connector.description !== undefined ? { description: connector.description } : {})
+  ...(connector.description !== undefined ? { description: connector.description } : {}),
+  ...(connector.labelPosition !== undefined ? { labelPosition: connector.labelPosition } : {})
 });
 
 /**

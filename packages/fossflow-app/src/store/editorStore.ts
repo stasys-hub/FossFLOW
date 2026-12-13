@@ -1024,7 +1024,8 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
           ...(sourceItem?.description !== undefined ? { description: sourceItem.description } : {}),
           ...(sourceItem?.tags !== undefined ? { tags: [...sourceItem.tags] } : {}),
           tile: targetTile,
-          ...(viewNode.labelHeight !== undefined ? { labelHeight: viewNode.labelHeight } : {})
+          ...(viewNode.labelHeight !== undefined ? { labelHeight: viewNode.labelHeight } : {}),
+          ...(viewNode.iconScale !== undefined ? { iconScale: viewNode.iconScale } : {})
         });
       }
 
@@ -1099,7 +1100,8 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
           width: conn.width,
           style: conn.style,
           direction: conn.direction,
-          ...(conn.description !== undefined ? { description: conn.description } : {})
+          ...(conn.description !== undefined ? { description: conn.description } : {}),
+          ...(conn.labelPosition !== undefined ? { labelPosition: conn.labelPosition } : {})
         });
       }
 

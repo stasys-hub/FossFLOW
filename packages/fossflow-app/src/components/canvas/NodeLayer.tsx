@@ -343,7 +343,8 @@ export function NodeLayer({
           customIcon,
           undefined,
           tileSize,
-          projectFlatIcons
+          projectFlatIcons,
+          viewNode.iconScale
         );
 
         const c = isoToScreen(viewNode.tile, tileSize);
@@ -365,7 +366,7 @@ export function NodeLayer({
         const descHeight = descLines.length > 0 ? descLines.length * descLineHeight + 6 : 0;
         const labelLayout = computeNodeLabelLayout({
           centerY: 0,
-          activeHalfH: metrics.activeHalfH,
+          activeHalfH: metrics.labelAnchorHalfH,
           labelHeight: viewNode.labelHeight,
           descHeight
         });
@@ -385,6 +386,11 @@ export function NodeLayer({
             data-node-id={viewNode.id}
             data-core-icon={coreIcon?.id}
             data-icon-glyph={coreIcon?.glyph}
+            data-icon-scale={
+              metrics.effectiveScale !== 1
+                ? String(Number(metrics.effectiveScale.toFixed(2)))
+                : undefined
+            }
             data-connect-target={isConnectorTarget ? 'true' : undefined}
             className="fossflow-animated-transform"
             style={{
@@ -494,6 +500,7 @@ export function NodeLayer({
                 iconId={iconId}
                 label={label}
                 customIcon={customIcon}
+                nodeIconScale={viewNode.iconScale}
                 tileSize={tileSize}
                 projectFlatIcons={projectFlatIcons}
               />

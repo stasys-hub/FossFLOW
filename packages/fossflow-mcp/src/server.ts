@@ -11,6 +11,8 @@ import {
   type DiagramDocument,
   type DiagramRecord,
   exportDiagramToSvg,
+  MAX_ICON_SCALE,
+  MIN_ICON_SCALE,
   placeInZone,
   placeRelativeTo,
   STARTER_TEMPLATES,
@@ -56,7 +58,8 @@ const commandInputSchema = z.discriminatedUnion('type', [
     description: z.string().optional(),
     tags: z.array(z.string()).optional(),
     tile: coordsInputSchema,
-    labelHeight: z.number().min(0).max(400).optional()
+    labelHeight: z.number().min(0).max(400).optional(),
+    iconScale: z.number().min(MIN_ICON_SCALE).max(MAX_ICON_SCALE).optional()
   }),
   z.object({
     type: z.literal('moveNodes'),
@@ -90,7 +93,8 @@ const commandInputSchema = z.discriminatedUnion('type', [
     width: z.number().positive().max(40).optional(),
     style: z.enum(['SOLID', 'DASHED', 'DOTTED']).optional(),
     direction: z.enum(['FORWARD', 'BACKWARD', 'BIDIRECTIONAL', 'NONE']).optional(),
-    description: z.string().optional()
+    description: z.string().optional(),
+    labelPosition: z.number().min(0).max(1).optional()
   }),
   z.object({
     type: z.literal('upsertTextBox'),
@@ -587,6 +591,7 @@ export const createFossflowMcpServer = (options: CreateFossflowMcpServerOptions)
         description: z.string().optional(),
         tags: z.array(z.string()).optional(),
         labelHeight: z.number().min(0).max(400).optional(),
+        iconScale: z.number().min(MIN_ICON_SCALE).max(MAX_ICON_SCALE).optional(),
         tile: coordsInputSchema.optional(),
         zoneId: z.string().min(1).optional(),
         relativeTo: relativePlacementSchema.optional()
@@ -604,6 +609,7 @@ export const createFossflowMcpServer = (options: CreateFossflowMcpServerOptions)
         ...(args.description !== undefined ? { description: args.description } : {}),
         ...(args.tags !== undefined ? { tags: args.tags } : {}),
         ...(args.labelHeight !== undefined ? { labelHeight: args.labelHeight } : {}),
+        ...(args.iconScale !== undefined ? { iconScale: args.iconScale } : {}),
         tile
       });
       const saved = await backend.saveDiagram(record.id, document);
@@ -632,7 +638,8 @@ export const createFossflowMcpServer = (options: CreateFossflowMcpServerOptions)
         width: z.number().positive().max(40).optional(),
         style: z.enum(['SOLID', 'DASHED', 'DOTTED']).optional(),
         direction: z.enum(['FORWARD', 'BACKWARD', 'BIDIRECTIONAL', 'NONE']).optional(),
-        description: z.string().optional()
+        description: z.string().optional(),
+        labelPosition: z.number().min(0).max(1).optional()
       }
     },
     async (args) => {
@@ -648,7 +655,8 @@ export const createFossflowMcpServer = (options: CreateFossflowMcpServerOptions)
         ...(args.width !== undefined ? { width: args.width } : {}),
         ...(args.style !== undefined ? { style: args.style } : {}),
         ...(args.direction !== undefined ? { direction: args.direction } : {}),
-        ...(args.description !== undefined ? { description: args.description } : {})
+        ...(args.description !== undefined ? { description: args.description } : {}),
+        ...(args.labelPosition !== undefined ? { labelPosition: args.labelPosition } : {})
       });
       const saved = await backend.saveDiagram(record.id, document);
       return jsonToolResult({
@@ -941,7 +949,8 @@ export const createFossflowMcpServer = (options: CreateFossflowMcpServerOptions)
         id: safeIdSchema,
         name: z.string().min(1).max(120),
         svg: z.string().min(1).max(150_000),
-        isIsometric: z.boolean().optional()
+        isIsometric: z.boolean().optional(),
+        scale: z.number().min(MIN_ICON_SCALE).max(MAX_ICON_SCALE).optional()
       }
     },
     async (args) => {
@@ -955,7 +964,8 @@ export const createFossflowMcpServer = (options: CreateFossflowMcpServerOptions)
           name: args.name,
           url: dataUrl,
           isIsometric,
-          collection: 'custom'
+          collection: 'custom',
+          ...(args.scale !== undefined ? { scale: args.scale } : {})
         }
       });
       const saved = await backend.saveDiagram(record.id, document);

@@ -15,10 +15,14 @@ export interface CanvasGridProps {
 }
 
 const GRID_PATTERN_ID = 'fossflow-iso-grid-pattern';
+const GRID_VIGNETTE_GRADIENT_ID = 'fossflow-grid-vignette-gradient';
+const GRID_VIGNETTE_MASK_ID = 'fossflow-grid-vignette-mask';
 
 /**
  * Renders an infinite, hardware-crisp isometric SVG `<pattern>` grid synchronized synchronously
  * with the viewport transform (`panX`, `panY`, `zoom`) and light/dark CSS variables.
+ * Applies a subtle radial vignette mask so the grid gently washes out toward the screen corners
+ * without affecting canvas elements or exported images.
  */
 export function CanvasGrid({
   canvasWidth,
@@ -62,6 +66,22 @@ export function CanvasGrid({
           <circle cx={tileSize} cy={halfH} r={dotRadius} fill="var(--border-strong)" />
           <circle cx={halfW} cy={patternHeight} r={dotRadius} fill="var(--border-strong)" />
         </pattern>
+        <radialGradient id={GRID_VIGNETTE_GRADIENT_ID} cx="50%" cy="50%" r="58%" fx="50%" fy="50%">
+          <stop offset="0%" stopColor="#ffffff" stopOpacity={1} />
+          <stop offset="35%" stopColor="#ffffff" stopOpacity={0.85} />
+          <stop offset="65%" stopColor="#ffffff" stopOpacity={0.34} />
+          <stop offset="88%" stopColor="#ffffff" stopOpacity={0.1} />
+          <stop offset="100%" stopColor="#ffffff" stopOpacity={0.05} />
+        </radialGradient>
+        <mask id={GRID_VIGNETTE_MASK_ID} data-grid-vignette="true">
+          <rect
+            x={0}
+            y={0}
+            width={canvasWidth}
+            height={canvasHeight}
+            fill={`url(#${GRID_VIGNETTE_GRADIENT_ID})`}
+          />
+        </mask>
       </defs>
       <rect
         x={0}
@@ -69,6 +89,8 @@ export function CanvasGrid({
         width={canvasWidth}
         height={canvasHeight}
         fill={`url(#${GRID_PATTERN_ID})`}
+        mask={`url(#${GRID_VIGNETTE_MASK_ID})`}
+        data-canvas-grid="true"
         pointerEvents="none"
       />
     </>

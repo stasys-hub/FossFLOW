@@ -2,7 +2,8 @@ import {
   type CustomIcon,
   DEFAULT_TILE_SIZE,
   getCoreIcon,
-  getCoreIconDataUrl
+  getCoreIconDataUrl,
+  resolveEffectiveIconScale
 } from '@fossflow/core';
 import type { IconCatalogEntry } from '@/types/editor';
 import { formatSvgPoints, shadeHexColor } from './canvasMath';
@@ -16,6 +17,8 @@ export interface NodeIconVisualProps {
   customIcon?: CustomIcon | undefined;
   /** Catalog icon metadata (used for pack icons not yet embedded into the document). */
   catalogIcon?: IconCatalogEntry | undefined;
+  /** Optional per-node icon scale multiplier (`ViewNode.iconScale`). */
+  nodeIconScale?: number | undefined;
   /** Full horizontal width of one isometric tile in world pixels. */
   tileSize?: number;
   /** When true (default), flat 2D icons (`isIsometric: false`) render on an isometric plinth. */
@@ -27,6 +30,10 @@ export interface NodeVisualMetrics {
   activeHalfW: number;
   /** Half-height of the active isometric block or plinth footprint. */
   activeHalfH: number;
+  /** Vertical half-extent used to anchor labels cleanly below scaled icons. */
+  labelAnchorHalfH: number;
+  /** Combined effective scale factor clamped to `[MIN_ICON_SCALE, MAX_ICON_SCALE]`. */
+  effectiveScale: number;
   /** Accent hex color for rings, fallback blocks, and ghost highlights. */
   accentColor: string;
   /** Whether the icon renders as a flat 2D logo projected onto a 2.5D plinth. */
@@ -43,22 +50,25 @@ const deriveFallbackGlyph = (name: string): string => {
 };
 
 /**
- * Computes geometry metrics and accent styling for a node icon so callers (such as
- * `NodeLayer` label positioning and `PlacementGhost`) stay aligned with `NodeIconVisual`.
+ * Computes geometry metrics, effective scale, and accent styling for a node icon so callers
+ * (such as `NodeLayer` label positioning and `PlacementGhost`) stay aligned with `NodeIconVisual`
+ * and `exportDiagramToSvg`.
  *
  * @param iconId - Icon identifier (`core:*`, custom, or pack ID).
  * @param customIcon - Optional matching `CustomIcon` from the diagram document.
  * @param catalogIcon - Optional matching `IconCatalogEntry` from the active catalog.
  * @param tileSize - Full horizontal tile width in world pixels.
  * @param projectFlatIcons - Whether flat 2D icons are projected onto a 2.5D isometric plinth.
- * @returns Footprint half-extents, accent color, and flat-projection flag.
+ * @param nodeIconScale - Optional per-node icon scale multiplier (`ViewNode.iconScale`).
+ * @returns Footprint half-extents, label anchor half-height, effective scale, accent color, and flat-projection flag.
  */
 export const computeNodeVisualMetrics = (
   iconId: string,
   customIcon: CustomIcon | undefined,
   catalogIcon: IconCatalogEntry | undefined,
   tileSize: number = DEFAULT_TILE_SIZE,
-  projectFlatIcons = true
+  projectFlatIcons = true,
+  nodeIconScale?: number
 ): NodeVisualMetrics => {
   const coreIcon = getCoreIcon(iconId);
   const resolvedUrl = coreIcon ? undefined : (customIcon?.url ?? catalogIcon?.url)?.trim();
@@ -66,13 +76,24 @@ export const computeNodeVisualMetrics = (
   const resolvedIsIsometric = customIcon?.isIsometric ?? catalogIcon?.isIsometric;
   const isFlatCustomIcon = projectFlatIcons && hasValidCustomImage && resolvedIsIsometric === false;
 
+  const effectiveScale = resolveEffectiveIconScale(customIcon?.scale, nodeIconScale);
   const halfW = tileSize / 2;
   const halfH = tileSize / 4;
-  const activeHalfW = isFlatCustomIcon ? halfW * 0.72 : halfW * 0.62;
-  const activeHalfH = isFlatCustomIcon ? halfH * 0.72 : halfH * 0.62;
+  const baseHalfW = isFlatCustomIcon ? halfW * 0.72 : halfW * 0.62;
+  const baseHalfH = isFlatCustomIcon ? halfH * 0.72 : halfH * 0.62;
+  const activeHalfW = baseHalfW * effectiveScale;
+  const activeHalfH = baseHalfH * effectiveScale;
+  const labelAnchorHalfH = Math.max(baseHalfH * 0.85, activeHalfH);
   const accentColor = coreIcon?.accentColor ?? catalogIcon?.accentColor ?? DEFAULT_NODE_ACCENT;
 
-  return { activeHalfW, activeHalfH, accentColor, isFlatCustomIcon };
+  return {
+    activeHalfW,
+    activeHalfH,
+    labelAnchorHalfH,
+    effectiveScale,
+    accentColor,
+    isFlatCustomIcon
+  };
 };
 
 /**
@@ -85,6 +106,7 @@ export function NodeIconVisual({
   label,
   customIcon,
   catalogIcon,
+  nodeIconScale,
   tileSize = DEFAULT_TILE_SIZE,
   projectFlatIcons = true
 }: NodeIconVisualProps) {
@@ -95,6 +117,7 @@ export function NodeIconVisual({
   const resolvedIsIsometric = customIcon?.isIsometric ?? catalogIcon?.isIsometric;
   const isFlatCustomIcon = projectFlatIcons && hasValidCustomImage && resolvedIsIsometric === false;
 
+  const iconScale = resolveEffectiveIconScale(customIcon?.scale, nodeIconScale);
   const accentColor = coreIcon?.accentColor ?? catalogIcon?.accentColor ?? DEFAULT_NODE_ACCENT;
   const topFill = accentColor;
   const leftFill = shadeHexColor(accentColor, 0.82);
@@ -103,12 +126,12 @@ export function NodeIconVisual({
 
   const halfW = tileSize / 2;
   const halfH = tileSize / 4;
-  const blockHalfW = halfW * 0.62;
-  const blockHalfH = halfH * 0.62;
-  const tileHalfW = halfW * 0.72;
-  const tileHalfH = halfH * 0.72;
-  const extrudeH = tileSize * 0.34;
-  const plinthH = tileSize * 0.14;
+  const blockHalfW = halfW * 0.62 * iconScale;
+  const blockHalfH = halfH * 0.62 * iconScale;
+  const tileHalfW = halfW * 0.72 * iconScale;
+  const tileHalfH = halfH * 0.72 * iconScale;
+  const extrudeH = tileSize * 0.34 * iconScale;
+  const plinthH = tileSize * 0.14 * iconScale;
 
   const activeHalfW = isFlatCustomIcon ? tileHalfW : blockHalfW;
   const activeHalfH = isFlatCustomIcon ? tileHalfH : blockHalfH;
@@ -135,8 +158,8 @@ export function NodeIconVisual({
 
   const glyph =
     coreIcon?.glyph ?? catalogIcon?.glyph ?? deriveFallbackGlyph(customIcon?.name ?? label);
-  const coreIsoSize = tileSize * 0.86;
-  const customIsoSize = tileSize * 0.74;
+  const coreIsoSize = tileSize * 0.86 * iconScale;
+  const customIsoSize = tileSize * 0.74 * iconScale;
   const flatBadgeSize = tileHalfW * 1.24;
 
   if (coreIcon && coreIconUrl) {
@@ -233,7 +256,7 @@ export function NodeIconVisual({
         x={0}
         y={-extrudeH + 3.5}
         textAnchor="middle"
-        fontSize={Math.max(9.5, tileSize * 0.11)}
+        fontSize={Math.max(8, tileSize * 0.11 * iconScale)}
         fontWeight={700}
         letterSpacing="0.04em"
         fill="#ffffff"

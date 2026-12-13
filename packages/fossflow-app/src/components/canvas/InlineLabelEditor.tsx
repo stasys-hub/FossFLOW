@@ -18,6 +18,7 @@ export type InlineEditTarget =
       initialValue: string;
       tile: Coords;
       labelHeight?: number;
+      iconScale?: number;
       descHeight?: number;
     }
   | {
@@ -94,7 +95,9 @@ export function InlineLabelEditor({
     let worldPt: { x: number; y: number };
     if (target.kind === 'node') {
       const center = tileToWorld(target.tile, tileSize);
-      const activeHalfH = halfH * 0.62;
+      const baseHalfH = halfH * 0.62;
+      const scale = target.iconScale ?? 1;
+      const activeHalfH = Math.max(baseHalfH * 0.85, baseHalfH * scale);
       const { labelY } = computeNodeLabelLayout({
         centerY: center.y,
         activeHalfH,

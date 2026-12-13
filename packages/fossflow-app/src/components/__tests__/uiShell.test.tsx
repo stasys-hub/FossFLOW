@@ -345,6 +345,125 @@ describe('Wave 3 UI Shell', () => {
       expect(screen.getByText('Auto-routed')).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Reset Path' })).not.toBeInTheDocument();
     });
+
+    it('adjusts connector labelPosition via slider and resets back to Center', () => {
+      act(() => {
+        const store = useEditorStore.getState();
+        store.executeCommand({
+          type: 'connectNodes',
+          viewId: 'main',
+          id: 'conn-gw-db',
+          sourceItemId: 'gw',
+          targetItemId: 'db',
+          description: 'SQL'
+        });
+        store.setSelection({
+          nodeIds: [],
+          zoneIds: [],
+          connectorIds: ['conn-gw-db'],
+          textBoxIds: []
+        });
+      });
+
+      render(<RightInspector />);
+      const slider = screen.getByRole('slider', { name: 'Connector label position' });
+      expect(slider).toHaveValue('50');
+      expect(screen.getByText('Center')).toBeInTheDocument();
+
+      fireEvent.pointerDown(slider);
+      fireEvent.change(slider, { target: { value: '25' } });
+      fireEvent.pointerUp(slider);
+
+      expect(screen.getByText('25%')).toBeInTheDocument();
+      const updated = useEditorStore
+        .getState()
+        .document.views[0]?.connectors.find((c) => c.id === 'conn-gw-db');
+      expect(updated?.labelPosition).toBe(0.25);
+
+      const resetBtn = screen.getByRole('button', { name: 'Reset' });
+      fireEvent.click(resetBtn);
+      expect(screen.getByText('Center')).toBeInTheDocument();
+      const resetConn = useEditorStore
+        .getState()
+        .document.views[0]?.connectors.find((c) => c.id === 'conn-gw-db');
+      expect(resetConn?.labelPosition).toBeUndefined();
+    });
+
+    it('adjusts node Icon Scale via slider, applies custom icon scale to all matching nodes, and resets cleanly', () => {
+      const tinySvgUrl =
+        'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciLz4=';
+      act(() => {
+        const store = useEditorStore.getState();
+        store.executeCommands([
+          {
+            type: 'upsertCustomIcon',
+            icon: {
+              id: 'custom-k8s',
+              name: 'K8s',
+              url: tinySvgUrl,
+              isIsometric: true,
+              collection: 'custom'
+            }
+          },
+          {
+            type: 'upsertNode',
+            viewId: 'main',
+            id: 'gw',
+            name: 'API Gateway',
+            icon: 'custom-k8s',
+            tile: { x: 1, y: 1 }
+          },
+          {
+            type: 'upsertNode',
+            viewId: 'main',
+            id: 'db',
+            name: 'Primary DB',
+            icon: 'custom-k8s',
+            tile: { x: 4, y: 2 }
+          }
+        ]);
+        store.setSelection({
+          nodeIds: ['gw'],
+          zoneIds: [],
+          connectorIds: [],
+          textBoxIds: []
+        });
+      });
+
+      render(<RightInspector />);
+      const scaleSlider = screen.getByRole('slider', { name: 'Icon scale' });
+      expect(scaleSlider).toHaveValue('100');
+
+      fireEvent.pointerDown(scaleSlider);
+      fireEvent.change(scaleSlider, { target: { value: '140' } });
+      fireEvent.pointerUp(scaleSlider);
+
+      expect(screen.getByText('140%')).toBeInTheDocument();
+      expect(
+        useEditorStore.getState().document.views[0]?.items.find((n) => n.id === 'gw')?.iconScale
+      ).toBe(1.4);
+
+      // Apply to all moves the scale onto CustomIcon.scale and clears per-node overrides.
+      const applyAllBtn = screen.getByRole('button', { name: 'Apply to all' });
+      fireEvent.click(applyAllBtn);
+
+      const stateAfterApply = useEditorStore.getState();
+      expect(stateAfterApply.document.customIcons.find((i) => i.id === 'custom-k8s')?.scale).toBe(
+        1.4
+      );
+      expect(
+        stateAfterApply.document.views[0]?.items.find((n) => n.id === 'gw')?.iconScale
+      ).toBeUndefined();
+      expect(screen.queryByRole('button', { name: 'Apply to all' })).not.toBeInTheDocument();
+
+      // Reset removes the custom icon baseline scale so effective scale returns to Default (100%).
+      const resetButtons = screen.getAllByRole('button', { name: 'Reset' });
+      const iconScaleResetBtn = resetButtons[resetButtons.length - 1] as HTMLElement;
+      fireEvent.click(iconScaleResetBtn);
+      expect(
+        useEditorStore.getState().document.customIcons.find((i) => i.id === 'custom-k8s')?.scale
+      ).toBeUndefined();
+    });
   });
 
   describe('ZoomPill', () => {
