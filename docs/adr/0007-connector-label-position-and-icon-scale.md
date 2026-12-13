@@ -1,6 +1,6 @@
 # ADR-0007 Connector Label Position and Icon Scaling
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-13
 - **Decision Makers:** Maintainer
 
