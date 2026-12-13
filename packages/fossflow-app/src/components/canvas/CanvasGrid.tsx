@@ -66,11 +66,12 @@ export function CanvasGrid({
           <circle cx={tileSize} cy={halfH} r={dotRadius} fill="var(--border-strong)" />
           <circle cx={halfW} cy={patternHeight} r={dotRadius} fill="var(--border-strong)" />
         </pattern>
-        <radialGradient id={GRID_VIGNETTE_GRADIENT_ID} cx="50%" cy="50%" r="68%" fx="50%" fy="50%">
+        <radialGradient id={GRID_VIGNETTE_GRADIENT_ID} cx="50%" cy="50%" r="58%" fx="50%" fy="50%">
           <stop offset="0%" stopColor="#ffffff" stopOpacity={1} />
-          <stop offset="52%" stopColor="#ffffff" stopOpacity={0.94} />
-          <stop offset="80%" stopColor="#ffffff" stopOpacity={0.52} />
-          <stop offset="100%" stopColor="#ffffff" stopOpacity={0.18} />
+          <stop offset="35%" stopColor="#ffffff" stopOpacity={0.85} />
+          <stop offset="65%" stopColor="#ffffff" stopOpacity={0.34} />
+          <stop offset="88%" stopColor="#ffffff" stopOpacity={0.1} />
+          <stop offset="100%" stopColor="#ffffff" stopOpacity={0.05} />
         </radialGradient>
         <mask id={GRID_VIGNETTE_MASK_ID} data-grid-vignette="true">
           <rect
