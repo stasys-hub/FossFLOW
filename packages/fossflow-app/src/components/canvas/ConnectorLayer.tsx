@@ -550,6 +550,7 @@ export function ConnectorLayer({
   };
 
   let draftPoints: [ScreenPoint, ScreenPoint] | null = null;
+  let isDraftSnapped = false;
   if (connectorDraft) {
     const sourceWorld = isoToScreen(connectorDraft.sourceTile, tileSize);
     const snappedTargetTile =
@@ -557,6 +558,7 @@ export function ConnectorLayer({
       connectorDraft.hoveredTargetNodeId !== connectorDraft.sourceNodeId
         ? nodeTileMap.get(connectorDraft.hoveredTargetNodeId)
         : undefined;
+    isDraftSnapped = Boolean(snappedTargetTile);
     const rawTarget = snappedTargetTile
       ? isoToScreen(snappedTargetTile, tileSize)
       : connectorDraft.targetWorld;
@@ -755,17 +757,29 @@ export function ConnectorLayer({
       })}
 
       {draftPoints && (
-        <polyline
-          points={formatSvgPoints(draftPoints)}
-          fill="none"
-          stroke="var(--accent)"
-          strokeWidth={2.5}
-          strokeDasharray="6 4"
-          strokeLinecap="round"
-          markerEnd={`url(#ff-arrow-end-${sanitizeMarkerKey('var(--accent)')})`}
-          pointerEvents="none"
-          data-connector-draft="true"
-        />
+        <g pointerEvents="none">
+          {isDraftSnapped && (
+            <polyline
+              points={formatSvgPoints(draftPoints)}
+              fill="none"
+              stroke="var(--accent)"
+              strokeOpacity={0.3}
+              strokeWidth={8}
+              strokeLinecap="round"
+            />
+          )}
+          <polyline
+            points={formatSvgPoints(draftPoints)}
+            fill="none"
+            stroke="var(--accent)"
+            strokeWidth={isDraftSnapped ? 3 : 2.5}
+            strokeDasharray={isDraftSnapped ? undefined : '6 4'}
+            strokeLinecap="round"
+            markerEnd={`url(#ff-arrow-end-${sanitizeMarkerKey('var(--accent)')})`}
+            data-connector-draft="true"
+            data-connector-snapped={isDraftSnapped ? 'true' : undefined}
+          />
+        </g>
       )}
     </g>
   );

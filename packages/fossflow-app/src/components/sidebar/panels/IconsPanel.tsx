@@ -277,6 +277,10 @@ const LibraryTab = ({ packs }: LibraryTabProps) => {
                   event.dataTransfer.setData('application/x-fossflow-icon', icon.id);
                   event.dataTransfer.setData('text/plain', icon.id);
                   event.dataTransfer.effectAllowed = 'copy';
+                  useEditorStore.getState().setDraggingIconId(icon.id);
+                }}
+                onDragEnd={() => {
+                  useEditorStore.getState().setDraggingIconId(null);
                 }}
                 onClick={() => handleSelectIcon(icon)}
                 aria-pressed={isSelected && tool === 'node'}

@@ -521,6 +521,8 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
 
     tool: 'select',
     activeIconId: 'core:server',
+    draggingIconId: null,
+    motionHint: 'none',
     selection: { ...EMPTY_SELECTION },
     hoveredNodeId: null,
     viewport: { panX: 0, panY: 0, zoom: 1 },
@@ -567,6 +569,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
           activeViewId: nextActiveViewId,
           future: [],
           dirty: true,
+          motionHint: 'drag',
           validationIssues: nextIssues,
           lastError: null
         });
@@ -580,6 +583,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
         past: nextPast,
         future: [],
         dirty: true,
+        motionHint: 'move',
         validationIssues: nextIssues,
         lastError: null
       });
@@ -589,6 +593,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
     beginTransaction: () => {
       if (activeTransactionBase === null) {
         activeTransactionBase = structuredClone(get().document);
+        set({ motionHint: 'drag' });
       }
     },
 
@@ -607,7 +612,8 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
       set({
         past: nextPast,
         future: [],
-        dirty: true
+        dirty: true,
+        motionHint: 'move'
       });
       scheduleLocalPersist(get);
     },
@@ -632,6 +638,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
         past: nextPast,
         future: nextFuture,
         dirty: true,
+        motionHint: 'history',
         selection: pruneSelection(state.selection, previous, nextActiveViewId),
         validationIssues: validateDiagram(previous),
         lastError: null
@@ -659,6 +666,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
         past: nextPast,
         future: nextFuture,
         dirty: true,
+        motionHint: 'history',
         selection: pruneSelection(state.selection, nextDoc, nextActiveViewId),
         validationIssues: validateDiagram(nextDoc),
         lastError: null
@@ -678,6 +686,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
         past: nextPast,
         future: [],
         dirty: true,
+        motionHint: 'layout',
         validationIssues: validateDiagram(nextDoc),
         lastError: null
       });
@@ -704,6 +713,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
         past: nextPast,
         future: [],
         dirty: true,
+        motionHint: 'layout',
         selection: { ...EMPTY_SELECTION },
         hoveredNodeId: null,
         validationIssues: validateDiagram(nextDoc),
@@ -729,6 +739,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
         past: [],
         future: [],
         dirty: !meta?.markClean,
+        motionHint: 'none',
         selection: { ...EMPTY_SELECTION },
         hoveredNodeId: null,
         validationIssues: validateDiagram(document),
@@ -764,6 +775,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
         document: record.document,
         activeViewId: nextActiveViewId,
         dirty: false,
+        motionHint: 'move',
         selection: pruneSelection(state.selection, record.document, nextActiveViewId),
         validationIssues: validateDiagram(record.document),
         savedDiagrams: updatedSummaries,
@@ -821,6 +833,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
         past: nextPast,
         future: [],
         dirty: true,
+        motionHint: 'none',
         selection: { ...EMPTY_SELECTION },
         validationIssues: validateDiagram(imported),
         lastError: null
@@ -1368,6 +1381,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
       if (!state.document.views.some((v) => v.id === viewId)) return;
       set({
         activeViewId: viewId,
+        motionHint: 'none',
         selection: { ...EMPTY_SELECTION },
         hoveredNodeId: null
       });
@@ -1402,6 +1416,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
 
       set({
         activeViewId: newViewId,
+        motionHint: 'none',
         selection: { ...EMPTY_SELECTION },
         hoveredNodeId: null
       });
@@ -1441,6 +1456,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
       if (wasActive && nearestView) {
         set({
           activeViewId: nearestView.id,
+          motionHint: 'none',
           selection: { ...EMPTY_SELECTION },
           hoveredNodeId: null
         });
@@ -1450,6 +1466,8 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
     setTool: (tool: EditorTool) => set({ tool }),
 
     setActiveIconId: (activeIconId: string) => set({ activeIconId }),
+
+    setDraggingIconId: (draggingIconId: string | null) => set({ draggingIconId }),
 
     setHoveredNodeId: (hoveredNodeId: string | null) => set({ hoveredNodeId }),
 

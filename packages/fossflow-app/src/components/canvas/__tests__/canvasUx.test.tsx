@@ -601,4 +601,149 @@ describe('Wave 3A Canvas Interactive UX', () => {
       expect(screen.queryByRole('menuitem', { name: 'Reset Path' })).not.toBeInTheDocument();
     });
   });
+
+  describe('Canvas micro-interactions (placement ghosts, snap pulses, target highlights, motion modes)', () => {
+    it('renders a lifted icon ghost preview on node hover, warns on occupied tiles, and highlights containing zone as drop target', () => {
+      act(() => {
+        const store = useEditorStore.getState();
+        store.setTool('node');
+        store.setActiveIconId('core:database');
+      });
+
+      render(<IsometricCanvas />);
+      const canvas = screen.getByTestId('isometric-canvas');
+
+      // (600, 450) maps to tile (1, 1), which is free and inside zone-1 (-1,-1 to 3,2).
+      fireEvent.pointerMove(canvas, { clientX: 600, clientY: 450 });
+
+      const ghost = canvas.querySelector('[data-placement-ghost="node"]');
+      expect(ghost).toBeInTheDocument();
+      expect(ghost?.querySelector('[data-hover-tile="true"]')).toBeInTheDocument();
+      expect(ghost?.querySelector('[data-occupied="true"]')).not.toBeInTheDocument();
+      expect(ghost?.querySelector('image')).toBeInTheDocument();
+      expect(ghost?.textContent).toContain('Database');
+
+      // Zone containing the hovered tile is highlighted as an active drop target.
+      const zoneGroup = canvas.querySelector('g[data-zone-id="zone-1"]');
+      expect(zoneGroup).toHaveAttribute('data-drop-target', 'true');
+
+      // (600, 400) maps to tile (0, 0), occupied by node-a -> collision indicator shown, zone not drop-targeted.
+      fireEvent.pointerMove(canvas, { clientX: 600, clientY: 400 });
+      expect(
+        canvas.querySelector('[data-hover-tile="true"][data-occupied="true"]')
+      ).toBeInTheDocument();
+      expect(zoneGroup).not.toHaveAttribute('data-drop-target', 'true');
+    });
+
+    it('previews the exact dragged sidebar icon on dragOver and highlights snapped avoidance on occupied tiles', () => {
+      render(
+        <div className="flex h-[800px] w-[1400px]">
+          <IconsPanel />
+          <IsometricCanvas />
+        </div>
+      );
+
+      const dbTile = screen.getByTitle('Database');
+      const dataTransfer = createMockDataTransfer();
+      fireEvent.dragStart(dbTile, { dataTransfer });
+      expect(useEditorStore.getState().draggingIconId).toBe('core:database');
+
+      const canvas = screen.getByTestId('isometric-canvas');
+      // Dragging over occupied tile (0, 0) at (600, 400) snaps to nearest free tile & shows avoided-tile indicator.
+      fireDragEvent(canvas, 'dragOver', { clientX: 600, clientY: 400, dataTransfer });
+
+      const dragGhost = canvas.querySelector('[data-placement-ghost="drag"]');
+      expect(dragGhost).toBeInTheDocument();
+      expect(dragGhost?.textContent).toContain('Database');
+      expect(dragGhost?.querySelector('[data-snap-avoided-tile="true"]')).toBeInTheDocument();
+
+      fireEvent.dragEnd(dbTile);
+      expect(useEditorStore.getState().draggingIconId).toBeNull();
+    });
+
+    it('emits a snap pulse and enter animation on node placement and cleans both up after the motion window', () => {
+      vi.useFakeTimers();
+      try {
+        act(() => {
+          const store = useEditorStore.getState();
+          store.setTool('node');
+          store.setActiveIconId('core:cache');
+        });
+
+        render(<IsometricCanvas />);
+        const canvas = screen.getByTestId('isometric-canvas');
+
+        // Place node at free tile (2, 2) -> (600, 500).
+        fireEvent.pointerDown(canvas, { button: 0, clientX: 600, clientY: 500 });
+
+        const pulse = canvas.querySelector('[data-snap-pulse="true"]');
+        expect(pulse).toBeInTheDocument();
+        expect(pulse).toHaveAttribute('data-snap-tile', '2,2');
+        expect(canvas.querySelector('.fossflow-node-enter')).toBeInTheDocument();
+
+        act(() => {
+          vi.advanceTimersByTime(450);
+        });
+
+        expect(canvas.querySelector('[data-snap-pulse="true"]')).not.toBeInTheDocument();
+        expect(canvas.querySelector('.fossflow-node-enter')).not.toBeInTheDocument();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('highlights connect target candidates, locks on hovered target, and snaps the draft connector stroke', () => {
+      render(<IsometricCanvas />);
+      const canvas = screen.getByTestId('isometric-canvas');
+
+      // Start connector draft from node-a via context menu -> Connect from here.
+      const nodeA = canvas.querySelector('[data-node-id="node-a"]') as Element;
+      const nodeB = canvas.querySelector('[data-node-id="node-b"]') as Element;
+      fireEvent.contextMenu(nodeA, { clientX: 600, clientY: 400 });
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Connect from here' }));
+
+      // node-b displays an inviting candidate ring before hover.
+      expect(nodeB.querySelector('[data-connect-candidate="true"]')).toBeInTheDocument();
+      expect(canvas.querySelector('[data-connector-draft="true"]')).not.toHaveAttribute(
+        'data-connector-snapped',
+        'true'
+      );
+
+      // Hovering node-b locks on the target ring and snaps the draft connector.
+      fireEvent.pointerEnter(nodeB);
+      expect(nodeB).toHaveAttribute('data-connect-target', 'true');
+      expect(
+        canvas.querySelector('[data-connector-draft="true"][data-connector-snapped="true"]')
+      ).toBeInTheDocument();
+    });
+
+    it('applies CSS transform positioning and updates svg data-motion-mode across move, undo, and auto-layout', () => {
+      render(<IsometricCanvas />);
+      const canvas = screen.getByTestId('isometric-canvas');
+      const svg = canvas.querySelector('svg[role="application"]');
+      const nodeA = canvas.querySelector('[data-node-id="node-a"]') as SVGGElement;
+
+      expect(nodeA).toHaveClass('fossflow-animated-transform');
+      expect(nodeA.style.transform).toContain('translate(');
+
+      act(() => {
+        useEditorStore.getState().executeCommand({
+          type: 'moveNodes',
+          viewId: 'main',
+          moves: [{ id: 'node-a', tile: { x: 1, y: 1 } }]
+        });
+      });
+      expect(svg).toHaveAttribute('data-motion-mode', 'move');
+
+      act(() => {
+        useEditorStore.getState().undo();
+      });
+      expect(svg).toHaveAttribute('data-motion-mode', 'history');
+
+      act(() => {
+        useEditorStore.getState().runAutoLayout('grid');
+      });
+      expect(svg).toHaveAttribute('data-motion-mode', 'layout');
+    });
+  });
 });

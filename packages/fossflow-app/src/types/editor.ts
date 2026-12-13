@@ -30,6 +30,12 @@ export type EmptyDragBehavior = 'marquee' | 'pan';
 
 export type SyncMode = 'local' | 'server-connected' | 'server-syncing' | 'server-offline';
 
+/**
+ * Hint describing the most recent document change so the canvas can pick an appropriate
+ * transform tween duration (`none` on load/view-switch, short on drags, smooth on undo/layout).
+ */
+export type CanvasMotionHint = 'none' | 'drag' | 'move' | 'history' | 'layout';
+
 export interface SelectionState {
   nodeIds: string[];
   zoneIds: string[];
@@ -110,6 +116,10 @@ export interface EditorStoreState {
   // Ephemeral interaction state
   tool: EditorTool;
   activeIconId: string;
+  /** Icon ID currently being dragged from the Icons panel onto the canvas, if any. */
+  draggingIconId: string | null;
+  /** Motion profile for canvas transform transitions driven by the latest state mutation. */
+  motionHint: CanvasMotionHint;
   selection: SelectionState;
   hoveredNodeId: string | null;
   viewport: ViewportState;
@@ -187,6 +197,7 @@ export interface EditorStoreState {
   // Viewport & tool actions
   setTool: (tool: EditorTool) => void;
   setActiveIconId: (iconId: string) => void;
+  setDraggingIconId: (iconId: string | null) => void;
   setHoveredNodeId: (nodeId: string | null) => void;
   setViewport: (next: Partial<ViewportState>) => void;
   zoomAtScreenPoint: (

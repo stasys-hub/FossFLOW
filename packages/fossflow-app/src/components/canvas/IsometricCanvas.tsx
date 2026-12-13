@@ -4,6 +4,7 @@ import {
   DEFAULT_TILE_SIZE,
   formatNodeDescriptionLines,
   getCoreIcon,
+  isTileInsideZone,
   normalizeBounds,
   type TextBox,
   type ViewNode,
@@ -34,8 +35,11 @@ import {
 } from './canvasMath';
 import { type InlineEditTarget, InlineLabelEditor } from './InlineLabelEditor';
 import { NodeLayer } from './NodeLayer';
+import { PlacementGhost } from './PlacementGhost';
+import { SnapPulseLayer } from './SnapPulseLayer';
 import { TextBoxLayer } from './TextBoxLayer';
 import { useCanvasKeyboard } from './useCanvasKeyboard';
+import { useSnapPulses } from './useSnapPulses';
 import { ZoneLayer } from './ZoneLayer';
 
 interface ActivePanState {
@@ -83,6 +87,8 @@ export function IsometricCanvas() {
   const [marqueeRect, setMarqueeRect] = useState<MarqueeRect | null>(null);
   const [hoverTile, setHoverTile] = useState<Coords | null>(null);
   const [dragDropTile, setDragDropTile] = useState<Coords | null>(null);
+  const [rawDragTile, setRawDragTile] = useState<Coords | null>(null);
+  const [draggingNodeTiles, setDraggingNodeTiles] = useState<readonly Coords[] | null>(null);
   const [zoneDraft, setZoneDraft] = useState<ZoneDraftState | null>(null);
   const [connectorDraft, setConnectorDraft] = useState<ConnectorDraft | null>(null);
   const [contextMenu, setContextMenu] = useState<CanvasContextMenuState | null>(null);
@@ -101,6 +107,8 @@ export function IsometricCanvas() {
   const activeViewId = useEditorStore((s) => s.activeViewId);
   const tool = useEditorStore((s) => s.tool);
   const activeIconId = useEditorStore((s) => s.activeIconId);
+  const draggingIconId = useEditorStore((s) => s.draggingIconId);
+  const motionHint = useEditorStore((s) => s.motionHint);
   const selection = useEditorStore((s) => s.selection);
   const hoveredNodeId = useEditorStore((s) => s.hoveredNodeId);
   const viewport = useEditorStore((s) => s.viewport);
@@ -134,6 +142,8 @@ export function IsometricCanvas() {
   }, []);
 
   const { isSpacePanning } = useCanvasKeyboard({ onCancelDraft: cancelActiveDrafts });
+  const { pulses, recentNodeIds, triggerTilePulses, triggerZonePulse, markNodeEntered } =
+    useSnapPulses();
 
   // Clear any pending status toast timer on unmount.
   useEffect(() => {
@@ -507,8 +517,10 @@ export function IsometricCanvas() {
         connectorIds: [],
         textBoxIds: []
       });
+      triggerTilePulses([tile], matched?.accentColor ?? coreIcon?.accentColor);
+      markNodeEntered(id);
     },
-    [activeView]
+    [activeView, markNodeEntered, triggerTilePulses]
   );
 
   const handleAddTextBoxAtTile = useCallback(
@@ -538,8 +550,9 @@ export function IsometricCanvas() {
         tile,
         fontSize: 16
       });
+      triggerTilePulses([tile]);
     },
-    [activeView]
+    [activeView, triggerTilePulses]
   );
 
   const handleCopySvg = useCallback(() => {
@@ -704,6 +717,9 @@ export function IsometricCanvas() {
       DEFAULT_TILE_SIZE
     );
     const freeTile = store.findFreeTileNear(rawTile);
+    setRawDragTile((prev) =>
+      prev && prev.x === rawTile.x && prev.y === rawTile.y ? prev : rawTile
+    );
     setDragDropTile((prev) =>
       prev && prev.x === freeTile.x && prev.y === freeTile.y ? prev : freeTile
     );
@@ -714,11 +730,14 @@ export function IsometricCanvas() {
       return;
     }
     setDragDropTile(null);
+    setRawDragTile(null);
   };
 
   const handleCanvasDrop = (event: React.DragEvent<HTMLDivElement>) => {
     event.preventDefault();
     setDragDropTile(null);
+    setRawDragTile(null);
+    useEditorStore.getState().setDraggingIconId(null);
 
     if (!activeView) return;
 
@@ -782,6 +801,8 @@ export function IsometricCanvas() {
       textBoxIds: []
     });
     store.setActiveIconId(matchedIcon.id);
+    triggerTilePulses([tile], matchedIcon.accentColor);
+    markNodeEntered(nodeId);
   };
 
   const handleCanvasPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
@@ -869,6 +890,8 @@ export function IsometricCanvas() {
         connectorIds: [],
         textBoxIds: []
       });
+      triggerTilePulses([tile], coreIcon?.accentColor);
+      markNodeEntered(id);
       return;
     }
 
@@ -909,6 +932,7 @@ export function IsometricCanvas() {
         connectorIds: [],
         textBoxIds: [id]
       });
+      triggerTilePulses([tile]);
       return;
     }
 
@@ -1076,6 +1100,7 @@ export function IsometricCanvas() {
         connectorIds: [],
         textBoxIds: []
       });
+      triggerZonePulse(from, to, colorMap.get(defaultColor));
       return;
     }
 
@@ -1128,18 +1153,45 @@ export function IsometricCanvas() {
           : 'cursor-default';
 
   const normalizedMarquee = marqueeRect ? normalizeMarqueeRect(marqueeRect) : null;
-  const hoverDiamondPoints = hoverTile
-    ? formatSvgPoints(getIsoDiamondPoints(hoverTile, hoverTile, DEFAULT_TILE_SIZE))
-    : null;
-  const dragDropDiamondPoints = dragDropTile
-    ? formatSvgPoints(getIsoDiamondPoints(dragDropTile, dragDropTile, DEFAULT_TILE_SIZE))
-    : null;
   const zoneDraftPoints = zoneDraft
     ? formatSvgPoints(
         getIsoDiamondPoints(zoneDraft.startTile, zoneDraft.currentTile, DEFAULT_TILE_SIZE)
       )
     : null;
-  const ghostIconAccent = getCoreIcon(activeIconId)?.accentColor ?? 'var(--accent)';
+  const dropTargetZoneIds = useMemo<ReadonlySet<string>>(() => {
+    if (!activeView || activeView.zones.length === 0) return new Set();
+    let probeTiles: readonly Coords[] = [];
+    if (draggingNodeTiles && draggingNodeTiles.length > 0) {
+      probeTiles = draggingNodeTiles;
+    } else if (dragDropTile) {
+      probeTiles = [dragDropTile];
+    } else if (
+      hoverTile &&
+      !isHoverTileOccupied &&
+      !zoneDraft &&
+      (tool === 'node' || tool === 'text')
+    ) {
+      probeTiles = [hoverTile];
+    }
+    if (probeTiles.length === 0) return new Set();
+
+    const matched = new Set<string>();
+    for (const zone of activeView.zones) {
+      if (probeTiles.some((tile) => isTileInsideZone(tile, zone))) {
+        matched.add(zone.id);
+      }
+    }
+    return matched;
+  }, [
+    activeView,
+    dragDropTile,
+    draggingNodeTiles,
+    hoverTile,
+    isHoverTileOccupied,
+    tool,
+    zoneDraft
+  ]);
+
   const effectiveConnectorDraft = useMemo<ConnectorDraft | null>(() => {
     if (!connectorDraft) return null;
     return {
@@ -1147,6 +1199,7 @@ export function IsometricCanvas() {
       hoveredTargetNodeId: hoveredNodeId ?? connectorDraft.hoveredTargetNodeId
     };
   }, [connectorDraft, hoveredNodeId]);
+  const sceneKey = `${document.id}:${activeView?.id ?? 'none'}`;
 
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: Canvas wrapper delegates pointer/context/drop gestures while inner SVG carries role="application".
@@ -1174,6 +1227,7 @@ export function IsometricCanvas() {
         className="w-full h-full block"
         role="application"
         aria-label={document.title || 'Isometric architecture diagram canvas'}
+        data-motion-mode={motionHint}
       >
         <title>{document.title || 'Isometric architecture diagram canvas'}</title>
 
@@ -1190,6 +1244,7 @@ export function IsometricCanvas() {
             transform={`translate(${cx + viewport.panX}, ${cy + viewport.panY}) scale(${viewport.zoom})`}
           >
             <ZoneLayer
+              key={`zones:${sceneKey}`}
               zones={activeView.zones}
               viewId={activeView.id}
               colorMap={colorMap}
@@ -1200,6 +1255,8 @@ export function IsometricCanvas() {
               isSpacePanning={isSpacePanning}
               onZoneDoubleClick={(zone) => openZoneInlineEdit(zone.id)}
               onZoneContextMenu={handleZoneContextMenu}
+              dropTargetZoneIds={dropTargetZoneIds}
+              onZoneLand={triggerZonePulse}
               tileSize={DEFAULT_TILE_SIZE}
             />
 
@@ -1230,52 +1287,10 @@ export function IsometricCanvas() {
               tileSize={DEFAULT_TILE_SIZE}
             />
 
-            {/* Drag-and-drop icon ghost tile highlight */}
-            {dragDropDiamondPoints && (
-              <polygon
-                points={dragDropDiamondPoints}
-                fill="var(--accent)"
-                fillOpacity={0.24}
-                stroke="var(--accent)"
-                strokeWidth={2}
-                strokeDasharray="5 3"
-                strokeLinejoin="round"
-                pointerEvents="none"
-                data-drag-ghost-tile="true"
-              />
-            )}
-
-            {/* Hover tile preview ghost for placement tools */}
-            {hoverDiamondPoints &&
-              !zoneDraft &&
-              (tool === 'node' || tool === 'zone' || tool === 'text') && (
-                <polygon
-                  points={hoverDiamondPoints}
-                  fill={
-                    isHoverTileOccupied
-                      ? '#ef4444'
-                      : tool === 'node'
-                        ? ghostIconAccent
-                        : 'var(--accent)'
-                  }
-                  fillOpacity={isHoverTileOccupied ? 0.24 : 0.18}
-                  stroke={
-                    isHoverTileOccupied
-                      ? '#ef4444'
-                      : tool === 'node'
-                        ? ghostIconAccent
-                        : 'var(--accent)'
-                  }
-                  strokeWidth={1.75}
-                  strokeDasharray="4 3"
-                  strokeLinejoin="round"
-                  pointerEvents="none"
-                  data-hover-tile="true"
-                  data-occupied={isHoverTileOccupied ? 'true' : undefined}
-                />
-              )}
+            <SnapPulseLayer pulses={pulses} tileSize={DEFAULT_TILE_SIZE} />
 
             <NodeLayer
+              key={`nodes:${sceneKey}`}
               viewNodes={activeView.items}
               items={document.items}
               customIcons={document.customIcons}
@@ -1291,12 +1306,30 @@ export function IsometricCanvas() {
               onNodeDoubleClick={(viewNode) => openNodeInlineEdit(viewNode.id)}
               onNodeContextMenu={handleNodeContextMenu}
               onStartQuickConnect={handleStartQuickConnect}
+              onNodeDragTilesChange={setDraggingNodeTiles}
+              onNodeDragLand={triggerTilePulses}
+              recentNodeIds={recentNodeIds}
               tileSize={DEFAULT_TILE_SIZE}
               projectFlatIcons={settings.projectFlatIcons}
               showNodeDescriptions={settings.showNodeDescriptions}
             />
 
+            <PlacementGhost
+              tool={tool}
+              hoverTile={hoverTile}
+              isHoverTileOccupied={isHoverTileOccupied}
+              dragDropTile={dragDropTile}
+              rawDragTile={rawDragTile}
+              activeIconId={activeIconId}
+              draggingIconId={draggingIconId}
+              customIcons={document.customIcons}
+              hasZoneDraft={Boolean(zoneDraft)}
+              tileSize={DEFAULT_TILE_SIZE}
+              projectFlatIcons={settings.projectFlatIcons}
+            />
+
             <TextBoxLayer
+              key={`text:${sceneKey}`}
               textBoxes={activeView.textBoxes}
               viewId={activeView.id}
               tool={tool}
@@ -1305,6 +1338,7 @@ export function IsometricCanvas() {
               isSpacePanning={isSpacePanning}
               onTextBoxDoubleClick={(tb) => openTextBoxInlineEdit(tb.id)}
               onTextBoxContextMenu={handleTextBoxContextMenu}
+              onTextBoxLand={(tile) => triggerTilePulses([tile])}
               tileSize={DEFAULT_TILE_SIZE}
             />
           </g>
