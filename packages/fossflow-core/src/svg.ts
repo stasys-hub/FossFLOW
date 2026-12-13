@@ -9,13 +9,15 @@ import {
   type ScreenPoint
 } from './geometry.js';
 import { findPath, tileKey } from './pathfinder.js';
-import type {
-  Connector,
-  Coords,
-  CustomIcon,
-  DiagramDocument,
-  DiagramView,
-  NodeItem
+import {
+  type Connector,
+  type Coords,
+  type CustomIcon,
+  type DiagramDocument,
+  type DiagramView,
+  MAX_ICON_SCALE,
+  MIN_ICON_SCALE,
+  type NodeItem
 } from './schema/diagram.js';
 
 interface ThemePalette {
@@ -273,9 +275,42 @@ const renderArrowPolygon = (
   return `<polygon points="${formatPoints([p1, p2, p3])}" fill="${escapeXml(color)}" />`;
 };
 
-const getPolylineMidpoint = (points: readonly ScreenPoint[]): ScreenPoint | undefined => {
+/**
+ * Resolves the effective icon render scale by combining an optional per-icon baseline
+ * (`CustomIcon.scale`) with an optional per-node multiplier (`ViewNode.iconScale`), clamped
+ * safely to `[MIN_ICON_SCALE, MAX_ICON_SCALE]`.
+ *
+ * @param customIconScale - Optional baseline scale stored on `CustomIcon`.
+ * @param nodeIconScale - Optional per-node multiplier stored on `ViewNode`.
+ * @returns Clamped effective icon scale factor (defaults to `1`).
+ */
+export const resolveEffectiveIconScale = (
+  customIconScale?: number,
+  nodeIconScale?: number
+): number => {
+  const base =
+    typeof customIconScale === 'number' && Number.isFinite(customIconScale) ? customIconScale : 1;
+  const node =
+    typeof nodeIconScale === 'number' && Number.isFinite(nodeIconScale) ? nodeIconScale : 1;
+  return Math.max(MIN_ICON_SCALE, Math.min(MAX_ICON_SCALE, base * node));
+};
+
+/**
+ * Computes the interpolated point along a polyline at normalized arc-length fraction `t`
+ * (`0` = start vertex, `0.5` = midpoint, `1` = end vertex).
+ *
+ * @param points - Ordered screen-space vertices of the polyline.
+ * @param t - Normalized fraction along total polyline length (clamped to `[0, 1]`, default `0.5`).
+ * @returns Interpolated `ScreenPoint`, or `undefined` when `points` is empty.
+ */
+export const getPolylinePointAt = (
+  points: readonly ScreenPoint[],
+  t = 0.5
+): ScreenPoint | undefined => {
   if (points.length === 0) return undefined;
   if (points.length === 1) return points[0];
+
+  const clampedT = Number.isFinite(t) ? Math.max(0, Math.min(1, t)) : 0.5;
   let totalLen = 0;
   const segLengths: number[] = [];
   for (let i = 0; i < points.length - 1; i += 1) {
@@ -286,8 +321,12 @@ const getPolylineMidpoint = (points: readonly ScreenPoint[]): ScreenPoint | unde
     segLengths.push(len);
     totalLen += len;
   }
+
   if (totalLen === 0) return points[0];
-  const target = totalLen / 2;
+  if (clampedT <= 0) return points[0];
+  if (clampedT >= 1) return points[points.length - 1];
+
+  const target = totalLen * clampedT;
   let walked = 0;
   for (let i = 0; i < segLengths.length; i += 1) {
     const segLen = segLengths[i] ?? 0;
@@ -295,15 +334,15 @@ const getPolylineMidpoint = (points: readonly ScreenPoint[]): ScreenPoint | unde
     const b = points[i + 1];
     if (!a || !b) continue;
     if (walked + segLen >= target && segLen > 0) {
-      const t = (target - walked) / segLen;
+      const localT = (target - walked) / segLen;
       return {
-        x: a.x + (b.x - a.x) * t,
-        y: a.y + (b.y - a.y) * t
+        x: a.x + (b.x - a.x) * localT,
+        y: a.y + (b.y - a.y) * localT
       };
     }
     walked += segLen;
   }
-  return points[Math.floor(points.length / 2)];
+  return points[points.length - 1];
 };
 
 const deriveFallbackGlyph = (name: string): string => {
@@ -670,14 +709,17 @@ export const exportDiagramToSvg = (
 
     let descSvg = '';
     if (conn.description && conn.description.trim().length > 0) {
-      const mid = getPolylineMidpoint(screenPts);
-      if (mid) {
+      const labelPos = conn.labelPosition ?? 0.5;
+      const anchor = getPolylinePointAt(screenPts, labelPos);
+      if (anchor) {
         const textWidth = Math.max(40, conn.description.length * 6.8 + 14);
-        includePoint(acc, mid.x - textWidth / 2, mid.y - 12);
-        includePoint(acc, mid.x + textWidth / 2, mid.y + 12);
+        includePoint(acc, anchor.x - textWidth / 2, anchor.y - 12);
+        includePoint(acc, anchor.x + textWidth / 2, anchor.y + 12);
         descSvg =
-          `<rect x="${fmt(mid.x - textWidth / 2)}" y="${fmt(mid.y - 10)}" width="${fmt(textWidth)}" height="20" rx="10" fill="${escapeXml(palette.labelBg)}" stroke="${escapeXml(connColor)}" stroke-width="1" />` +
-          `<text x="${fmt(mid.x)}" y="${fmt(mid.y + 4)}" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="10.5" font-weight="500" fill="${escapeXml(palette.textPrimary)}">${escapeXml(conn.description)}</text>`;
+          `<g class="connector-label" data-label-position="${fmt(labelPos)}">` +
+          `<rect x="${fmt(anchor.x - textWidth / 2)}" y="${fmt(anchor.y - 10)}" width="${fmt(textWidth)}" height="20" rx="10" fill="${escapeXml(palette.labelBg)}" stroke="${escapeXml(connColor)}" stroke-width="1" />` +
+          `<text x="${fmt(anchor.x)}" y="${fmt(anchor.y + 4)}" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="10.5" font-weight="500" fill="${escapeXml(palette.textPrimary)}">${escapeXml(conn.description)}</text>` +
+          '</g>';
       }
     }
 
@@ -726,9 +768,18 @@ export const exportDiagramToSvg = (
     const strokeColor = shadeHexColor(accentColor, 0.48);
 
     const c = isoToScreen(viewNode.tile, tileSize);
-    const activeHalfW = isFlatCustomIcon ? tileHalfW : blockHalfW;
-    const activeHalfH = isFlatCustomIcon ? tileHalfH : blockHalfH;
-    const activeExtrude = isFlatCustomIcon ? plinthH : extrudeH;
+    const iconScale = resolveEffectiveIconScale(customIcon?.scale, viewNode.iconScale);
+    const scaledBlockHalfW = blockHalfW * iconScale;
+    const scaledBlockHalfH = blockHalfH * iconScale;
+    const scaledTileHalfW = tileHalfW * iconScale;
+    const scaledTileHalfH = tileHalfH * iconScale;
+    const scaledExtrudeH = extrudeH * iconScale;
+    const scaledPlinthH = plinthH * iconScale;
+
+    const baseHalfH = isFlatCustomIcon ? tileHalfH : blockHalfH;
+    const activeHalfW = isFlatCustomIcon ? scaledTileHalfW : scaledBlockHalfW;
+    const activeHalfH = isFlatCustomIcon ? scaledTileHalfH : scaledBlockHalfH;
+    const activeExtrude = isFlatCustomIcon ? scaledPlinthH : scaledExtrudeH;
 
     // Base diamond corners
     const bRight = { x: c.x + activeHalfW, y: c.y };
@@ -747,30 +798,30 @@ export const exportDiagramToSvg = (
 
     let bodySvg: string;
     if (coreIcon && coreIconUrl) {
-      const coreIsoSize = tileSize * 0.86;
+      const coreIsoSize = tileSize * 0.86 * iconScale;
       const imgTop = c.y - coreIsoSize * 0.72;
       includePoint(acc, c.x - coreIsoSize / 2, imgTop);
       includePoint(acc, c.x + coreIsoSize / 2, imgTop + coreIsoSize);
       bodySvg = `<image href="${escapeXml(coreIconUrl)}" x="${fmt(c.x - coreIsoSize / 2)}" y="${fmt(imgTop)}" width="${fmt(coreIsoSize)}" height="${fmt(coreIsoSize)}" preserveAspectRatio="xMidYMid meet" />`;
     } else if (hasValidCustomImage && customIcon && isFlatCustomIcon) {
-      const flatBadgeSize = tileHalfW * 1.24;
+      const flatBadgeSize = scaledTileHalfW * 1.24;
       includePoint(acc, bLeft.x, tTop.y);
       includePoint(acc, bRight.x, bBottom.y);
       bodySvg =
         `<polygon points="${leftFace}" fill="#cbd5e1" stroke="#64748b" stroke-width="1.1" stroke-linejoin="round" />` +
         `<polygon points="${rightFace}" fill="#94a3b8" stroke="#64748b" stroke-width="1.1" stroke-linejoin="round" />` +
         `<polygon points="${topFace}" fill="#f8fafc" stroke="#64748b" stroke-width="1.1" stroke-linejoin="round" />` +
-        `<g transform="translate(${fmt(c.x)}, ${fmt(c.y - plinthH)}) matrix(0.5, 0.25, -0.5, 0.25, 0, 0)">` +
+        `<g transform="translate(${fmt(c.x)}, ${fmt(c.y - scaledPlinthH)}) matrix(0.5, 0.25, -0.5, 0.25, 0, 0)">` +
         `<image href="${escapeXml(customIcon.url.trim())}" x="${fmt(-flatBadgeSize / 2)}" y="${fmt(-flatBadgeSize / 2)}" width="${fmt(flatBadgeSize)}" height="${fmt(flatBadgeSize)}" preserveAspectRatio="xMidYMid meet" />` +
         '</g>';
     } else if (hasValidCustomImage && customIcon) {
-      const customIsoSize = tileSize * 0.74;
+      const customIsoSize = tileSize * 0.74 * iconScale;
       const imgTop = c.y - customIsoSize * 0.72;
       const shadowPoints = formatPoints([
-        { x: c.x, y: c.y - blockHalfH * 0.92 + 3 },
-        { x: c.x + blockHalfW * 0.92, y: c.y + 3 },
-        { x: c.x, y: c.y + blockHalfH * 0.92 + 3 },
-        { x: c.x - blockHalfW * 0.92, y: c.y + 3 }
+        { x: c.x, y: c.y - scaledBlockHalfH * 0.92 + 3 },
+        { x: c.x + scaledBlockHalfW * 0.92, y: c.y + 3 },
+        { x: c.x, y: c.y + scaledBlockHalfH * 0.92 + 3 },
+        { x: c.x - scaledBlockHalfW * 0.92, y: c.y + 3 }
       ]);
       includePoint(acc, Math.min(bLeft.x, c.x - customIsoSize / 2), Math.min(tTop.y, imgTop));
       includePoint(acc, Math.max(bRight.x, c.x + customIsoSize / 2), bBottom.y);
@@ -785,15 +836,16 @@ export const exportDiagramToSvg = (
         `<polygon points="${leftFace}" fill="${escapeXml(leftFill)}" stroke="${escapeXml(strokeColor)}" stroke-width="1.2" stroke-linejoin="round" />` +
         `<polygon points="${rightFace}" fill="${escapeXml(rightFill)}" stroke="${escapeXml(strokeColor)}" stroke-width="1.2" stroke-linejoin="round" />` +
         `<polygon points="${topFace}" fill="${escapeXml(topFill)}" stroke="${escapeXml(strokeColor)}" stroke-width="1.2" stroke-linejoin="round" />` +
-        `<text x="${fmt(c.x)}" y="${fmt(c.y - extrudeH + 3.5)}" text-anchor="middle" font-family="Roboto, system-ui, -apple-system, sans-serif" font-size="${fmt(Math.max(9, tileSize * 0.11))}" font-weight="700" fill="#ffffff">${escapeXml(glyph)}</text>`;
+        `<text x="${fmt(c.x)}" y="${fmt(c.y - scaledExtrudeH + 3.5)}" text-anchor="middle" font-family="Roboto, system-ui, -apple-system, sans-serif" font-size="${fmt(Math.max(8, tileSize * 0.11 * iconScale))}" font-weight="700" fill="#ffffff">${escapeXml(glyph)}</text>`;
     }
 
     const descLines = showNodeDescriptions ? formatNodeDescriptionLines(item?.description) : [];
     const descLineHeight = 11.5;
     const descHeight = descLines.length > 0 ? descLines.length * descLineHeight + 6 : 0;
+    const labelAnchorHalfH = Math.max(baseHalfH * 0.85, activeHalfH);
     const labelLayout = computeNodeLabelLayout({
       centerY: c.y,
-      activeHalfH,
+      activeHalfH: labelAnchorHalfH,
       labelHeight: viewNode.labelHeight,
       descHeight
     });
@@ -836,9 +888,10 @@ export const exportDiagramToSvg = (
     const coreMetaAttrs = coreIcon
       ? ` data-core-icon="${escapeXml(coreIcon.id)}" data-icon-glyph="${escapeXml(coreIcon.glyph)}"`
       : '';
+    const scaleMetaAttr = iconScale !== 1 ? ` data-icon-scale="${fmt(iconScale)}"` : '';
 
     nodeMarkup.push(
-      `<g class="node" data-node-id="${escapeXml(viewNode.id)}"${coreMetaAttrs}>` +
+      `<g class="node" data-node-id="${escapeXml(viewNode.id)}"${coreMetaAttrs}${scaleMetaAttr}>` +
         bodySvg +
         stemSvg +
         `<rect x="${fmt(c.x - pillWidth / 2)}" y="${fmt(labelY - 11)}" width="${fmt(pillWidth)}" height="18" rx="5" fill="${escapeXml(palette.labelBg)}" fill-opacity="0.94" stroke="${escapeXml(palette.labelBorder)}" stroke-width="1" />` +

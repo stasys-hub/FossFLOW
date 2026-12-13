@@ -57,6 +57,7 @@ export type DiagramCommand =
       tags?: string[];
       tile: Coords;
       labelHeight?: number;
+      iconScale?: number;
     }
   | {
       type: 'moveNodes';
@@ -84,6 +85,7 @@ export type DiagramCommand =
       style?: ConnectorStyle;
       direction?: ConnectorDirection;
       description?: string;
+      labelPosition?: number;
     }
   | {
       type: 'upsertTextBox';

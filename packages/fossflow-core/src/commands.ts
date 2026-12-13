@@ -1,6 +1,12 @@
 import type { CommandResult, DiagramCommand } from './contracts.js';
 import { normalizeBounds } from './geometry.js';
-import type { Coords, DiagramDocument, DiagramView } from './schema/diagram.js';
+import {
+  type Coords,
+  type DiagramDocument,
+  type DiagramView,
+  MAX_ICON_SCALE,
+  MIN_ICON_SCALE
+} from './schema/diagram.js';
 
 const cloneDocument = (doc: DiagramDocument): DiagramDocument => structuredClone(doc);
 
@@ -15,6 +21,13 @@ const resolveView = (doc: DiagramDocument, viewId?: string): DiagramView => {
 const assertNonEmpty = (value: string, label: string): string => {
   if (value.trim().length === 0) {
     throw new Error(`${label} must not be empty.`);
+  }
+  return value;
+};
+
+const assertRange = (value: number, min: number, max: number, label: string): number => {
+  if (!Number.isFinite(value) || value < min || value > max) {
+    throw new Error(`${label} must be a finite number between ${min} and ${max}.`);
   }
   return value;
 };
@@ -56,7 +69,8 @@ const cloneViewContents = (
   const items = sourceView.items.map((node) => ({
     id: node.id,
     tile: { x: node.tile.x, y: node.tile.y },
-    ...(node.labelHeight !== undefined ? { labelHeight: node.labelHeight } : {})
+    ...(node.labelHeight !== undefined ? { labelHeight: node.labelHeight } : {}),
+    ...(node.iconScale !== undefined ? { iconScale: node.iconScale } : {})
   }));
 
   const zones = sourceView.zones.map((zone) => ({
@@ -97,7 +111,8 @@ const cloneViewContents = (
     width: conn.width,
     style: conn.style,
     direction: conn.direction,
-    ...(conn.description !== undefined ? { description: conn.description } : {})
+    ...(conn.description !== undefined ? { description: conn.description } : {}),
+    ...(conn.labelPosition !== undefined ? { labelPosition: conn.labelPosition } : {})
   }));
 
   const textBoxes = sourceView.textBoxes.map((tb) => ({
@@ -149,6 +164,9 @@ const applyCommandMutable = (next: DiagramDocument, command: DiagramCommand): vo
       assertNonEmpty(command.icon.id, 'Custom icon ID');
       assertNonEmpty(command.icon.name, 'Custom icon name');
       assertNonEmpty(command.icon.url, 'Custom icon URL');
+      if (command.icon.scale !== undefined) {
+        assertRange(command.icon.scale, MIN_ICON_SCALE, MAX_ICON_SCALE, 'Custom icon scale');
+      }
       const idx = next.customIcons.findIndex((i) => i.id === command.icon.id);
       const clonedIcon = { ...command.icon };
       if (idx >= 0) next.customIcons[idx] = clonedIcon;
@@ -192,11 +210,16 @@ const applyCommandMutable = (next: DiagramDocument, command: DiagramCommand): vo
       if (itemIdx >= 0) next.items[itemIdx] = nextItem;
       else next.items.push(nextItem);
 
+      if (command.iconScale !== undefined) {
+        assertRange(command.iconScale, MIN_ICON_SCALE, MAX_ICON_SCALE, 'Node icon scale');
+      }
+
       const viewIdx = view.items.findIndex((vi) => vi.id === command.id);
       const nextViewNode = {
         id: command.id,
         tile,
-        ...(command.labelHeight !== undefined ? { labelHeight: command.labelHeight } : {})
+        ...(command.labelHeight !== undefined ? { labelHeight: command.labelHeight } : {}),
+        ...(command.iconScale !== undefined ? { iconScale: command.iconScale } : {})
       };
       if (viewIdx >= 0) view.items[viewIdx] = nextViewNode;
       else view.items.push(nextViewNode);
@@ -281,6 +304,10 @@ const applyCommandMutable = (next: DiagramDocument, command: DiagramCommand): vo
         })),
         { id: `${command.id}_dst`, ref: { item: command.targetItemId } }
       ];
+      if (command.labelPosition !== undefined) {
+        assertRange(command.labelPosition, 0, 1, 'Connector label position');
+      }
+
       const connIdx = view.connectors.findIndex((c) => c.id === command.id);
       const nextConn = {
         id: command.id,
@@ -289,7 +316,8 @@ const applyCommandMutable = (next: DiagramDocument, command: DiagramCommand): vo
         style: command.style ?? 'SOLID',
         direction: command.direction ?? 'FORWARD',
         ...(command.color !== undefined ? { color: command.color } : {}),
-        ...(command.description !== undefined ? { description: command.description } : {})
+        ...(command.description !== undefined ? { description: command.description } : {}),
+        ...(command.labelPosition !== undefined ? { labelPosition: command.labelPosition } : {})
       };
       if (connIdx >= 0) view.connectors[connIdx] = nextConn;
       else view.connectors.push(nextConn);
