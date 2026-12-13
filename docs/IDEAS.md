@@ -1,0 +1,63 @@
+# Feature Ideas Backlog
+
+Candidate features that have not been scheduled yet. Nothing here is approved for implementation. Ideas marked **ADR required** change the public diagram schema or the rendering model and need an accepted ADR first (see [AGENTS.md](../AGENTS.md)).
+
+---
+
+## Inspired by Shaper (shaper.ui8.dev)
+
+[Shaper](https://shaper.ui8.dev/) by UI8 is a browser tool for drawing shapes on a grid. Its main features are preset stamps, a symmetry toggle, one-key 2D→3D "clay" extrusion, stroke record/playback loops, and a minimal, tactile UI. The ideas below translate those concepts into isometric architecture diagramming.
+
+| # | Idea | Shaper origin | Value | Effort | Gate |
+|---|---|---|---|---|---|
+| I-1 | Flat top-down ⇄ isometric view toggle | One-key 2D ⇄ 3D | High | M | **ADR required** (rendering) |
+| I-2 | Elevated zones (zones as raised slabs) | Extrusion / clay volume | High | M | **ADR required** (schema) |
+| I-3 | Pattern stamps (reusable sub-diagram fragments) | Preset stamps | High | S–M | Optional ADR if stamps become a stored format |
+| I-4 | Array-duplicate and mirror selection | Symmetry toggle | Medium | S | None |
+| I-5 | Animated connectors (flow direction) | Record & playback loops | Medium | S | None |
+| I-6 | Step-through presentation mode across views | Record & playback loops | Medium | M | None |
+| I-7 | Tactile micro-interactions | Overall UI feel | Medium | S | None |
+| ✗ | GLB / 3D model export | GLB export | Rejected | — | Requires a heavy 3D runtime (three.js) and does not fit 2.5D diagrams |
+
+### I-1: Flat ⇄ isometric view toggle
+- One key (e.g. `Tab`) switches the canvas between a flat orthographic grid and the isometric projection.
+- Dense layouts are easier to edit on a flat grid, while the isometric view stays the presentation and export format.
+- `@fossflow/core` geometry is already pure, so this is mainly a projection swap in the canvas renderer and hit-testing. The diagram data stays unchanged.
+- Open questions: should exports follow the active mode? How do icons render in flat mode (top-down glyph vs. upright)?
+
+### I-2: Elevated zones
+- Add an optional `elevation` (or `height`) to zones, rendered as a raised slab with visible side faces.
+- Lets tiers (edge → app → data) or network layers stack visually, like a layer cake.
+- Needs: v2 schema field, SVG exporter parity, layout engine awareness (nodes sit on top of the slab), and MCP tool support.
+
+### I-3: Pattern stamps
+- Drop a reusable fragment in one click, e.g. "LB + 3 replicas", "K8s cluster", "VPC + public/private subnets".
+- Extends the existing view-level starter templates (`applyTemplateToView`) down to fragment level, placed relative to the cursor tile with collision avoidance.
+- Users can save a selection as a custom stamp. The MCP server can expose stamps as a tool (`placeStamp`).
+
+### I-4: Array-duplicate and mirror selection
+- "Duplicate N times along iso X/Y with spacing S" for server racks, replica sets, and AZ copies.
+- "Mirror selection" across an iso axis, for symmetric topologies (active/passive, multi-region).
+- Builds on existing multi-select, duplicate, and collision-free align/distribute commands.
+
+### I-5: Animated connectors
+- Optional per-connector `animated` flag rendering flowing dashes in the connector's direction.
+- Pure CSS `stroke-dashoffset` animation. Exported SVGs can embed it so animated diagrams work in docs and slides.
+- Must respect `prefers-reduced-motion`.
+
+### I-6: Presentation mode
+- Full-screen step-through across views (or saved camera positions) with smooth pan/zoom transitions.
+- Optional progressive reveal: elements appear in z-order or in a user-defined sequence.
+
+### I-7: Tactile micro-interactions
+- Ghost preview of the icon under the cursor while placing or dragging from the sidebar.
+- Short snap pulse when an element lands on a tile, and hover highlight on drop and connect targets.
+- Short tweened transitions for moves, undo/redo, and auto-layout results (all disabled under `prefers-reduced-motion`).
+
+---
+
+## Follow-ups from code review (2026-12-13)
+
+- **Connector drag uses a stale snapshot:** the waypoint drag captures the connector when it starts. Concurrent live-sync or MCP edits to its style or colour during a drag get overwritten. Re-read the connector from the store on each move.
+- **Escape-to-cancel drags:** add `rollbackTransaction` to the editor store so `Escape` restores the state from before the drag.
+- **Split `IsometricCanvas.tsx`** (~1,400 lines) into focused hooks (`useCanvasPointer`, `useCanvasContextMenu`, `useCanvasKeyboard`).
