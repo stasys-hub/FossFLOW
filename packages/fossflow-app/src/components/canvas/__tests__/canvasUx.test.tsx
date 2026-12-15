@@ -931,4 +931,97 @@ describe('Wave 3A Canvas Interactive UX', () => {
       expect(useEditorStore.getState().past).toHaveLength(0);
     });
   });
+
+  describe('ADR-0008 Animated connectors and step-through presentation mode', () => {
+    it('renders directional animated flow classes and solid base track on animated connectors', () => {
+      act(() => {
+        useEditorStore.getState().executeCommands([
+          {
+            type: 'connectNodes',
+            viewId: 'main',
+            id: 'conn-anim-fwd',
+            sourceItemId: 'node-a',
+            targetItemId: 'node-b',
+            style: 'SOLID',
+            direction: 'FORWARD',
+            animated: true
+          },
+          {
+            type: 'connectNodes',
+            viewId: 'main',
+            id: 'conn-anim-bwd',
+            sourceItemId: 'node-b',
+            targetItemId: 'node-a',
+            style: 'DOTTED',
+            direction: 'BACKWARD',
+            animated: true
+          }
+        ]);
+      });
+
+      render(<IsometricCanvas />);
+      const canvas = screen.getByTestId('isometric-canvas');
+
+      const fwdGroup = canvas.querySelector('[data-connector-id="conn-anim-fwd"]');
+      expect(fwdGroup).toHaveAttribute('data-animated', 'true');
+      expect(fwdGroup?.querySelector('.fossflow-connector-flow-forward')).toBeInTheDocument();
+
+      const bwdGroup = canvas.querySelector('[data-connector-id="conn-anim-bwd"]');
+      expect(bwdGroup).toHaveAttribute('data-animated', 'true');
+      expect(bwdGroup?.querySelector('.fossflow-connector-flow-backward')).toBeInTheDocument();
+    });
+
+    it('steps across views and progressive reveal stages in presentation mode and restores state on Escape', () => {
+      act(() => {
+        const store = useEditorStore.getState();
+        store.executeCommand({
+          type: 'connectNodes',
+          viewId: 'main',
+          id: 'conn-pres',
+          sourceItemId: 'node-a',
+          targetItemId: 'node-b',
+          animated: true
+        });
+        store.createView('Second Slide');
+        store.setActiveView('main');
+        store.setViewport({ panX: 42, panY: -18, zoom: 1.25 });
+      });
+
+      render(<IsometricCanvas />);
+      const canvas = screen.getByTestId('isometric-canvas');
+
+      // Enter presentation via Shift+P
+      fireEvent.keyDown(window, { key: 'P', shiftKey: true });
+      expect(useEditorStore.getState().presentation.active).toBe(true);
+      expect(canvas).toHaveAttribute('data-presentation-mode', 'true');
+
+      // Enable progressive reveal via R: stage 1 shows zone-1 only, nodes hidden.
+      fireEvent.keyDown(window, { key: 'r' });
+      expect(useEditorStore.getState().presentation.progressiveReveal).toBe(true);
+      expect(canvas.querySelector('[data-zone-id="zone-1"]')).toBeInTheDocument();
+      expect(canvas.querySelector('[data-node-id="node-a"]')).not.toBeInTheDocument();
+
+      // Advance step by step: node-a -> node-b + conn-pres -> tb-1 -> Second Slide
+      fireEvent.keyDown(window, { key: 'ArrowRight' });
+      expect(canvas.querySelector('[data-node-id="node-a"]')).toBeInTheDocument();
+      expect(canvas.querySelector('[data-connector-id="conn-pres"]')).not.toBeInTheDocument();
+
+      fireEvent.keyDown(window, { key: 'ArrowRight' });
+      expect(canvas.querySelector('[data-node-id="node-b"]')).toBeInTheDocument();
+      expect(canvas.querySelector('[data-connector-id="conn-pres"]')).toBeInTheDocument();
+
+      fireEvent.keyDown(window, { key: 'ArrowRight' });
+      expect(canvas.querySelector('[data-textbox-id="tb-1"]')).toBeInTheDocument();
+
+      // Next ArrowRight advances to Second Slide
+      fireEvent.keyDown(window, { key: 'ArrowRight' });
+      expect(useEditorStore.getState().activeViewId).not.toBe('main');
+
+      // Escape exits presentation and restores original view & viewport
+      fireEvent.keyDown(window, { key: 'Escape' });
+      expect(useEditorStore.getState().presentation.active).toBe(false);
+      expect(useEditorStore.getState().activeViewId).toBe('main');
+      expect(useEditorStore.getState().viewport).toEqual({ panX: 42, panY: -18, zoom: 1.25 });
+    });
+  });
 });

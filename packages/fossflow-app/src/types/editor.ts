@@ -102,6 +102,15 @@ export interface RemoteDiagramNotice {
   action: 'created' | 'updated';
 }
 
+/** Distraction-free step-through presentation mode state (ADR-0008). */
+export interface PresentationState {
+  active: boolean;
+  progressiveReveal: boolean;
+  revealStep: number;
+  returnViewId: string | null;
+  returnViewport: ViewportState | null;
+}
+
 export interface EditorStoreState {
   // Persisted diagram document & history
   diagramId: string;
@@ -130,6 +139,7 @@ export interface EditorStoreState {
   commandPaletteOpen: boolean;
   shortcutsOpen: boolean;
   settings: EditorSettings;
+  presentation: PresentationState;
 
   // Storage / sync state
   syncMode: SyncMode;
@@ -221,6 +231,18 @@ export interface EditorStoreState {
   setShortcutsOpen: (open: boolean) => void;
   updateSettings: (patch: Partial<EditorSettings>) => void;
   toggleSidebar: () => void;
+
+  // Presentation mode actions (ADR-0008)
+  /** Enters distraction-free presentation mode, snapshotting current view and viewport to restore on exit. */
+  enterPresentation: (options?: { progressiveReveal?: boolean }) => void;
+  /** Exits presentation mode and restores the pre-presentation view and viewport. */
+  exitPresentation: () => void;
+  /** Enables or disables progressive z-order reveal within each view during presentation. */
+  setPresentationReveal: (enabled: boolean) => void;
+  /** Advances (`+1`) or rewinds (`-1`) one reveal step or view; returns `true` if state changed. */
+  stepPresentation: (delta: 1 | -1) => boolean;
+  /** Jumps presentation directly to the specified view at reveal step 1. */
+  jumpPresentationToView: (viewId: string) => void;
 
   // Storage & server actions
   initializeStorage: () => Promise<void>;

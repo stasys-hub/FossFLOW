@@ -13,6 +13,7 @@ import {
 import { InlineLabelEditor } from './InlineLabelEditor';
 import { NodeLayer } from './NodeLayer';
 import { PlacementGhost } from './PlacementGhost';
+import { computeRevealPlan } from './presentationModel';
 import { SnapPulseLayer } from './SnapPulseLayer';
 import { TextBoxLayer } from './TextBoxLayer';
 import { useCanvasContextMenu } from './useCanvasContextMenu';
@@ -45,6 +46,9 @@ export function IsometricCanvas() {
   const viewport = useEditorStore((s) => s.viewport);
   const clipboard = useEditorStore((s) => s.clipboard);
   const settings = useEditorStore((s) => s.settings);
+  const presentation = useEditorStore((s) => s.presentation);
+  const isPresenting = presentation.active;
+  const effectiveTool = isPresenting ? 'pan' : tool;
 
   const activeView = useMemo(
     () => document.views.find((v) => v.id === activeViewId) ?? document.views[0],
@@ -99,9 +103,22 @@ export function IsometricCanvas() {
   }, [canvasSize.height, canvasSize.width]);
 
   const handleCancelDraft = useCallback(() => cancelInteractionRef.current(), []);
-  const { isSpacePanning } = useCanvasKeyboard({ onCancelDraft: handleCancelDraft });
+  const handleFitCanvas = useCallback(() => {
+    const rect = getCanvasRect();
+    useEditorStore.getState().zoomToFit(rect.width, rect.height);
+  }, [getCanvasRect]);
+  const { isSpacePanning } = useCanvasKeyboard({
+    onCancelDraft: handleCancelDraft,
+    onFitCanvas: handleFitCanvas
+  });
   const { pulses, recentNodeIds, triggerTilePulses, triggerZonePulse, markNodeEntered } =
     useSnapPulses();
+
+  // Auto-fit the active view cleanly whenever entering presentation mode or switching slides.
+  useEffect(() => {
+    if (!isPresenting || !activeView) return;
+    useEditorStore.getState().zoomToFit(canvasSize.width, canvasSize.height);
+  }, [activeView, canvasSize.height, canvasSize.width, isPresenting]);
 
   const contextMenuState = useCanvasContextMenu({
     activeView,
@@ -118,7 +135,7 @@ export function IsometricCanvas() {
     activeView,
     document,
     colorMap,
-    tool,
+    tool: effectiveTool,
     activeIconId,
     emptyDragBehavior: settings.emptyDragBehavior,
     isSpacePanning,
@@ -131,12 +148,43 @@ export function IsometricCanvas() {
 
   cancelInteractionRef.current = pointer.cancelActiveInteractions;
 
+  const revealVisibility = useMemo(() => {
+    if (!isPresenting || !presentation.progressiveReveal || !activeView) {
+      return null;
+    }
+    return computeRevealPlan(activeView).getVisibleElements(presentation.revealStep);
+  }, [activeView, isPresenting, presentation.progressiveReveal, presentation.revealStep]);
+
+  const renderedZones = useMemo(() => {
+    if (!activeView) return [];
+    if (!revealVisibility) return activeView.zones;
+    return activeView.zones.filter((zone) => revealVisibility.zoneIds.has(zone.id));
+  }, [activeView, revealVisibility]);
+
+  const renderedNodes = useMemo(() => {
+    if (!activeView) return [];
+    if (!revealVisibility) return activeView.items;
+    return activeView.items.filter((node) => revealVisibility.nodeIds.has(node.id));
+  }, [activeView, revealVisibility]);
+
+  const renderedConnectors = useMemo(() => {
+    if (!activeView) return [];
+    if (!revealVisibility) return activeView.connectors;
+    return activeView.connectors.filter((conn) => revealVisibility.connectorIds.has(conn.id));
+  }, [activeView, revealVisibility]);
+
+  const renderedTextBoxes = useMemo(() => {
+    if (!activeView) return [];
+    if (!revealVisibility) return activeView.textBoxes;
+    return activeView.textBoxes.filter((tb) => revealVisibility.textBoxIds.has(tb.id));
+  }, [activeView, revealVisibility]);
+
   const cx = canvasSize.width / 2;
   const cy = canvasSize.height / 2;
 
   const isHoverTileOccupied = Boolean(
     pointer.hoverTile &&
-      tool === 'node' &&
+      effectiveTool === 'node' &&
       activeView?.items.some(
         (vi) => vi.tile.x === pointer.hoverTile?.x && vi.tile.y === pointer.hoverTile?.y
       )
@@ -144,11 +192,14 @@ export function IsometricCanvas() {
 
   const cursorClass = pointer.isPanning
     ? 'cursor-grabbing'
-    : isSpacePanning || tool === 'pan'
+    : isSpacePanning || effectiveTool === 'pan'
       ? 'cursor-grab'
       : isHoverTileOccupied
         ? 'cursor-not-allowed'
-        : tool === 'node' || tool === 'zone' || tool === 'connector' || tool === 'text'
+        : effectiveTool === 'node' ||
+            effectiveTool === 'zone' ||
+            effectiveTool === 'connector' ||
+            effectiveTool === 'text'
           ? 'cursor-crosshair'
           : 'cursor-default';
 
@@ -214,15 +265,18 @@ export function IsometricCanvas() {
       className={`w-full h-full relative overflow-hidden select-none ${cursorClass}`}
       style={{ backgroundColor: 'var(--surface-canvas)', touchAction: 'none' }}
       data-testid="isometric-canvas"
+      data-presentation-mode={isPresenting ? 'true' : undefined}
       onPointerDown={pointer.handleCanvasPointerDown}
       onPointerMove={pointer.handleCanvasPointerMove}
       onPointerUp={pointer.handleCanvasPointerUp}
       onPointerCancel={pointer.handleCanvasPointerUp}
       onPointerLeave={pointer.handleCanvasPointerLeave}
-      onContextMenu={contextMenuState.handleCanvasContextMenu}
-      onDragOver={pointer.handleCanvasDragOver}
-      onDragLeave={pointer.handleCanvasDragLeave}
-      onDrop={pointer.handleCanvasDrop}
+      onContextMenu={
+        isPresenting ? (event) => event.preventDefault() : contextMenuState.handleCanvasContextMenu
+      }
+      onDragOver={isPresenting ? undefined : pointer.handleCanvasDragOver}
+      onDragLeave={isPresenting ? undefined : pointer.handleCanvasDragLeave}
+      onDrop={isPresenting ? undefined : pointer.handleCanvasDrop}
       onAuxClick={(event) => {
         if (event.button === 1) {
           event.preventDefault();
@@ -247,27 +301,28 @@ export function IsometricCanvas() {
 
         {activeView && (
           <g
+            className={isPresenting && !pointer.isPanning ? 'fossflow-camera-smooth' : undefined}
             transform={`translate(${cx + viewport.panX}, ${cy + viewport.panY}) scale(${viewport.zoom})`}
           >
             <ZoneLayer
               key={`zones:${sceneKey}`}
-              zones={activeView.zones}
+              zones={renderedZones}
               viewId={activeView.id}
               colorMap={colorMap}
-              tool={tool}
-              selectedZoneIds={selection.zoneIds}
+              tool={effectiveTool}
+              selectedZoneIds={isPresenting ? [] : selection.zoneIds}
               getCanvasRect={getCanvasRect}
               shouldSuppressClick={pointer.shouldSuppressClick}
               isSpacePanning={isSpacePanning}
               onZoneDoubleClick={(zone) => contextMenuState.openZoneInlineEdit(zone.id)}
-              onZoneContextMenu={contextMenuState.handleZoneContextMenu}
-              dropTargetZoneIds={dropTargetZoneIds}
+              onZoneContextMenu={isPresenting ? undefined : contextMenuState.handleZoneContextMenu}
+              dropTargetZoneIds={isPresenting ? undefined : dropTargetZoneIds}
               onZoneLand={triggerZonePulse}
               registerDragCancel={pointer.registerDragCancel}
               tileSize={DEFAULT_TILE_SIZE}
             />
 
-            {zoneDraftPoints && (
+            {!isPresenting && zoneDraftPoints && (
               <polygon
                 points={zoneDraftPoints}
                 fill="var(--accent-soft)"
@@ -281,38 +336,40 @@ export function IsometricCanvas() {
             )}
 
             <ConnectorLayer
-              connectors={activeView.connectors}
-              viewNodes={activeView.items}
+              connectors={renderedConnectors}
+              viewNodes={renderedNodes}
               viewId={activeView.id}
               colorMap={colorMap}
-              tool={tool}
-              selectedConnectorIds={selection.connectorIds}
-              connectorDraft={effectiveConnectorDraft}
+              tool={effectiveTool}
+              selectedConnectorIds={isPresenting ? [] : selection.connectorIds}
+              connectorDraft={isPresenting ? null : effectiveConnectorDraft}
               getCanvasRect={getCanvasRect}
               isSpacePanning={isSpacePanning}
-              onConnectorContextMenu={contextMenuState.handleConnectorContextMenu}
+              onConnectorContextMenu={
+                isPresenting ? undefined : contextMenuState.handleConnectorContextMenu
+              }
               registerDragCancel={pointer.registerDragCancel}
               tileSize={DEFAULT_TILE_SIZE}
             />
 
-            <SnapPulseLayer pulses={pulses} tileSize={DEFAULT_TILE_SIZE} />
+            {!isPresenting && <SnapPulseLayer pulses={pulses} tileSize={DEFAULT_TILE_SIZE} />}
 
             <NodeLayer
               key={`nodes:${sceneKey}`}
-              viewNodes={activeView.items}
+              viewNodes={renderedNodes}
               items={document.items}
               customIcons={document.customIcons}
               viewId={activeView.id}
-              tool={tool}
-              selectedNodeIds={selection.nodeIds}
-              hoveredNodeId={hoveredNodeId}
-              connectorDraft={effectiveConnectorDraft}
+              tool={effectiveTool}
+              selectedNodeIds={isPresenting ? [] : selection.nodeIds}
+              hoveredNodeId={isPresenting ? null : hoveredNodeId}
+              connectorDraft={isPresenting ? null : effectiveConnectorDraft}
               getCanvasRect={getCanvasRect}
               isSpacePanning={isSpacePanning}
               onConnectorNodePointerDown={pointer.handleConnectorNodePointerDown}
               onConnectorNodePointerUp={pointer.handleConnectorNodePointerUp}
               onNodeDoubleClick={(viewNode) => contextMenuState.openNodeInlineEdit(viewNode.id)}
-              onNodeContextMenu={contextMenuState.handleNodeContextMenu}
+              onNodeContextMenu={isPresenting ? undefined : contextMenuState.handleNodeContextMenu}
               onStartQuickConnect={pointer.handleStartQuickConnect}
               onNodeDragTilesChange={pointer.setDraggingNodeTiles}
               onNodeDragLand={triggerTilePulses}
@@ -323,30 +380,34 @@ export function IsometricCanvas() {
               showNodeDescriptions={settings.showNodeDescriptions}
             />
 
-            <PlacementGhost
-              tool={tool}
-              hoverTile={pointer.hoverTile}
-              isHoverTileOccupied={isHoverTileOccupied}
-              dragDropTile={pointer.dragDropTile}
-              rawDragTile={pointer.rawDragTile}
-              activeIconId={activeIconId}
-              draggingIconId={draggingIconId}
-              customIcons={document.customIcons}
-              hasZoneDraft={Boolean(pointer.zoneDraft)}
-              tileSize={DEFAULT_TILE_SIZE}
-              projectFlatIcons={settings.projectFlatIcons}
-            />
+            {!isPresenting && (
+              <PlacementGhost
+                tool={tool}
+                hoverTile={pointer.hoverTile}
+                isHoverTileOccupied={isHoverTileOccupied}
+                dragDropTile={pointer.dragDropTile}
+                rawDragTile={pointer.rawDragTile}
+                activeIconId={activeIconId}
+                draggingIconId={draggingIconId}
+                customIcons={document.customIcons}
+                hasZoneDraft={Boolean(pointer.zoneDraft)}
+                tileSize={DEFAULT_TILE_SIZE}
+                projectFlatIcons={settings.projectFlatIcons}
+              />
+            )}
 
             <TextBoxLayer
               key={`text:${sceneKey}`}
-              textBoxes={activeView.textBoxes}
+              textBoxes={renderedTextBoxes}
               viewId={activeView.id}
-              tool={tool}
-              selectedTextBoxIds={selection.textBoxIds}
+              tool={effectiveTool}
+              selectedTextBoxIds={isPresenting ? [] : selection.textBoxIds}
               getCanvasRect={getCanvasRect}
               isSpacePanning={isSpacePanning}
               onTextBoxDoubleClick={(tb) => contextMenuState.openTextBoxInlineEdit(tb.id)}
-              onTextBoxContextMenu={contextMenuState.handleTextBoxContextMenu}
+              onTextBoxContextMenu={
+                isPresenting ? undefined : contextMenuState.handleTextBoxContextMenu
+              }
               onTextBoxLand={(tile) => triggerTilePulses([tile])}
               registerDragCancel={pointer.registerDragCancel}
               tileSize={DEFAULT_TILE_SIZE}
@@ -355,22 +416,25 @@ export function IsometricCanvas() {
         )}
       </svg>
 
-      {normalizedMarquee && normalizedMarquee.width > 0 && normalizedMarquee.height > 0 && (
-        <div
-          className="pointer-events-none absolute rounded-sm"
-          data-testid="canvas-marquee"
-          style={{
-            left: normalizedMarquee.left,
-            top: normalizedMarquee.top,
-            width: normalizedMarquee.width,
-            height: normalizedMarquee.height,
-            border: '1px solid var(--accent)',
-            backgroundColor: 'var(--accent-soft)'
-          }}
-        />
-      )}
+      {!isPresenting &&
+        normalizedMarquee &&
+        normalizedMarquee.width > 0 &&
+        normalizedMarquee.height > 0 && (
+          <div
+            className="pointer-events-none absolute rounded-sm"
+            data-testid="canvas-marquee"
+            style={{
+              left: normalizedMarquee.left,
+              top: normalizedMarquee.top,
+              width: normalizedMarquee.width,
+              height: normalizedMarquee.height,
+              border: '1px solid var(--accent)',
+              backgroundColor: 'var(--accent-soft)'
+            }}
+          />
+        )}
 
-      {contextMenuState.inlineEditTarget && (
+      {!isPresenting && contextMenuState.inlineEditTarget && (
         <InlineLabelEditor
           key={`${contextMenuState.inlineEditTarget.kind}:${contextMenuState.inlineEditTarget.id}`}
           target={contextMenuState.inlineEditTarget}
@@ -382,7 +446,7 @@ export function IsometricCanvas() {
         />
       )}
 
-      {contextMenuState.contextMenu && (
+      {!isPresenting && contextMenuState.contextMenu && (
         <CanvasContextMenu
           state={contextMenuState.contextMenu}
           selection={selection}
@@ -397,10 +461,7 @@ export function IsometricCanvas() {
           onAddTextBoxAtTile={contextMenuState.handleAddTextBoxAtTile}
           onCopySvg={contextMenuState.handleCopySvg}
           onCopyPng={contextMenuState.handleCopyPng}
-          onZoomToFit={() => {
-            const rect = getCanvasRect();
-            useEditorStore.getState().zoomToFit(rect.width, rect.height);
-          }}
+          onZoomToFit={handleFitCanvas}
         />
       )}
 

@@ -1,4 +1,4 @@
-import { Copy, Plus, Trash2 } from 'lucide-react';
+import { Copy, Play, Plus, Trash2 } from 'lucide-react';
 import type React from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { Tooltip, TooltipProvider } from '@/components/ui/primitives';
@@ -27,6 +27,7 @@ export const ViewTabsBar = () => {
   const createView = useEditorStore((s) => s.createView);
   const renameView = useEditorStore((s) => s.renameView);
   const deleteView = useEditorStore((s) => s.deleteView);
+  const enterPresentation = useEditorStore((s) => s.enterPresentation);
 
   const [editingViewId, setEditingViewId] = useState<string | null>(null);
   const [nameDraft, setNameDraft] = useState('');
@@ -218,6 +219,24 @@ export const ViewTabsBar = () => {
               )}
             >
               <Plus className="h-3.5 w-3.5" />
+            </button>
+          </Tooltip>
+
+          <div aria-hidden="true" className="mx-0.5 h-4 w-px shrink-0 bg-[var(--border-subtle)]" />
+
+          <Tooltip label="Presentation mode (Shift+P)" side="bottom">
+            <button
+              type="button"
+              onClick={() => enterPresentation()}
+              aria-label="Start presentation mode"
+              className={cn(
+                'inline-flex h-7 shrink-0 items-center gap-1 rounded-xl px-2 text-xs font-medium text-[var(--text-secondary)]',
+                'transition-colors hover:bg-[var(--accent-soft)] hover:text-[var(--accent)]',
+                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] cursor-pointer'
+              )}
+            >
+              <Play className="h-3 w-3" />
+              <span>Present</span>
             </button>
           </Tooltip>
         </div>

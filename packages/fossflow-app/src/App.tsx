@@ -5,6 +5,7 @@ import { IsometricCanvas } from '@/components/canvas/IsometricCanvas';
 import { CommandPalette } from '@/components/hud/CommandPalette';
 import { FloatingToolDock } from '@/components/hud/FloatingToolDock';
 import { MultiSelectBar } from '@/components/hud/MultiSelectBar';
+import { PresentationOverlay } from '@/components/hud/PresentationOverlay';
 import { RightInspector } from '@/components/hud/RightInspector';
 import { ShortcutsDialog } from '@/components/hud/ShortcutsDialog';
 import { ViewTabsBar } from '@/components/hud/ViewTabsBar';
@@ -28,6 +29,7 @@ export default function App() {
   const diagramId = useEditorStore((s) => s.diagramId);
   const document = useEditorStore((s) => s.document);
   const activeViewId = useEditorStore((s) => s.activeViewId);
+  const isPresenting = useEditorStore((s) => s.presentation.active);
   const initializeStorage = useEditorStore((s) => s.initializeStorage);
   const openDiagram = useEditorStore((s) => s.openDiagram);
   const dismissRemoteNotice = useEditorStore((s) => s.dismissRemoteNotice);
@@ -67,7 +69,7 @@ export default function App() {
     activeView.zones.length === 0 &&
     activeView.textBoxes.length === 0;
   const quickStartKey = `${diagramId}:${activeView?.id ?? activeViewId}`;
-  const showQuickStart = isEmptyView && dismissedQuickStartKey !== quickStartKey;
+  const showQuickStart = !isPresenting && isEmptyView && dismissedQuickStartKey !== quickStartKey;
 
   const handleQuickStartTemplate = (templateId: string) => {
     try {
@@ -82,13 +84,19 @@ export default function App() {
       <div className="relative h-screen w-screen overflow-hidden bg-[var(--surface-canvas)] text-[var(--text-primary)]">
         <IsometricCanvas />
 
-        <CollapsibleSidebar />
-        <SidebarDrawer />
-        <ViewTabsBar />
-        <MultiSelectBar />
-        <FloatingToolDock />
-        <RightInspector />
-        <ZoomPill />
+        {isPresenting ? (
+          <PresentationOverlay />
+        ) : (
+          <>
+            <CollapsibleSidebar />
+            <SidebarDrawer />
+            <ViewTabsBar />
+            <MultiSelectBar />
+            <FloatingToolDock />
+            <RightInspector />
+            <ZoomPill />
+          </>
+        )}
 
         <CommandPalette />
         <ShortcutsDialog />

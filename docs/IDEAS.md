@@ -16,7 +16,7 @@ Planned delivery:
 | Order | Branch | Scope | Gate |
 |---|---|---|---|
 | 1 | `feat/canvas-micro-interactions` *(Done)* | I-7: ghost placement preview, snap pulse, drop/connect target highlight, tweened move/undo/auto-layout transitions | None (no schema change) |
-| 2 | `feat/animated-connectors-and-presentation` | ADR-0008 *(Accepted)* + I-5 (animated connectors across core, SVG export, inspector, MCP) + I-6 (step-through presentation mode with progressive reveal & smooth camera transitions) | ADR-0008 *(Accepted)* |
+| 2 | `feat/animated-connectors-and-presentation` *(Done)* | ADR-0008 *(Accepted)* + I-5 (animated connectors across core, SVG export, inspector, MCP) + I-6 (step-through presentation mode with progressive reveal & smooth camera transitions) | ADR-0008 *(Accepted)* |
 
 > All motion must respect `prefers-reduced-motion`.
 

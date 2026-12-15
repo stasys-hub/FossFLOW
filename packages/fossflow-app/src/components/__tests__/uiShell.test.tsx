@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CommandPalette } from '@/components/hud/CommandPalette';
 import { FloatingToolDock } from '@/components/hud/FloatingToolDock';
 import { MultiSelectBar } from '@/components/hud/MultiSelectBar';
+import { PresentationOverlay } from '@/components/hud/PresentationOverlay';
 import { RightInspector } from '@/components/hud/RightInspector';
 import { ViewTabsBar } from '@/components/hud/ViewTabsBar';
 import { ZoomPill } from '@/components/hud/ZoomPill';
@@ -850,6 +851,94 @@ describe('Wave 3 UI Shell', () => {
           expect.stringContaining('packages/fossflow-mcp/dist/cli.js')
         );
       });
+    });
+  });
+
+  describe('ADR-0008 Connector animated flow toggle and PresentationOverlay', () => {
+    it('toggles animated flow on a selected connector from RightInspector', () => {
+      const baseDoc = buildSampleDocument();
+      const firstView = baseDoc.views[0];
+      if (!firstView) throw new Error('Expected main view');
+      const docWithConn: DiagramDocument = {
+        ...baseDoc,
+        views: [
+          {
+            ...firstView,
+            connectors: [
+              {
+                id: 'conn-1',
+                anchors: [
+                  { id: 'a1', ref: { item: 'api-gw' } },
+                  { id: 'a2', ref: { item: 'payments-db' } }
+                ],
+                width: 10,
+                style: 'SOLID',
+                direction: 'FORWARD',
+                description: 'SQL'
+              }
+            ]
+          }
+        ]
+      };
+      const executeCommand = vi.fn();
+      useEditorStore.setState({
+        document: docWithConn,
+        executeCommand,
+        selection: { nodeIds: [], zoneIds: [], connectorIds: ['conn-1'], textBoxIds: [] }
+      });
+
+      render(<RightInspector />);
+      const toggle = screen.getByRole('switch', { name: 'Animated flow' });
+      expect(toggle).toHaveAttribute('aria-checked', 'false');
+
+      fireEvent.click(toggle);
+      expect(executeCommand).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'connectNodes',
+          id: 'conn-1',
+          animated: true
+        })
+      );
+    });
+
+    it('renders PresentationOverlay controls, steps through views, toggles reveal, and exits', () => {
+      const baseDoc = buildSampleDocument();
+      useEditorStore.setState({
+        document: {
+          ...baseDoc,
+          views: [
+            ...baseDoc.views,
+            {
+              id: 'view-2',
+              name: 'Storage View',
+              description: 'Persistence tier',
+              items: [],
+              zones: [],
+              connectors: [],
+              textBoxes: []
+            }
+          ]
+        },
+        activeViewId: 'main'
+      });
+
+      useEditorStore.getState().enterPresentation();
+      render(<PresentationOverlay />);
+
+      expect(screen.getByTestId('presentation-header')).toHaveTextContent('Main');
+      expect(screen.getByTestId('presentation-step-counter')).toHaveTextContent('View 1/2');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Next slide' }));
+      expect(useEditorStore.getState().activeViewId).toBe('view-2');
+      expect(screen.getByTestId('presentation-header')).toHaveTextContent('Storage View');
+      expect(screen.getByTestId('presentation-step-counter')).toHaveTextContent('View 2/2');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Toggle progressive reveal' }));
+      expect(useEditorStore.getState().presentation.progressiveReveal).toBe(true);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Exit presentation mode' }));
+      expect(useEditorStore.getState().presentation.active).toBe(false);
+      expect(useEditorStore.getState().activeViewId).toBe('main');
     });
   });
 });
