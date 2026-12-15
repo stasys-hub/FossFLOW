@@ -800,6 +800,7 @@ const ConnectorInspector = ({ viewId, connector, colors }: ConnectorInspectorPro
     direction?: ConnectorDirection;
     color?: string;
     waypoints?: Coords[];
+    animated?: boolean;
   }) => {
     if (!route) return;
     const nextDescription =
@@ -814,7 +815,8 @@ const ConnectorInspector = ({ viewId, connector, colors }: ConnectorInspectorPro
         : patch.labelPosition !== undefined
           ? patch.labelPosition
           : connector.labelPosition;
-    const { labelPosition: _prevPos, ...connectorBase } = connector;
+    const nextAnimated = patch.animated !== undefined ? patch.animated : connector.animated;
+    const { labelPosition: _prevPos, animated: _prevAnimated, ...connectorBase } = connector;
     executeCommand(
       buildConnectNodesCommand(
         viewId,
@@ -828,7 +830,8 @@ const ConnectorInspector = ({ viewId, connector, colors }: ConnectorInspectorPro
             : {}),
           ...(patch.color !== undefined || connector.color !== undefined
             ? { color: patch.color ?? connector.color }
-            : {})
+            : {}),
+          ...(nextAnimated ? { animated: true } : {})
         },
         route.sourceItemId,
         route.targetItemId,
@@ -954,6 +957,36 @@ const ConnectorInspector = ({ viewId, connector, colors }: ConnectorInspectorPro
             </button>
           ))}
         </div>
+      </div>
+
+      <div className="flex items-center justify-between gap-2 rounded-xl bg-[var(--surface-subtle)] px-2.5 py-2">
+        <div className="flex flex-col">
+          <span className="text-[11px] font-medium text-[var(--text-primary)]">Animated Flow</span>
+          <span className="text-[10px] text-[var(--text-muted)]">
+            Show flowing dashes along data direction
+          </span>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-label="Animated flow"
+          aria-checked={connector.animated === true}
+          disabled={!canEditEndpoints}
+          onClick={() => commitConnector({ animated: !connector.animated })}
+          className={cn(
+            'relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer',
+            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]',
+            'disabled:cursor-not-allowed disabled:opacity-50',
+            connector.animated === true ? 'bg-[var(--accent)]' : 'bg-[var(--border-strong)]'
+          )}
+        >
+          <span
+            className={cn(
+              'inline-block h-3.5 w-3.5 rounded-full bg-white shadow transition-transform',
+              connector.animated === true ? 'translate-x-4.5' : 'translate-x-1'
+            )}
+          />
+        </button>
       </div>
 
       <div className="flex flex-col gap-1.5">

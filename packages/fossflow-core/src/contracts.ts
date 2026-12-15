@@ -86,6 +86,7 @@ export type DiagramCommand =
       direction?: ConnectorDirection;
       description?: string;
       labelPosition?: number;
+      animated?: boolean;
     }
   | {
       type: 'upsertTextBox';

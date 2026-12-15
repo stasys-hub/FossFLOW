@@ -655,12 +655,18 @@ export function ConnectorLayer({
         const descText = connector.description?.trim() ?? '';
         const descWidth = descText.length > 0 ? Math.max(44, descText.length * 6.8 + 16) : 0;
         const showHandles = isSelected && canInteract && editableRoute !== null;
+        const isAnimated = connector.animated === true;
+        const flowClass =
+          connector.direction === 'BACKWARD'
+            ? 'fossflow-connector-flow-backward'
+            : 'fossflow-connector-flow-forward';
 
         return (
           // biome-ignore lint/a11y/noStaticElementInteractions: SVG connector primitive relies on canvas application keyboard navigation and pointer/context gestures.
           <g
             key={connector.id}
             data-connector-id={connector.id}
+            data-animated={isAnimated ? 'true' : undefined}
             style={{
               cursor: canInteract ? (isSelected ? 'grab' : 'pointer') : undefined,
               pointerEvents: canInteract ? 'auto' : 'none'
@@ -696,14 +702,28 @@ export function ConnectorLayer({
               />
             )}
 
+            {isAnimated && connector.style === 'SOLID' && (
+              <polyline
+                points={pointsAttr}
+                fill="none"
+                stroke={strokeColor}
+                strokeOpacity={0.28}
+                strokeWidth={strokeWidth}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                pointerEvents="none"
+              />
+            )}
+
             <polyline
               points={pointsAttr}
               fill="none"
               stroke={strokeColor}
               strokeWidth={strokeWidth}
-              strokeDasharray={dashArray}
+              strokeDasharray={isAnimated && connector.style === 'SOLID' ? '10 6' : dashArray}
               strokeLinecap="round"
               strokeLinejoin="round"
+              className={isAnimated ? flowClass : undefined}
               markerEnd={hasEndArrow ? `url(#ff-arrow-end-${markerKey})` : undefined}
               markerStart={hasStartArrow ? `url(#ff-arrow-start-${markerKey})` : undefined}
               pointerEvents="none"

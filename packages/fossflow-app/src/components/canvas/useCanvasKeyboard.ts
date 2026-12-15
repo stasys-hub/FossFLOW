@@ -8,6 +8,8 @@ export interface UseCanvasKeyboardOptions {
    * Return `true` if a draft was cancelled so selection is preserved until a second `Escape`.
    */
   onCancelDraft?: () => boolean;
+  /** Optional callback invoked on `F` in presentation mode to fit the active view to screen. */
+  onFitCanvas?: () => void;
 }
 
 export interface UseCanvasKeyboardResult {
@@ -48,6 +50,8 @@ export function useCanvasKeyboard(options: UseCanvasKeyboardOptions = {}): UseCa
   const [isSpacePanning, setIsSpacePanning] = useState(false);
   const cancelDraftRef = useRef(options.onCancelDraft);
   cancelDraftRef.current = options.onCancelDraft;
+  const fitCanvasRef = useRef(options.onFitCanvas);
+  fitCanvasRef.current = options.onFitCanvas;
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -58,6 +62,54 @@ export function useCanvasKeyboard(options: UseCanvasKeyboardOptions = {}): UseCa
       const store = useEditorStore.getState();
       const hasPrimaryMod = event.metaKey || event.ctrlKey;
       const lowerKey = event.key.toLowerCase();
+
+      // Dedicated keyboard controls while step-through presentation mode is active (ADR-0008).
+      if (store.presentation.active) {
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          if (window.document.fullscreenElement) {
+            void window.document.exitFullscreen?.().catch(() => undefined);
+          }
+          store.exitPresentation();
+          return;
+        }
+        if (hasPrimaryMod || event.altKey) {
+          return;
+        }
+        if (event.key === 'ArrowRight' || event.key === 'PageDown' || event.code === 'Space') {
+          event.preventDefault();
+          store.stepPresentation(1);
+          return;
+        }
+        if (event.key === 'ArrowLeft' || event.key === 'PageUp') {
+          event.preventDefault();
+          store.stepPresentation(-1);
+          return;
+        }
+        if (event.key === 'Home') {
+          event.preventDefault();
+          const firstView = store.document.views[0];
+          if (firstView) store.jumpPresentationToView(firstView.id);
+          return;
+        }
+        if (event.key === 'End') {
+          event.preventDefault();
+          const lastView = store.document.views[store.document.views.length - 1];
+          if (lastView) store.jumpPresentationToView(lastView.id);
+          return;
+        }
+        if (lowerKey === 'r') {
+          event.preventDefault();
+          store.setPresentationReveal(!store.presentation.progressiveReveal);
+          return;
+        }
+        if (lowerKey === 'f') {
+          event.preventDefault();
+          fitCanvasRef.current?.();
+          return;
+        }
+        return;
+      }
 
       // Temporary Spacebar pan works from any tool without replacing `store.tool`.
       if (event.code === 'Space' && !hasPrimaryMod && !event.altKey) {
@@ -167,6 +219,12 @@ export function useCanvasKeyboard(options: UseCanvasKeyboardOptions = {}): UseCa
       if (event.key === '?') {
         event.preventDefault();
         store.setShortcutsOpen(!store.shortcutsOpen);
+        return;
+      }
+
+      if (lowerKey === 'p' && event.shiftKey) {
+        event.preventDefault();
+        store.enterPresentation();
         return;
       }
 

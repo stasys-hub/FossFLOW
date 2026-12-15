@@ -16,9 +16,7 @@ Planned delivery:
 | Order | Branch | Scope | Gate |
 |---|---|---|---|
 | 1 | `feat/canvas-micro-interactions` *(Done)* | I-7: ghost placement preview, snap pulse, drop/connect target highlight, tweened move/undo/auto-layout transitions | None (no schema change) |
-| 2 | `docs/adr-0007-animated-connectors-presentation` | ADR-0007 covering the optional connector `animated` field and any stored presentation sequence | **ADR required** (schema) |
-| 3 | `feat/animated-connectors` | I-5 after ADR-0007 is accepted: canvas, SVG export, inspector toggle, MCP support | ADR-0007 |
-| 4 | `feat/presentation-mode` | I-6 after ADR-0007 is accepted: full-screen step-through across views with smooth camera transitions | ADR-0007 if a sequence is persisted |
+| 2 | `feat/animated-connectors-and-presentation` *(Done)* | ADR-0008 *(Accepted)* + I-5 (animated connectors across core, SVG export, inspector, MCP) + I-6 (step-through presentation mode with progressive reveal & smooth camera transitions) | ADR-0008 *(Accepted)* |
 
 > All motion must respect `prefers-reduced-motion`.
 
@@ -73,6 +71,15 @@ Planned delivery:
 - Ghost preview of the icon under the cursor while placing or dragging from the sidebar.
 - Short snap pulse when an element lands on a tile, and hover highlight on drop and connect targets.
 - Short tweened transitions for moves, undo/redo, and auto-layout results (all disabled under `prefers-reduced-motion`).
+
+---
+
+## Inspirational References
+
+- **[Designed to Scale](https://designed-to-scale.vercel.app/#/)** *(added 2026-12-15)* — Interactive software architecture and system design platform using animated, step-by-step diagrams to walk through scaling concepts (load balancing, caching, sharding, queues, consensus) and real-world case studies from a single server to millions of users. Potential inspiration for FossFLOW:
+  - Guided narrative steps paired with view transitions (side-panel or caption card explaining *why* each architecture stage evolved).
+  - Interactive request-flow storytelling / scenario playback on top of animated connectors and presentation mode.
+  - Curated multi-view scaling case-study templates (e.g., single server → load balanced → cached → sharded).
 
 ---
 

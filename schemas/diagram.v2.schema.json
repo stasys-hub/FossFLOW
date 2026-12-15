@@ -305,6 +305,9 @@
                   "type": "number",
                   "minimum": 0,
                   "maximum": 1
+                },
+                "animated": {
+                  "type": "boolean"
                 }
               },
               "required": ["id", "anchors", "width", "style", "direction"],

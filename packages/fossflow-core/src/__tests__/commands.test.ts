@@ -247,7 +247,8 @@ describe('commands (applyCommand & applyCommands)', () => {
         id: 'c1',
         sourceItemId: 'gw',
         targetItemId: 'db',
-        description: 'SQL'
+        description: 'SQL',
+        animated: true
       },
       { type: 'upsertTextBox', id: 'tb1', tile: { x: 3, y: 3 }, content: 'Primary' }
     ]);
@@ -297,6 +298,7 @@ describe('commands (applyCommand & applyCommands)', () => {
     expect(drView?.connectors[0]?.anchors[0]?.id).not.toBe(mainView?.connectors[0]?.anchors[0]?.id);
     expect(drView?.connectors[0]?.anchors[0]?.ref.item).toBe('gw');
     expect(drView?.connectors[0]?.anchors[1]?.ref.item).toBe('db');
+    expect(drView?.connectors[0]?.animated).toBe(true);
     expect(drView?.textBoxes).toHaveLength(1);
     expect(drView?.textBoxes[0]?.id).not.toBe(mainView?.textBoxes[0]?.id);
 

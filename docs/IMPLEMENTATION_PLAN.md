@@ -83,12 +83,13 @@ Every phase is gated on approval of its corresponding ADR(s) in [docs/adr/README
 
 ---
 
-## Phase 8 - Legacy Cleanup, Motion, and Presentation (Planned)
+## Phase 8 - Legacy Cleanup, Motion, and Presentation (Completed on `main`)
 
 - [x] Remove legacy `fossflow-lib`, `fossflow-backend`, nginx/entrypoint files, and stale Isoflow docs (`chore/remove-legacy-packages`).
 - [x] Smoother interactions: placement previews, snap feedback, and short animations on move and undo ([IDEAS.md](./IDEAS.md) I-7).
-- [ ] ADR-0007 for the animated connector schema field and presentation sequences.
-- [ ] Animated connectors showing data flow, plus a step-through presentation mode (I-5, I-6).
+- [x] ADR-0007 for connector label position and icon scaling (`feat/label-position-icon-scale-grid-fade`).
+- [x] ADR-0008 for animated connectors and step-through presentation mode.
+- [x] Animated connectors showing data flow, plus a step-through presentation mode (I-5, I-6).
 
 ---
 

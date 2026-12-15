@@ -397,4 +397,51 @@ describe('exportDiagramToSvg', () => {
     // Viewport-only grid vignette mask must never leak into exported SVGs
     expect(svgEarly).not.toContain('grid-vignette');
   });
+
+  it('embeds reduced-motion-safe CSS flow animation in SVG only when connectors are animated', () => {
+    const staticDoc = applyCommands(createEmptyDiagram('Static Flow'), [
+      { type: 'upsertNode', id: 'a', name: 'A', tile: { x: 0, y: 0 } },
+      { type: 'upsertNode', id: 'b', name: 'B', tile: { x: 3, y: 0 } },
+      { type: 'connectNodes', id: 'c-static', sourceItemId: 'a', targetItemId: 'b', style: 'SOLID' }
+    ]).document;
+
+    const staticSvg = exportDiagramToSvg(staticDoc);
+    expect(staticSvg).not.toContain('<style>');
+    expect(staticSvg).not.toContain('data-animated="true"');
+
+    const animatedDoc = applyCommands(createEmptyDiagram('Animated Flow'), [
+      { type: 'upsertNode', id: 'a', name: 'A', tile: { x: 0, y: 0 } },
+      { type: 'upsertNode', id: 'b', name: 'B', tile: { x: 3, y: 0 } },
+      { type: 'upsertNode', id: 'c', name: 'C', tile: { x: 3, y: 3 } },
+      {
+        type: 'connectNodes',
+        id: 'c-fwd',
+        sourceItemId: 'a',
+        targetItemId: 'b',
+        style: 'SOLID',
+        direction: 'FORWARD',
+        animated: true
+      },
+      {
+        type: 'connectNodes',
+        id: 'c-bwd',
+        sourceItemId: 'b',
+        targetItemId: 'c',
+        style: 'DOTTED',
+        direction: 'BACKWARD',
+        animated: true
+      }
+    ]).document;
+
+    const animatedSvg = exportDiagramToSvg(animatedDoc);
+    expect(animatedSvg).toContain('<style>');
+    expect(animatedSvg).toContain('@keyframes fossflow-flow-forward');
+    expect(animatedSvg).toContain('@keyframes fossflow-flow-backward');
+    expect(animatedSvg).toContain('prefers-reduced-motion:reduce');
+    expect(animatedSvg).toContain('data-connector-id="c-fwd"');
+    expect(animatedSvg).toContain('data-animated="true"');
+    expect(animatedSvg).toContain('class="connector-flow-forward"');
+    expect(animatedSvg).toContain('class="connector-flow-backward"');
+    expect(animatedSvg).toContain('stroke-opacity="0.28"');
+  });
 });

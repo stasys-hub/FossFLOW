@@ -52,7 +52,8 @@ const RIGHT_COLUMN: readonly ShortcutGroup[] = [
       { keys: 'Arrow Keys', description: 'Nudge selection by 1 tile' },
       { keys: 'Ctrl / Alt + Drag Zone', description: 'Move zone without inner nodes' },
       { keys: '⌘K', description: 'Open Command Palette' },
-      { keys: 'Escape', description: 'Cancel tool / deselect' }
+      { keys: '⇧P', description: 'Start presentation mode' },
+      { keys: 'Escape', description: 'Cancel drag / draft / deselect' }
     ]
   }
 ];

@@ -15,6 +15,7 @@ import {
   HelpCircle,
   LayoutTemplate,
   type LucideIcon,
+  Play,
   PlusSquare,
   Save,
   Search,
@@ -61,6 +62,7 @@ export const CommandPalette = () => {
   const applyTemplateToActiveView = useEditorStore((s) => s.applyTemplateToActiveView);
   const createFromTemplate = useEditorStore((s) => s.createFromTemplate);
   const createView = useEditorStore((s) => s.createView);
+  const enterPresentation = useEditorStore((s) => s.enterPresentation);
   const saveCurrentDiagram = useEditorStore((s) => s.saveCurrentDiagram);
   const runAutoLayout = useEditorStore((s) => s.runAutoLayout);
   const wrapSelectionInZone = useEditorStore((s) => s.wrapSelectionInZone);
@@ -149,6 +151,16 @@ export const CommandPalette = () => {
         icon: PlusSquare,
         run: () => {
           createView();
+        }
+      },
+      {
+        id: 'action:present',
+        category: 'Action',
+        label: 'Start Presentation Mode',
+        subtitle: 'Full-screen step-through across views (Shift+P)',
+        icon: Play,
+        run: () => {
+          enterPresentation();
         }
       },
       {
@@ -378,6 +390,7 @@ export const CommandPalette = () => {
     applyTemplateToActiveView,
     createFromTemplate,
     createView,
+    enterPresentation,
     saveCurrentDiagram,
     runAutoLayout,
     wrapSelectionInZone,

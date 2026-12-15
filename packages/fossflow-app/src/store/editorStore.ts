@@ -23,6 +23,7 @@ import {
   validateDiagram
 } from '@fossflow/core';
 import { create } from 'zustand';
+import { computeRevealPlan } from '@/components/canvas/presentationModel';
 import {
   checkServerStatus,
   connectDiagramLiveSync,
@@ -40,6 +41,7 @@ import type {
   EditorStoreState,
   EditorTool,
   LocalDiagramSummary,
+  PresentationState,
   SelectionState,
   SidebarSection,
   SyncMode,
@@ -72,6 +74,14 @@ const DEFAULT_SETTINGS: EditorSettings = {
   showNodeDescriptions: true,
   emptyDragBehavior: 'marquee',
   sidebarCollapsed: false
+};
+
+const DEFAULT_PRESENTATION: PresentationState = {
+  active: false,
+  progressiveReveal: false,
+  revealStep: 1,
+  returnViewId: null,
+  returnViewport: null
 };
 
 interface StoredLocalDiagram {
@@ -540,6 +550,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
     commandPaletteOpen: false,
     shortcutsOpen: false,
     settings: { ...DEFAULT_SETTINGS },
+    presentation: { ...DEFAULT_PRESENTATION },
 
     syncMode: 'local',
     serverAvailable: false,
@@ -778,6 +789,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
         motionHint: 'none',
         selection: { ...EMPTY_SELECTION },
         hoveredNodeId: null,
+        presentation: { ...DEFAULT_PRESENTATION },
         validationIssues: validateDiagram(document),
         lastError: null
       });
@@ -1662,6 +1674,133 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
       };
       saveStoredSettings(nextSettings);
       set({ settings: nextSettings });
+    },
+
+    enterPresentation: (options) => {
+      clearActiveTransaction();
+      const state = get();
+      set({
+        presentation: {
+          active: true,
+          progressiveReveal: options?.progressiveReveal ?? false,
+          revealStep: 1,
+          returnViewId: state.activeViewId,
+          returnViewport: { ...state.viewport }
+        },
+        selection: { ...EMPTY_SELECTION },
+        hoveredNodeId: null,
+        activePanel: null,
+        commandPaletteOpen: false,
+        shortcutsOpen: false
+      });
+    },
+
+    exitPresentation: () => {
+      const state = get();
+      if (!state.presentation.active) return;
+      const returnViewId =
+        state.presentation.returnViewId &&
+        state.document.views.some((v) => v.id === state.presentation.returnViewId)
+          ? state.presentation.returnViewId
+          : state.activeViewId;
+      const returnViewport = state.presentation.returnViewport
+        ? { ...state.presentation.returnViewport }
+        : state.viewport;
+      set({
+        activeViewId: returnViewId,
+        viewport: returnViewport,
+        presentation: { ...DEFAULT_PRESENTATION },
+        motionHint: 'none'
+      });
+    },
+
+    setPresentationReveal: (enabled: boolean) => {
+      const state = get();
+      if (!state.presentation.active) return;
+      set({
+        presentation: {
+          ...state.presentation,
+          progressiveReveal: enabled,
+          revealStep: 1
+        }
+      });
+    },
+
+    stepPresentation: (delta: 1 | -1) => {
+      const state = get();
+      if (!state.presentation.active) return false;
+      const views = state.document.views;
+      if (views.length === 0) return false;
+
+      const currentIdx = Math.max(
+        0,
+        views.findIndex((v) => v.id === state.activeViewId)
+      );
+      const currentView = views[currentIdx];
+      if (!currentView) return false;
+
+      const currentPlan = computeRevealPlan(currentView);
+      const { progressiveReveal, revealStep } = state.presentation;
+
+      if (delta === 1) {
+        if (progressiveReveal && revealStep < currentPlan.totalStages) {
+          set({
+            presentation: {
+              ...state.presentation,
+              revealStep: revealStep + 1
+            }
+          });
+          return true;
+        }
+        const nextView = views[currentIdx + 1];
+        if (!nextView) return false;
+        set({
+          activeViewId: nextView.id,
+          presentation: {
+            ...state.presentation,
+            revealStep: 1
+          },
+          motionHint: 'none'
+        });
+        return true;
+      }
+
+      if (progressiveReveal && revealStep > 1) {
+        set({
+          presentation: {
+            ...state.presentation,
+            revealStep: revealStep - 1
+          }
+        });
+        return true;
+      }
+
+      const prevView = views[currentIdx - 1];
+      if (!prevView) return false;
+      const prevPlan = computeRevealPlan(prevView);
+      set({
+        activeViewId: prevView.id,
+        presentation: {
+          ...state.presentation,
+          revealStep: progressiveReveal ? prevPlan.totalStages : 1
+        },
+        motionHint: 'none'
+      });
+      return true;
+    },
+
+    jumpPresentationToView: (viewId: string) => {
+      const state = get();
+      if (!state.presentation.active) return;
+      if (!state.document.views.some((v) => v.id === viewId)) return;
+      set({
+        activeViewId: viewId,
+        presentation: {
+          ...state.presentation,
+          revealStep: 1
+        },
+        motionHint: 'none'
+      });
     },
 
     initializeStorage: async () => {
