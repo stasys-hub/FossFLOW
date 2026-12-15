@@ -58,6 +58,8 @@ export interface ConnectorLayerProps {
   isSpacePanning: boolean;
   /** Invoked on right-click (`contextmenu`) on a connector. */
   onConnectorContextMenu?: (connector: Connector, event: React.MouseEvent<SVGGElement>) => void;
+  /** Registers an active drag cancellation handler so pressing `Escape` rolls back the drag. */
+  registerDragCancel?: (cancel: (() => void) | null) => void;
   /** Full horizontal width of one isometric tile in world pixels. */
   tileSize?: number;
 }
@@ -72,7 +74,7 @@ interface RoutedConnectorEntry {
 }
 
 interface WaypointDragSessionOptions {
-  connector: Connector;
+  connectorId: string;
   route: EditableConnectorRoute;
   sourceTile: Coords;
   targetTile: Coords;
@@ -205,6 +207,7 @@ export function ConnectorLayer({
   getCanvasRect,
   isSpacePanning,
   onConnectorContextMenu,
+  registerDragCancel,
   tileSize = DEFAULT_TILE_SIZE
 }: ConnectorLayerProps) {
   const cleanupRef = useRef<(() => void) | null>(null);
@@ -319,7 +322,7 @@ export function ConnectorLayer({
   }, [colorMap, routedEntries]);
 
   const startWaypointDragSession = ({
-    connector,
+    connectorId,
     route,
     sourceTile,
     targetTile,
@@ -336,6 +339,12 @@ export function ConnectorLayer({
     let lastTile = initialTile ? { x: initialTile.x, y: initialTile.y } : null;
     let latestWaypoints = route.waypoints;
 
+    const getLiveConnector = (store: ReturnType<typeof useEditorStore.getState>) => {
+      const currentView =
+        store.document.views.find((v) => v.id === viewId) ?? store.document.views[0];
+      return currentView?.connectors.find((c) => c.id === connectorId);
+    };
+
     const buildUpdatedWaypoints = (tile: Coords): Coords[] => {
       if (mode === 'insert') {
         const next = [...route.waypoints];
@@ -347,6 +356,22 @@ export function ConnectorLayer({
       );
     };
 
+    const teardown = () => {
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', finishDrag);
+      window.removeEventListener('pointercancel', finishDrag);
+      cleanupRef.current = null;
+      registerDragCancel?.(null);
+    };
+
+    const cancelDrag = () => {
+      teardown();
+      if (didStart) {
+        didStart = false;
+        useEditorStore.getState().rollbackTransaction();
+      }
+    };
+
     const handlePointerMove = (moveEvent: PointerEvent) => {
       if (!didStart && thresholdPx > 0) {
         const dist = Math.hypot(moveEvent.clientX - startClientX, moveEvent.clientY - startClientY);
@@ -356,6 +381,13 @@ export function ConnectorLayer({
       }
 
       const currentStore = useEditorStore.getState();
+      // Always re-read from the live store so concurrent sync/MCP edits to style or colour survive the drag.
+      const liveConnector = getLiveConnector(currentStore);
+      if (!liveConnector) {
+        cancelDrag();
+        return;
+      }
+
       const nextTile = screenToTile(
         { x: moveEvent.clientX, y: moveEvent.clientY },
         getCanvasRect(),
@@ -378,7 +410,7 @@ export function ConnectorLayer({
       currentStore.executeCommand(
         buildConnectNodesCommand(
           viewId,
-          connector,
+          liveConnector,
           route.sourceItemId,
           route.targetItemId,
           latestWaypoints
@@ -387,20 +419,18 @@ export function ConnectorLayer({
     };
 
     const finishDrag = () => {
-      window.removeEventListener('pointermove', handlePointerMove);
-      window.removeEventListener('pointerup', finishDrag);
-      window.removeEventListener('pointercancel', finishDrag);
-      cleanupRef.current = null;
+      teardown();
 
       if (!didStart) return;
 
       const currentStore = useEditorStore.getState();
+      const liveConnector = getLiveConnector(currentStore);
       const cleaned = pruneRedundantWaypoints(latestWaypoints, sourceTile, targetTile);
-      if (cleaned.length !== latestWaypoints.length) {
+      if (liveConnector && cleaned.length !== latestWaypoints.length) {
         currentStore.executeCommand(
           buildConnectNodesCommand(
             viewId,
-            connector,
+            liveConnector,
             route.sourceItemId,
             route.targetItemId,
             cleaned
@@ -414,6 +444,7 @@ export function ConnectorLayer({
     window.addEventListener('pointerup', finishDrag);
     window.addEventListener('pointercancel', finishDrag);
     cleanupRef.current = finishDrag;
+    registerDragCancel?.(cancelDrag);
   };
 
   const handleConnectorPointerDown = (
@@ -455,7 +486,7 @@ export function ConnectorLayer({
     const insertIndex = findClosestAnchorSegmentIndex(pointerWorld, anchorPoints);
 
     startWaypointDragSession({
-      connector,
+      connectorId: connector.id,
       route: editableRoute,
       sourceTile,
       targetTile,
@@ -484,7 +515,7 @@ export function ConnectorLayer({
     if (!sourceTile || !targetTile) return;
 
     startWaypointDragSession({
-      connector,
+      connectorId: connector.id,
       route,
       sourceTile,
       targetTile,
@@ -507,18 +538,20 @@ export function ConnectorLayer({
     event.stopPropagation();
     event.preventDefault();
 
+    const store = useEditorStore.getState();
+    const currentView =
+      store.document.views.find((v) => v.id === viewId) ?? store.document.views[0];
+    const liveConnector = currentView?.connectors.find((c) => c.id === connector.id) ?? connector;
     const nextWaypoints = route.waypoints.filter((_, idx) => idx !== waypointIndex);
-    useEditorStore
-      .getState()
-      .executeCommand(
-        buildConnectNodesCommand(
-          viewId,
-          connector,
-          route.sourceItemId,
-          route.targetItemId,
-          nextWaypoints
-        )
-      );
+    store.executeCommand(
+      buildConnectNodesCommand(
+        viewId,
+        liveConnector,
+        route.sourceItemId,
+        route.targetItemId,
+        nextWaypoints
+      )
+    );
   };
 
   const handleMidpointPointerDown = (
@@ -536,7 +569,7 @@ export function ConnectorLayer({
     if (!sourceTile || !targetTile) return;
 
     startWaypointDragSession({
-      connector,
+      connectorId: connector.id,
       route,
       sourceTile,
       targetTile,

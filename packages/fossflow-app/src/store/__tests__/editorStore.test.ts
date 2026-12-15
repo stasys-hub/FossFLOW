@@ -103,6 +103,44 @@ describe('useEditorStore', () => {
       expect(useEditorStore.getState().past).toHaveLength(0);
     });
 
+    it('rolls back an active transaction without pushing history and restores dirty/future state', () => {
+      const store = useEditorStore.getState();
+      store.executeCommand({
+        type: 'upsertNode',
+        id: 'db',
+        name: 'Database',
+        icon: 'core:database',
+        tile: { x: 0, y: 0 }
+      });
+      store.executeCommand({
+        type: 'moveNodes',
+        moves: [{ id: 'db', tile: { x: 2, y: 2 } }]
+      });
+      store.undo();
+
+      expect(useEditorStore.getState().document.views[0]?.items[0]?.tile).toEqual({ x: 0, y: 0 });
+      expect(useEditorStore.getState().past).toHaveLength(1);
+      expect(useEditorStore.getState().future).toHaveLength(1);
+      expect(useEditorStore.getState().rollbackTransaction()).toBe(false);
+
+      useEditorStore.setState({ dirty: false });
+      useEditorStore.getState().beginTransaction();
+      useEditorStore.getState().executeCommand({
+        type: 'moveNodes',
+        moves: [{ id: 'db', tile: { x: 5, y: 4 } }]
+      });
+      expect(useEditorStore.getState().document.views[0]?.items[0]?.tile).toEqual({ x: 5, y: 4 });
+      expect(useEditorStore.getState().dirty).toBe(true);
+
+      const rolledBack = useEditorStore.getState().rollbackTransaction();
+      expect(rolledBack).toBe(true);
+      expect(useEditorStore.getState().document.views[0]?.items[0]?.tile).toEqual({ x: 0, y: 0 });
+      expect(useEditorStore.getState().past).toHaveLength(1);
+      expect(useEditorStore.getState().future).toHaveLength(1);
+      expect(useEditorStore.getState().dirty).toBe(false);
+      expect(useEditorStore.getState().rollbackTransaction()).toBe(false);
+    });
+
     it('caps undo history at 100 entries', () => {
       const store = useEditorStore.getState();
       for (let i = 0; i < 105; i += 1) {
