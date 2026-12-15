@@ -74,6 +74,15 @@ Planned delivery:
 
 ---
 
+## Inspirational References
+
+- **[Designed to Scale](https://designed-to-scale.vercel.app/#/)** *(added 2026-12-15)* — Interactive software architecture and system design platform using animated, step-by-step diagrams to walk through scaling concepts (load balancing, caching, sharding, queues, consensus) and real-world case studies from a single server to millions of users. Potential inspiration for FossFLOW:
+  - Guided narrative steps paired with view transitions (side-panel or caption card explaining *why* each architecture stage evolved).
+  - Interactive request-flow storytelling / scenario playback on top of animated connectors and presentation mode.
+  - Curated multi-view scaling case-study templates (e.g., single server → load balanced → cached → sharded).
+
+---
+
 ## Follow-ups from code review (2026-12-13)
 
 - [x] **Connector drag uses a stale snapshot:** re-read the live connector (as well as zone and text-box metadata) from the store on each drag move, finish, and double-click so concurrent live-sync or MCP edits survive active drags.
