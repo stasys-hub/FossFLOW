@@ -24,6 +24,8 @@ export interface TextBoxLayerProps {
   onTextBoxContextMenu?: (textBox: TextBox, event: React.MouseEvent<SVGGElement>) => void;
   /** Invoked when a text box drag finishes on a new tile to trigger a snap pulse. */
   onTextBoxLand?: (tile: Coords) => void;
+  /** Registers an active drag cancellation handler so pressing `Escape` rolls back the drag. */
+  registerDragCancel?: (cancel: (() => void) | null) => void;
   /** Full horizontal width of one isometric tile in world pixels. */
   tileSize?: number;
 }
@@ -49,6 +51,7 @@ export function TextBoxLayer({
   onTextBoxDoubleClick,
   onTextBoxContextMenu,
   onTextBoxLand,
+  registerDragCancel,
   tileSize = DEFAULT_TILE_SIZE
 }: TextBoxLayerProps) {
   const dragRef = useRef<ActiveTextDrag | null>(null);
@@ -131,22 +134,41 @@ export function TextBoxLayer({
 
       active.lastTile = nextTile;
 
+      const currentView =
+        currentStore.document.views.find((v) => v.id === viewId) ?? currentStore.document.views[0];
+      const liveTextBox = currentView?.textBoxes.find((tb) => tb.id === active.textBox.id);
+      const source = liveTextBox ?? active.textBox;
+
       currentStore.executeCommand({
         type: 'upsertTextBox',
         viewId,
-        id: active.textBox.id,
+        id: source.id,
         tile: nextTile,
-        content: active.textBox.content,
-        fontSize: active.textBox.fontSize,
-        orientation: active.textBox.orientation
+        content: source.content,
+        fontSize: source.fontSize,
+        orientation: source.orientation
       });
     };
 
-    const finishDrag = () => {
+    const teardown = () => {
       window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('pointerup', finishDrag);
       window.removeEventListener('pointercancel', finishDrag);
       cleanupRef.current = null;
+      registerDragCancel?.(null);
+    };
+
+    const cancelDrag = () => {
+      teardown();
+      const active = dragRef.current;
+      dragRef.current = null;
+      if (active?.didMove) {
+        useEditorStore.getState().rollbackTransaction();
+      }
+    };
+
+    const finishDrag = () => {
+      teardown();
 
       const finished = dragRef.current;
       dragRef.current = null;
@@ -160,6 +182,7 @@ export function TextBoxLayer({
     window.addEventListener('pointerup', finishDrag);
     window.addEventListener('pointercancel', finishDrag);
     cleanupRef.current = finishDrag;
+    registerDragCancel?.(cancelDrag);
   };
 
   return (

@@ -43,6 +43,8 @@ export interface ZoneLayerProps {
   dropTargetZoneIds?: ReadonlySet<string>;
   /** Invoked when a zone drag or resize commits on new bounds to trigger a snap pulse. */
   onZoneLand?: (from: Coords, to: Coords, color?: string) => void;
+  /** Registers an active drag/resize cancellation handler so pressing `Escape` rolls it back. */
+  registerDragCancel?: (cancel: (() => void) | null) => void;
   /** Full horizontal width of one isometric tile in world pixels. */
   tileSize?: number;
 }
@@ -96,6 +98,7 @@ export function ZoneLayer({
   onZoneContextMenu,
   dropTargetZoneIds,
   onZoneLand,
+  registerDragCancel,
   tileSize = DEFAULT_TILE_SIZE
 }: ZoneLayerProps) {
   const resizeRef = useRef<ActiveZoneResize | null>(null);
@@ -215,6 +218,12 @@ export function ZoneLayer({
       active.lastDeltaX = dx;
       active.lastDeltaY = dy;
 
+      const currentView =
+        currentStore.document.views.find((v) => v.id === viewId) ?? currentStore.document.views[0];
+      const liveZone = currentView?.zones.find((z) => z.id === active.zoneId);
+      const liveColor = liveZone ? liveZone.color : active.color;
+      const liveLabel = liveZone ? liveZone.label : active.label;
+
       const commands: Parameters<typeof currentStore.executeCommands>[0] = [
         {
           type: 'upsertZone',
@@ -222,8 +231,8 @@ export function ZoneLayer({
           id: active.zoneId,
           from: { x: active.initialFrom.x + dx, y: active.initialFrom.y + dy },
           to: { x: active.initialTo.x + dx, y: active.initialTo.y + dy },
-          ...(active.color !== undefined ? { color: active.color } : {}),
-          ...(active.label !== undefined ? { label: active.label } : {})
+          ...(liveColor !== undefined ? { color: liveColor } : {}),
+          ...(liveLabel !== undefined ? { label: liveLabel } : {})
         }
       ];
 
@@ -241,11 +250,25 @@ export function ZoneLayer({
       currentStore.executeCommands(commands);
     };
 
-    const finishDrag = () => {
+    const teardown = () => {
       window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('pointerup', finishDrag);
       window.removeEventListener('pointercancel', finishDrag);
       cleanupRef.current = null;
+      registerDragCancel?.(null);
+    };
+
+    const cancelDrag = () => {
+      teardown();
+      const active = dragRef.current;
+      dragRef.current = null;
+      if (active?.didMove) {
+        useEditorStore.getState().rollbackTransaction();
+      }
+    };
+
+    const finishDrag = () => {
+      teardown();
       const active = dragRef.current;
       dragRef.current = null;
       if (active?.didMove) {
@@ -265,6 +288,7 @@ export function ZoneLayer({
     window.addEventListener('pointerup', finishDrag);
     window.addEventListener('pointercancel', finishDrag);
     cleanupRef.current = finishDrag;
+    registerDragCancel?.(cancelDrag);
   };
 
   const startCornerResize = (
@@ -318,22 +342,41 @@ export function ZoneLayer({
       active.lastFrom = nextBounds.from;
       active.lastTo = nextBounds.to;
 
+      const currentView =
+        currentStore.document.views.find((v) => v.id === viewId) ?? currentStore.document.views[0];
+      const liveZone = currentView?.zones.find((z) => z.id === active.zoneId);
+      const liveColor = liveZone ? liveZone.color : active.color;
+      const liveLabel = liveZone ? liveZone.label : active.label;
+
       currentStore.executeCommand({
         type: 'upsertZone',
         viewId,
         id: active.zoneId,
         from: nextBounds.from,
         to: nextBounds.to,
-        ...(active.color !== undefined ? { color: active.color } : {}),
-        ...(active.label !== undefined ? { label: active.label } : {})
+        ...(liveColor !== undefined ? { color: liveColor } : {}),
+        ...(liveLabel !== undefined ? { label: liveLabel } : {})
       });
     };
 
-    const finishResize = () => {
+    const teardown = () => {
       window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('pointerup', finishResize);
       window.removeEventListener('pointercancel', finishResize);
       cleanupRef.current = null;
+      registerDragCancel?.(null);
+    };
+
+    const cancelResize = () => {
+      teardown();
+      if (resizeRef.current) {
+        resizeRef.current = null;
+        useEditorStore.getState().rollbackTransaction();
+      }
+    };
+
+    const finishResize = () => {
+      teardown();
       if (resizeRef.current) {
         const finished = resizeRef.current;
         resizeRef.current = null;
@@ -350,6 +393,7 @@ export function ZoneLayer({
     window.addEventListener('pointerup', finishResize);
     window.addEventListener('pointercancel', finishResize);
     cleanupRef.current = finishResize;
+    registerDragCancel?.(cancelResize);
   };
 
   return (

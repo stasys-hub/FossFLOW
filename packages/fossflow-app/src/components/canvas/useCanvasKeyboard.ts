@@ -122,6 +122,9 @@ export function useCanvasKeyboard(options: UseCanvasKeyboardOptions = {}): UseCa
         if (cancelledDraft) {
           return;
         }
+        if (store.rollbackTransaction()) {
+          return;
+        }
         if (store.commandPaletteOpen) {
           store.setCommandPaletteOpen(false);
           return;

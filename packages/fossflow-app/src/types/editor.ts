@@ -144,6 +144,11 @@ export interface EditorStoreState {
   executeCommands: (commands: DiagramCommand[]) => void;
   beginTransaction: () => void;
   commitTransaction: () => void;
+  /**
+   * Aborts an open drag/slider transaction and restores the pre-transaction document snapshot
+   * without pushing a history entry. Returns `true` if an active transaction was rolled back.
+   */
+  rollbackTransaction: () => boolean;
   undo: () => void;
   redo: () => void;
   runAutoLayout: (strategy: LayoutStrategy) => void;

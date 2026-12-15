@@ -78,6 +78,6 @@ Planned delivery:
 
 ## Follow-ups from code review (2026-12-13)
 
-- **Connector drag uses a stale snapshot:** the waypoint drag captures the connector when it starts. Concurrent live-sync or MCP edits to its style or colour during a drag get overwritten. Re-read the connector from the store on each move.
-- **Escape-to-cancel drags:** add `rollbackTransaction` to the editor store so `Escape` restores the state from before the drag.
-- **Split `IsometricCanvas.tsx`** (~1,400 lines) into focused hooks (`useCanvasPointer`, `useCanvasContextMenu`, `useCanvasKeyboard`).
+- [x] **Connector drag uses a stale snapshot:** re-read the live connector (as well as zone and text-box metadata) from the store on each drag move, finish, and double-click so concurrent live-sync or MCP edits survive active drags.
+- [x] **Escape-to-cancel drags:** added `rollbackTransaction` to the editor store and drag-cancel registration across canvas layers so pressing `Escape` mid-drag restores pre-drag state without polluting undo history.
+- [x] **Split `IsometricCanvas.tsx`** into focused hooks (`useCanvasPointer`, `useCanvasContextMenu`, `useCanvasKeyboard`).

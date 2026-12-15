@@ -54,6 +54,8 @@ export interface NodeLayerProps {
   onNodeDragLand?: (tiles: readonly Coords[]) => void;
   /** Node IDs that were just placed and should play a brief drop-in pop animation. */
   recentNodeIds?: ReadonlySet<string>;
+  /** Registers an active drag cancellation handler so pressing `Escape` rolls back the drag. */
+  registerDragCancel?: (cancel: (() => void) | null) => void;
   /** Full horizontal width of one isometric tile in world pixels. */
   tileSize?: number;
   /** When true (default), flat 2D icons (`isIsometric: false`) are projected onto 2.5D isometric tiles. */
@@ -96,6 +98,7 @@ export function NodeLayer({
   onNodeDragTilesChange,
   onNodeDragLand,
   recentNodeIds,
+  registerDragCancel,
   tileSize = DEFAULT_TILE_SIZE,
   projectFlatIcons = true,
   showNodeDescriptions = true
@@ -286,12 +289,26 @@ export function NodeLayer({
       });
     };
 
-    const finishDrag = () => {
+    const teardown = () => {
       window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('pointerup', finishDrag);
       window.removeEventListener('pointercancel', finishDrag);
       cleanupRef.current = null;
+      registerDragCancel?.(null);
       onNodeDragTilesChange?.(null);
+    };
+
+    const cancelDrag = () => {
+      teardown();
+      const active = dragRef.current;
+      dragRef.current = null;
+      if (active?.didMove) {
+        useEditorStore.getState().rollbackTransaction();
+      }
+    };
+
+    const finishDrag = () => {
+      teardown();
 
       const finished = dragRef.current;
       dragRef.current = null;
@@ -322,6 +339,7 @@ export function NodeLayer({
     window.addEventListener('pointerup', finishDrag);
     window.addEventListener('pointercancel', finishDrag);
     cleanupRef.current = finishDrag;
+    registerDragCancel?.(cancelDrag);
   };
 
   const handleNodePointerUp = (event: React.PointerEvent<SVGGElement>, viewNode: ViewNode) => {

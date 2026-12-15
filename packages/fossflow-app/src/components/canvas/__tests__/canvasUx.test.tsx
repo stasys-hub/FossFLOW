@@ -811,4 +811,124 @@ describe('Wave 3A Canvas Interactive UX', () => {
       expect(xAfter).toBeGreaterThan(xBefore);
     });
   });
+
+  describe('Code-review regressions: live connector metadata and Escape drag rollback', () => {
+    it('preserves concurrent connector style/color updates arriving mid-waypoint drag', () => {
+      act(() => {
+        useEditorStore.getState().executeCommand({
+          type: 'connectNodes',
+          viewId: 'main',
+          id: 'conn-live',
+          sourceItemId: 'node-a',
+          targetItemId: 'node-b',
+          style: 'SOLID',
+          color: 'blue',
+          description: 'HTTP'
+        });
+        useEditorStore.getState().setSelection({
+          nodeIds: [],
+          zoneIds: [],
+          connectorIds: ['conn-live'],
+          textBoxIds: []
+        });
+      });
+
+      render(<IsometricCanvas />);
+      const canvas = screen.getByTestId('isometric-canvas');
+      const midpointHandle = canvas.querySelector(
+        '[data-connector-midpoint="conn-live:0"]'
+      ) as SVGCircleElement;
+      expect(midpointHandle).not.toBeNull();
+
+      // Start dragging the segment midpoint.
+      fireEvent.pointerDown(midpointHandle, { button: 0, clientX: 650, clientY: 425 });
+      fireEvent.pointerMove(window, { clientX: 600, clientY: 500 });
+
+      // Simulate a concurrent live-sync / MCP edit updating style and color while the drag is active.
+      act(() => {
+        const current = useEditorStore.getState();
+        const nextDoc = structuredClone(current.document);
+        const conn = nextDoc.views[0]?.connectors.find((c) => c.id === 'conn-live');
+        if (conn) {
+          conn.style = 'DASHED';
+          conn.color = 'green';
+          conn.description = 'gRPC';
+        }
+        useEditorStore.setState({ document: nextDoc });
+      });
+
+      // Continue moving to another tile and release.
+      fireEvent.pointerMove(window, { clientX: 550, clientY: 525 });
+      fireEvent.pointerUp(window, { clientX: 550, clientY: 525 });
+
+      const updated = useEditorStore
+        .getState()
+        .document.views[0]?.connectors.find((c) => c.id === 'conn-live');
+      expect(updated?.style).toBe('DASHED');
+      expect(updated?.color).toBe('green');
+      expect(updated?.description).toBe('gRPC');
+      expect(updated?.anchors.length).toBe(3);
+    });
+
+    it('cancels an active node drag on Escape, rolling back position without adding history', () => {
+      render(<IsometricCanvas />);
+      const canvas = screen.getByTestId('isometric-canvas');
+      const nodeA = canvas.querySelector('[data-node-id="node-a"]') as SVGGElement;
+      expect(nodeA).not.toBeNull();
+
+      // (600, 400) is tile (0, 0); move to (600, 500) -> tile (2, 2).
+      fireEvent.pointerDown(nodeA, { button: 0, clientX: 600, clientY: 400 });
+      fireEvent.pointerMove(window, { clientX: 600, clientY: 500 });
+
+      expect(
+        useEditorStore.getState().document.views[0]?.items.find((n) => n.id === 'node-a')?.tile
+      ).toEqual({ x: 2, y: 2 });
+
+      // Press Escape mid-drag to cancel and roll back.
+      fireEvent.keyDown(window, { key: 'Escape' });
+
+      expect(
+        useEditorStore.getState().document.views[0]?.items.find((n) => n.id === 'node-a')?.tile
+      ).toEqual({ x: 0, y: 0 });
+      expect(useEditorStore.getState().past).toHaveLength(0);
+      expect(useEditorStore.getState().selection.nodeIds).toEqual(['node-a']);
+
+      // Subsequent pointer moves and pointerup from the abandoned drag have no effect.
+      fireEvent.pointerMove(window, { clientX: 700, clientY: 500 });
+      fireEvent.pointerUp(window, { clientX: 700, clientY: 500 });
+      expect(
+        useEditorStore.getState().document.views[0]?.items.find((n) => n.id === 'node-a')?.tile
+      ).toEqual({ x: 0, y: 0 });
+      expect(useEditorStore.getState().past).toHaveLength(0);
+    });
+
+    it('cancels an active zone resize on Escape and restores original bounds', () => {
+      useEditorStore.getState().setSelection({
+        nodeIds: [],
+        zoneIds: ['zone-1'],
+        connectorIds: [],
+        textBoxIds: []
+      });
+
+      render(<IsometricCanvas />);
+      const canvas = screen.getByTestId('isometric-canvas');
+      const resizeHandle = canvas.querySelector(
+        '[data-zone-handle="zone-1:to"]'
+      ) as SVGCircleElement;
+      expect(resizeHandle).not.toBeNull();
+
+      fireEvent.pointerDown(resizeHandle, { button: 0, clientX: 650, clientY: 525 });
+      fireEvent.pointerMove(window, { clientX: 700, clientY: 600 });
+
+      const resized = useEditorStore.getState().document.views[0]?.zones[0];
+      expect(resized?.to).not.toEqual({ x: 3, y: 2 });
+
+      fireEvent.keyDown(window, { key: 'Escape' });
+
+      const restored = useEditorStore.getState().document.views[0]?.zones[0];
+      expect(restored?.from).toEqual({ x: -1, y: -1 });
+      expect(restored?.to).toEqual({ x: 3, y: 2 });
+      expect(useEditorStore.getState().past).toHaveLength(0);
+    });
+  });
 });

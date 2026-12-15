@@ -82,8 +82,16 @@ interface StoredLocalDiagram {
 }
 
 let activeTransactionBase: DiagramDocument | null = null;
+let activeTransactionBaseFuture: DiagramDocument[] = [];
+let activeTransactionBaseDirty = false;
 let activeSyncHandle: LiveSyncHandle | null = null;
 let localPersistTimer: ReturnType<typeof setTimeout> | null = null;
+
+const clearActiveTransaction = (): void => {
+  activeTransactionBase = null;
+  activeTransactionBaseFuture = [];
+  activeTransactionBaseDirty = false;
+};
 
 const clampZoom = (zoom: number): number => {
   if (!Number.isFinite(zoom)) return 1;
@@ -592,7 +600,10 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
 
     beginTransaction: () => {
       if (activeTransactionBase === null) {
-        activeTransactionBase = structuredClone(get().document);
+        const state = get();
+        activeTransactionBase = structuredClone(state.document);
+        activeTransactionBaseFuture = state.future;
+        activeTransactionBaseDirty = state.dirty;
         set({ motionHint: 'drag' });
       }
     },
@@ -600,7 +611,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
     commitTransaction: () => {
       if (activeTransactionBase === null) return;
       const baseSnapshot = activeTransactionBase;
-      activeTransactionBase = null;
+      clearActiveTransaction();
 
       const state = get();
       // Skip pushing an undo entry when a drag/transaction produced zero state changes.
@@ -618,8 +629,33 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
       scheduleLocalPersist(get);
     },
 
+    rollbackTransaction: () => {
+      if (activeTransactionBase === null) return false;
+      const baseSnapshot = activeTransactionBase;
+      const baseFuture = activeTransactionBaseFuture;
+      const baseDirty = activeTransactionBaseDirty;
+      clearActiveTransaction();
+
+      const state = get();
+      const nextActiveViewId = baseSnapshot.views.some((v) => v.id === state.activeViewId)
+        ? state.activeViewId
+        : (baseSnapshot.views[0]?.id ?? 'main');
+
+      set({
+        document: baseSnapshot,
+        activeViewId: nextActiveViewId,
+        future: baseFuture,
+        dirty: baseDirty,
+        motionHint: 'move',
+        selection: pruneSelection(state.selection, baseSnapshot, nextActiveViewId),
+        validationIssues: validateDiagram(baseSnapshot),
+        lastError: null
+      });
+      return true;
+    },
+
     undo: () => {
-      activeTransactionBase = null;
+      clearActiveTransaction();
       const state = get();
       if (state.past.length === 0) return;
 
@@ -647,7 +683,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
     },
 
     redo: () => {
-      activeTransactionBase = null;
+      clearActiveTransaction();
       const state = get();
       if (state.future.length === 0) return;
 
@@ -675,7 +711,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
     },
 
     runAutoLayout: (strategy: LayoutStrategy) => {
-      activeTransactionBase = null;
+      clearActiveTransaction();
       const state = get();
       const previous = structuredClone(state.document);
       const nextDoc = autoLayout(state.document, state.activeViewId, strategy);
@@ -694,7 +730,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
     },
 
     applyTemplateToActiveView: (templateId: string) => {
-      activeTransactionBase = null;
+      clearActiveTransaction();
       const state = get();
       const previous = structuredClone(state.document);
       let nextDoc: DiagramDocument;
@@ -723,7 +759,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
     },
 
     setDocument: (document, meta) => {
-      activeTransactionBase = null;
+      clearActiveTransaction();
       const state = get();
       const nextId = meta?.id ?? document.id ?? state.diagramId;
       const nextRevision = meta?.revision ?? state.revision;
@@ -752,7 +788,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
       if (record.id !== state.diagramId) return;
       if (record.revision < state.revision) return;
 
-      activeTransactionBase = null;
+      clearActiveTransaction();
       const nextActiveViewId = record.document.views.some((v) => v.id === state.activeViewId)
         ? state.activeViewId
         : (record.document.views[0]?.id ?? 'main');
