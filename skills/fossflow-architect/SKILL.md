@@ -22,7 +22,7 @@ Follow this sequence whenever creating or modifying a diagram:
 
 3. **Author elements atomically**
    - Prefer `batch_commands` when creating or updating multiple zones, nodes, connectors, and text boxes together. All commands execute atomically in a single revision and broadcast live to open browser studio sessions over WebSocket.
-   - For incremental edits, use `upsert_zone`, `upsert_node` (with explicit `tile`, semantic `zoneId`, or `relativeTo: { nodeId, direction, gap }`), `connect_nodes`, and `upsert_textbox`.
+   - For incremental edits, use `upsert_zone`, `upsert_node` (with explicit `tile`, semantic `zoneId`, or `relativeTo: { nodeId, direction, gap }`, plus optional `iconScale`), `connect_nodes` (supports optional `waypoints`, `labelPosition`, and `animated: true` for data-flow highlights), and `upsert_textbox`.
 
 4. **Refine layout when needed**
    - Run `auto_layout` with:

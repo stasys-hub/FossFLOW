@@ -681,6 +681,7 @@ export const exportDiagramToSvg = (
 
     const connColor = resolveColor(conn.color, colorMap, palette.defaultConnectorColor);
     const strokeWidth = Math.max(1.5, Math.min(8, conn.width * 0.28));
+    const isAnimated = conn.animated === true;
     let dashAttr = '';
     if (conn.style === 'DASHED') dashAttr = ' stroke-dasharray="10 6"';
     else if (conn.style === 'DOTTED') dashAttr = ' stroke-dasharray="3 5"';
@@ -723,9 +724,24 @@ export const exportDiagramToSvg = (
       }
     }
 
+    const ptsStr = formatPoints(screenPts);
+    const flowClass =
+      conn.direction === 'BACKWARD' ? 'connector-flow-backward' : 'connector-flow-forward';
+    let strokeSvg: string;
+    if (isAnimated && conn.style === 'SOLID') {
+      strokeSvg =
+        `<polyline points="${ptsStr}" fill="none" stroke="${escapeXml(connColor)}" stroke-opacity="0.28" stroke-width="${fmt(strokeWidth)}" stroke-linecap="round" stroke-linejoin="round" />` +
+        `<polyline class="${flowClass}" points="${ptsStr}" fill="none" stroke="${escapeXml(connColor)}" stroke-width="${fmt(strokeWidth)}" stroke-dasharray="10 6" stroke-linecap="round" stroke-linejoin="round" />`;
+    } else if (isAnimated) {
+      strokeSvg = `<polyline class="${flowClass}" points="${ptsStr}" fill="none" stroke="${escapeXml(connColor)}" stroke-width="${fmt(strokeWidth)}" stroke-linecap="round" stroke-linejoin="round"${dashAttr} />`;
+    } else {
+      strokeSvg = `<polyline points="${ptsStr}" fill="none" stroke="${escapeXml(connColor)}" stroke-width="${fmt(strokeWidth)}" stroke-linecap="round" stroke-linejoin="round"${dashAttr} />`;
+    }
+
+    const animatedAttr = isAnimated ? ' data-animated="true"' : '';
     connectorMarkup.push(
-      `<g class="connector" data-connector-id="${escapeXml(conn.id)}" data-style="${escapeXml(conn.style)}" data-direction="${escapeXml(conn.direction)}">` +
-        `<polyline points="${formatPoints(screenPts)}" fill="none" stroke="${escapeXml(connColor)}" stroke-width="${fmt(strokeWidth)}" stroke-linecap="round" stroke-linejoin="round"${dashAttr} />` +
+      `<g class="connector" data-connector-id="${escapeXml(conn.id)}" data-style="${escapeXml(conn.style)}" data-direction="${escapeXml(conn.direction)}"${animatedAttr}>` +
+        strokeSvg +
         arrowsSvg +
         descSvg +
         '</g>'
@@ -928,10 +944,21 @@ export const exportDiagramToSvg = (
   const vh = acc.hasPoints ? Math.max(100, acc.maxY - acc.minY + padding * 2) : 600;
 
   const gridSvg = showGrid ? renderGridLayer(view, tileSize, palette.gridStroke) : '';
+  const hasAnimatedConnectors = view.connectors.some((conn) => conn.animated === true);
+  const animatedStyleSvg = hasAnimatedConnectors
+    ? '<style>' +
+      '@keyframes fossflow-flow-forward{from{stroke-dashoffset:0}to{stroke-dashoffset:-32}}' +
+      '@keyframes fossflow-flow-backward{from{stroke-dashoffset:0}to{stroke-dashoffset:32}}' +
+      '.connector-flow-forward{animation:fossflow-flow-forward 1.1s linear infinite}' +
+      '.connector-flow-backward{animation:fossflow-flow-backward 1.1s linear infinite}' +
+      '@media (prefers-reduced-motion:reduce){.connector-flow-forward,.connector-flow-backward{animation:none}}' +
+      '</style>'
+    : '';
 
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${fmt(vx)} ${fmt(vy)} ${fmt(vw)} ${fmt(vh)}" width="${fmt(vw)}" height="${fmt(vh)}" role="img" aria-label="${title}" data-theme="${escapeXml(theme)}">` +
     `<title>${title}</title>` +
+    animatedStyleSvg +
     `<rect x="${fmt(vx)}" y="${fmt(vy)}" width="${fmt(vw)}" height="${fmt(vh)}" fill="${escapeXml(background)}" />` +
     gridSvg +
     `<g class="zones">${zoneMarkup.join('')}</g>` +

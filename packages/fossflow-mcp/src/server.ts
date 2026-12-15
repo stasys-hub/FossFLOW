@@ -639,7 +639,8 @@ export const createFossflowMcpServer = (options: CreateFossflowMcpServerOptions)
         style: z.enum(['SOLID', 'DASHED', 'DOTTED']).optional(),
         direction: z.enum(['FORWARD', 'BACKWARD', 'BIDIRECTIONAL', 'NONE']).optional(),
         description: z.string().optional(),
-        labelPosition: z.number().min(0).max(1).optional()
+        labelPosition: z.number().min(0).max(1).optional(),
+        animated: z.boolean().optional()
       }
     },
     async (args) => {
@@ -656,7 +657,8 @@ export const createFossflowMcpServer = (options: CreateFossflowMcpServerOptions)
         ...(args.style !== undefined ? { style: args.style } : {}),
         ...(args.direction !== undefined ? { direction: args.direction } : {}),
         ...(args.description !== undefined ? { description: args.description } : {}),
-        ...(args.labelPosition !== undefined ? { labelPosition: args.labelPosition } : {})
+        ...(args.labelPosition !== undefined ? { labelPosition: args.labelPosition } : {}),
+        ...(args.animated !== undefined ? { animated: args.animated } : {})
       });
       const saved = await backend.saveDiagram(record.id, document);
       return jsonToolResult({

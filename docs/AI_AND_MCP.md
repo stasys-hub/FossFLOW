@@ -157,7 +157,7 @@ FossFLOW ships a dedicated Agent Skill at [`skills/fossflow-architect/SKILL.md`]
 | `manage_view` | Views | Create, rename, duplicate, or remove views in a multi-view diagram (`System Overview`, `Network & Security`, `Data Flow`). |
 | `upsert_zone` | Authoring | Create or update a named bounding zone (`from`, `to`, optional `color` and `label`) in a view. |
 | `upsert_node` | Authoring | Create or update a node using explicit `tile`, semantic `zoneId` (`placeInZone`), or `relativeTo` (`north`/`south`/`east`/`west`), plus optional `labelHeight` (`0`–`400`). |
-| `connect_nodes` | Authoring | Connect two nodes with optional `waypoints`, `style` (`SOLID`, `DASHED`, `DOTTED`), `direction` (`FORWARD`, `BACKWARD`, `BIDIRECTIONAL`, `NONE`), `color`, `width`, and `description`. |
+| `connect_nodes` | Authoring | Connect two nodes with optional `waypoints`, `style` (`SOLID`, `DASHED`, `DOTTED`), `direction` (`FORWARD`, `BACKWARD`, `BIDIRECTIONAL`, `NONE`), `color`, `width`, `description`, `labelPosition` (`0`–`1`), and `animated` (`true` for flowing dashes). |
 | `upsert_textbox` | Authoring | Create or update an isometric text callout box (`tile`, `content`, `fontSize`, `orientation`: `X` or `Y`). |
 | `upsert_custom_icon` | Assets | Register or update a custom SVG icon (`id`, `name`, `svg`, optional `isIsometric`) on a diagram after strict `<svg` and XSS script/event-handler validation. |
 | `remove_elements` | Authoring | Remove nodes (plus cascading attached connectors), zones, connectors, or text boxes from a view. |

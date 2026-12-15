@@ -112,7 +112,8 @@ const cloneViewContents = (
     style: conn.style,
     direction: conn.direction,
     ...(conn.description !== undefined ? { description: conn.description } : {}),
-    ...(conn.labelPosition !== undefined ? { labelPosition: conn.labelPosition } : {})
+    ...(conn.labelPosition !== undefined ? { labelPosition: conn.labelPosition } : {}),
+    ...(conn.animated ? { animated: true } : {})
   }));
 
   const textBoxes = sourceView.textBoxes.map((tb) => ({
@@ -317,7 +318,8 @@ const applyCommandMutable = (next: DiagramDocument, command: DiagramCommand): vo
         direction: command.direction ?? 'FORWARD',
         ...(command.color !== undefined ? { color: command.color } : {}),
         ...(command.description !== undefined ? { description: command.description } : {}),
-        ...(command.labelPosition !== undefined ? { labelPosition: command.labelPosition } : {})
+        ...(command.labelPosition !== undefined ? { labelPosition: command.labelPosition } : {}),
+        ...(command.animated ? { animated: true } : {})
       };
       if (connIdx >= 0) view.connectors[connIdx] = nextConn;
       else view.connectors.push(nextConn);

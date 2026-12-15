@@ -92,7 +92,8 @@ export const connectorSchema = z.object({
   style: connectorStyleSchema.default('SOLID'),
   direction: connectorDirectionSchema.default('FORWARD'),
   description: z.string().optional(),
-  labelPosition: z.number().min(0).max(1).optional()
+  labelPosition: z.number().min(0).max(1).optional(),
+  animated: z.boolean().optional()
 });
 
 export const textBoxSchema = z.object({

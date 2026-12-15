@@ -187,7 +187,8 @@ describe('FossFLOW MCP Server end-to-end', () => {
           targetItemId: 'api-server',
           style: 'SOLID',
           direction: 'FORWARD',
-          description: 'HTTPS'
+          description: 'HTTPS',
+          animated: true
         }
       })
     );
@@ -242,6 +243,8 @@ describe('FossFLOW MCP Server end-to-end', () => {
     expect(svgResult.svg).toContain('<svg');
     expect(svgResult.svg).toContain('</svg>');
     expect(svgResult.svg).toContain('Production Architecture');
+    expect(svgResult.svg).toContain('data-animated="true"');
+    expect(svgResult.svg).toContain('fossflow-flow-forward');
 
     // 10a. Reading icons://catalog and templates://catalog resources
     const catalogRes = await client.readResource({ uri: 'icons://catalog' });
