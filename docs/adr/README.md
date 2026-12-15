@@ -19,6 +19,7 @@ This directory tracks all significant architectural, tooling, licensing, UI, and
 | [ADR-0005](./0005-ai-native-core-and-mcp-server.md) | AI-Native Core Model and Native MCP Server | Accepted | 2026-12-10 |
 | [ADR-0006](./0006-optional-icon-packs-and-typography.md) | Optional Icon Pack Architecture and Self-Hosted Typography | Accepted | 2026-12-10 |
 | [ADR-0007](./0007-connector-label-position-and-icon-scale.md) | Connector Label Position and Icon Scaling | Accepted | 2026-12-13 |
+| [ADR-0008](./0008-animated-connectors-and-presentation-mode.md) | Animated Connectors and Step-Through Presentation Mode | Accepted | 2026-12-15 |
 
 ## Creating a New ADR
 
