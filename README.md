@@ -8,7 +8,7 @@ Self-hostable, AI-native isometric architecture diagramming studio.
 [![Pages Deploy](https://github.com/stasys-hub/FossFLOW/actions/workflows/pages.yml/badge.svg)](https://github.com/stasys-hub/FossFLOW/actions/workflows/pages.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 
-> **Try it now:** Open the [**Live Studio Demo**](https://stasys-hub.github.io/FossFLOW/) directly in your browser — no install or account required (diagrams save locally in your browser with IndexedDB icon packs and full SVG/PNG/JSON export).
+> **Try it now:** Open the [**Live Demo**](https://stasys-hub.github.io/FossFLOW/) directly in your browser — no install or account required (diagrams save locally in your browser with IndexedDB icon packs and full SVG/PNG/JSON export).
 
 ![FossFLOW isometric architecture diagramming studio](docs/assets/studio-screenshot.jpg)
 
