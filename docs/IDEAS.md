@@ -74,6 +74,35 @@ Planned delivery:
 
 ---
 
+## High-Value Studio & Ecosystem Ideas (added 2026-12-16)
+
+| # | Idea | Value | Effort | Gate |
+|---|---|---|---|---|
+| I-8 | Shareable URL / stateless snapshot links (LZ-compressed JSON in URL hash) | High | S–M | **ADR required** (security, size limits, sanitization) |
+| I-9 | Infrastructure & diagram format importers (Docker Compose, Podman, Kubernetes, Terraform, Mermaid, etc.) | High | M–L | **ADR required** (parsing boundaries, mapping model, dependencies) |
+| I-10 | Optional minimap toggle (bottom-right viewport overview next to ZoomPill) | Medium | S | None |
+| I-11 | Smart snap alignment guides & keyboard nudging polish | Medium | S–M | None |
+
+### I-8: Shareable URL / stateless snapshot links *(Planned ADR after Batch 2)*
+- Encode a compressed v2 diagram JSON payload in the URL hash (`#d=...`), similar to Excalidraw and Mermaid Live, so diagrams can be shared via PRs, RFCs, or the GitHub Pages demo with zero backend required.
+- Hash fragments stay client-side (never sent to HTTP servers or access logs).
+- Must strictly enforce safety: compressed/decompressed size caps (decompression-bomb guard), Zod v2 schema validation, DOMPurify SVG/Markdown sanitization, and safe handling of oversized/custom-icon payloads.
+
+### I-9: Infrastructure & diagram format importers *(Planned ADR after I-8)*
+- Deterministic converters in `@fossflow/core` (also exposed in the Import modal and MCP server) that parse real-world infrastructure specs into clean isometric views using semantic layout and icon mapping.
+- Candidate input formats to evaluate in the ADR:
+  - **Container / orchestration:** Docker Compose (`compose.yml`), Podman Compose / Podman Quadlets (`.container` / `.network` / `.pod` systemd units) & `podman generate kube`, Kubernetes manifests (YAML / `helm template` output — Deployments, Services, Ingresses, StatefulSets, ConfigMaps, PVCs, NetworkPolicies).
+  - **IaC / cloud graphs:** Terraform / OpenTofu (`terraform show -json` state/plan or `terraform graph` DOT), CloudFormation / AWS CDK templates, Pulumi export JSON.
+  - **Architecture & diagram DSLs (subsequent phase):** Mermaid (`flowchart` / `graph` / `architecture-beta`), D2, PlantUML / C4-PlantUML, Structurizr DSL, OpenAPI / AsyncAPI service specs.
+
+### I-10: Minimap toggle
+- Optional collapsible mini-viewport anchored near `ZoomPill` showing zones, nodes, and the current camera frame, with click/drag-to-pan for large multi-zone architectures.
+
+### I-11: Smart snap alignment guides & keyboard nudging polish
+- Live isometric X/Y alignment guide lines when dragging nodes into alignment with neighboring nodes, paired with refined keyboard nudging for nodes and connector waypoints.
+
+---
+
 ## Inspirational References
 
 - **[Designed to Scale](https://designed-to-scale.vercel.app/#/)** *(added 2026-12-15)* — Interactive software architecture and system design platform using animated, step-by-step diagrams to walk through scaling concepts (load balancing, caching, sharding, queues, consensus) and real-world case studies from a single server to millions of users. Potential inspiration for FossFLOW:
@@ -100,8 +129,8 @@ Planned delivery:
 - [x] **ViewTabsBar single-view polish:** hide the disabled delete button when only one view exists.
 - [x] **Ergonomics & discoverability:** bind `⌘S`/`Ctrl+S` to save the current diagram (with brief saved feedback), add a subtle hover `Pencil` icon on the inline-editable diagram title, and show a subtle active-tool mode hint pill above `FloatingToolDock` for creation tools (`node`, `zone`, `connector`, `text`).
 
-### Batch 2 — Canvas & Power-User Ergonomics *(Planned next)*
+### Batch 2 — Canvas & Power-User Ergonomics (`feat/ui-polish-batch-2`)
 
-- [ ] **Connector label overlay & collision avoidance:** render connector label pills in a dedicated top SVG overlay layer and gently auto-offset colliding default (`0.5`) labels along their paths.
-- [ ] **LayersPanel ergonomics:** hover-to-highlight corresponding nodes live on the canvas, reveal delete icons only on hover/focus, add a quick filter input, and support `Shift`/`⌘`-click multi-select.
-- [ ] **RightInspector & narrow-viewport resilience:** pin a sticky footer action bar (`Duplicate` / `Delete`) with a header deselect button in `RightInspector`, and gracefully auto-collapse/compact HUD controls on narrow (`<1024px`) viewports.
+- [x] **Connector label overlay & collision avoidance:** render connector label pills in a dedicated top SVG overlay layer and gently auto-offset colliding default (`0.5`) labels along their paths.
+- [x] **LayersPanel ergonomics:** hover-to-highlight corresponding nodes live on the canvas, reveal delete icons only on hover/focus, add a quick filter input, and support `Shift`/`⌘`-click multi-select.
+- [x] **RightInspector & narrow-viewport resilience:** pin a sticky footer action bar (`Duplicate` / `Delete`) with a header deselect button in `RightInspector`, and gracefully auto-collapse/compact HUD controls on narrow (`<1024px`) viewports.
