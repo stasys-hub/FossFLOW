@@ -38,20 +38,20 @@ test.describe('FossFLOW canvas UX regressions', () => {
     await page.goto('/');
     await expect(page.getByRole('application')).toBeVisible({ timeout: 15_000 });
 
-    await page.getByRole('button', { name: 'Diagrams', exact: true }).click();
-    const diagramsPanel = page.getByRole('region', { name: 'Diagrams panel' });
-    await expect(diagramsPanel).toBeVisible();
+    await page.getByRole('button', { name: 'Workspace menu' }).click();
+    await page.getByRole('menuitem', { name: 'Diagrams & Templates' }).click();
+    const diagramsDialog = page.getByRole('dialog', { name: 'Diagrams & Templates' });
+    await expect(diagramsDialog).toBeVisible();
 
-    await diagramsPanel
+    await diagramsDialog
       .getByRole('button', { name: 'New diagram from Microservices Platform' })
       .click();
 
+    await expect(diagramsDialog).toBeHidden();
     await expect(page.getByRole('application', { name: /microservices platform/i })).toBeVisible();
     const canvas = page.getByTestId('isometric-canvas');
     await expect(canvas.getByText('API Gateway')).toBeVisible();
     expect(await canvas.locator('[data-node-id]').count()).toBeGreaterThanOrEqual(2);
-
-    await page.getByRole('button', { name: 'Close panel' }).click();
 
     await page.keyboard.press('ControlOrMeta+a');
 
@@ -111,10 +111,11 @@ test.describe('FossFLOW canvas UX regressions', () => {
     await expect(page.getByRole('application')).toBeVisible({ timeout: 15_000 });
 
     // Start from a fresh empty diagram so empty-canvas right-click never hits starter elements.
-    await page.getByRole('button', { name: 'Diagrams', exact: true }).click();
-    const diagramsPanel = page.getByRole('region', { name: 'Diagrams panel' });
-    await diagramsPanel.getByRole('button', { name: 'New', exact: true }).click();
-    await page.getByRole('button', { name: 'Close panel' }).click();
+    await page.getByRole('button', { name: 'Workspace menu' }).click();
+    await page.getByRole('menuitem', { name: 'Diagrams & Templates' }).click();
+    const diagramsDialog = page.getByRole('dialog', { name: 'Diagrams & Templates' });
+    await diagramsDialog.getByRole('button', { name: 'New', exact: true }).click();
+    await expect(diagramsDialog).toBeHidden();
 
     const dismissQuickStart = page.getByRole('button', { name: 'Dismiss quick-start' });
     if (await dismissQuickStart.isVisible()) {
@@ -152,7 +153,7 @@ test.describe('FossFLOW canvas UX regressions', () => {
     expect(consoleErrors).toEqual([]);
   });
 
-  test('renders and clicks Copy SVG and Copy PNG actions in Import / Export drawer without errors', async ({
+  test('renders and clicks Copy SVG and Copy PNG actions in Import / Export dialog without errors', async ({
     context,
     page
   }) => {
@@ -162,12 +163,13 @@ test.describe('FossFLOW canvas UX regressions', () => {
     await page.goto('/');
     await expect(page.getByRole('application')).toBeVisible({ timeout: 15_000 });
 
-    await page.getByRole('button', { name: 'Import / Export', exact: true }).click();
-    const ioPanel = page.getByRole('region', { name: 'Import / Export panel' });
-    await expect(ioPanel).toBeVisible();
+    await page.getByRole('button', { name: 'Workspace menu' }).click();
+    await page.getByRole('menuitem', { name: 'Import / Export' }).click();
+    const ioDialog = page.getByRole('dialog', { name: 'Import / Export' });
+    await expect(ioDialog).toBeVisible();
 
-    const copySvgButton = ioPanel.getByRole('button', { name: /copy svg/i });
-    const copyPngButton = ioPanel.getByRole('button', { name: /copy png/i });
+    const copySvgButton = ioDialog.getByRole('button', { name: /copy svg/i });
+    const copyPngButton = ioDialog.getByRole('button', { name: /copy png/i });
 
     await expect(copySvgButton).toBeVisible();
     await expect(copyPngButton).toBeVisible();
@@ -175,7 +177,7 @@ test.describe('FossFLOW canvas UX regressions', () => {
     await copySvgButton.click();
     await copyPngButton.click();
 
-    await expect(ioPanel.getByRole('button', { name: /(copy|copied) png/i })).toBeEnabled({
+    await expect(ioDialog.getByRole('button', { name: /(copy|copied) png/i })).toBeEnabled({
       timeout: 10_000
     });
 

@@ -52,6 +52,7 @@ const RIGHT_COLUMN: readonly ShortcutGroup[] = [
       { keys: 'Arrow Keys', description: 'Nudge selection by 1 tile' },
       { keys: 'Ctrl / Alt + Drag Zone', description: 'Move zone without inner nodes' },
       { keys: '⌘K', description: 'Open Command Palette' },
+      { keys: '⌘\\', description: 'Toggle workspace panel' },
       { keys: '⇧P', description: 'Start presentation mode' },
       { keys: 'Escape', description: 'Cancel drag / draft / deselect' }
     ]
@@ -83,13 +84,13 @@ const ShortcutSection = ({ group }: { group: ShortcutGroup }) => (
  * Two-column keyboard shortcuts reference modal dialog.
  */
 export const ShortcutsDialog = () => {
-  const open = useEditorStore((s) => s.shortcutsOpen);
-  const setOpen = useEditorStore((s) => s.setShortcutsOpen);
+  const open = useEditorStore((s) => s.activeModal === 'shortcuts');
+  const setActiveModal = useEditorStore((s) => s.setActiveModal);
 
   return (
     <ModalDialog
       open={open}
-      onOpenChange={setOpen}
+      onOpenChange={(nextOpen) => setActiveModal(nextOpen ? 'shortcuts' : null)}
       title="Keyboard Shortcuts"
       description="Desktop diagramming and navigation controls"
       className="max-w-2xl"

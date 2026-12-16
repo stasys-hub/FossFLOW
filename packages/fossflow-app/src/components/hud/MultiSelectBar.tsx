@@ -9,7 +9,12 @@ import {
   SquareDashed,
   Trash2
 } from 'lucide-react';
-import { Badge, Tooltip, TooltipProvider } from '@/components/ui/primitives';
+import {
+  Badge,
+  FLOATING_SURFACE_CLASS,
+  Tooltip,
+  TooltipProvider
+} from '@/components/ui/primitives';
 import { cn } from '@/lib/cn';
 import { useEditorStore } from '@/store/editorStore';
 
@@ -79,8 +84,8 @@ export const MultiSelectBar = () => {
         role="toolbar"
         aria-label="Multi-selection actions"
         className={cn(
-          'fixed bottom-[72px] left-1/2 z-30 flex -translate-x-1/2 items-center gap-1 rounded-2xl',
-          'border border-[var(--border-subtle)] bg-[var(--surface-rail)]/95 px-2 py-1.5 shadow-2xl backdrop-blur-md'
+          'fixed bottom-[68px] left-1/2 z-30 flex -translate-x-1/2 items-center gap-1 px-2 py-1.5',
+          FLOATING_SURFACE_CLASS
         )}
       >
         <Badge

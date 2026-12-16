@@ -1,5 +1,5 @@
 import { Maximize2, Minus, Plus } from 'lucide-react';
-import { Tooltip, TooltipProvider } from '@/components/ui/primitives';
+import { FLOATING_SURFACE_CLASS, Tooltip, TooltipProvider } from '@/components/ui/primitives';
 import { cn } from '@/lib/cn';
 import { useEditorStore } from '@/store/editorStore';
 
@@ -40,8 +40,8 @@ export const ZoomPill = () => {
       <fieldset
         aria-label="Viewport zoom controls"
         className={cn(
-          'fixed right-3 bottom-4 z-30 m-0 flex items-center gap-0.5 rounded-2xl',
-          'border border-[var(--border-subtle)] bg-[var(--surface-rail)]/95 p-1 shadow-2xl backdrop-blur-md'
+          'fixed right-3 bottom-3 z-30 m-0 flex items-center gap-0.5 p-1',
+          FLOATING_SURFACE_CLASS
         )}
       >
         <Tooltip label="Zoom out" side="top">

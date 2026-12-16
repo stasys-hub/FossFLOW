@@ -105,9 +105,10 @@ describe('Wave 3A Canvas Interactive UX', () => {
       hoveredNodeId: null,
       viewport: { panX: 0, panY: 0, zoom: 1 },
       clipboard: null,
-      activePanel: 'icons',
+      leftPanelTab: 'icons',
+      activeModal: null,
+      validationOpen: false,
       commandPaletteOpen: false,
-      shortcutsOpen: false,
       lastError: null
     });
   });

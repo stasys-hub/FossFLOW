@@ -127,6 +127,11 @@ export function useCanvasKeyboard(options: UseCanvasKeyboardOptions = {}): UseCa
           store.setCommandPaletteOpen(!store.commandPaletteOpen);
           return;
         }
+        if (event.key === '\\' || event.code === 'Backslash') {
+          event.preventDefault();
+          store.toggleSidebar();
+          return;
+        }
         if (lowerKey === 'z') {
           event.preventDefault();
           if (event.shiftKey) {
@@ -181,8 +186,12 @@ export function useCanvasKeyboard(options: UseCanvasKeyboardOptions = {}): UseCa
           store.setCommandPaletteOpen(false);
           return;
         }
-        if (store.shortcutsOpen) {
-          store.setShortcutsOpen(false);
+        if (store.activeModal !== null) {
+          store.setActiveModal(null);
+          return;
+        }
+        if (store.validationOpen) {
+          store.setValidationOpen(false);
           return;
         }
         store.clearSelection();
@@ -218,7 +227,7 @@ export function useCanvasKeyboard(options: UseCanvasKeyboardOptions = {}): UseCa
 
       if (event.key === '?') {
         event.preventDefault();
-        store.setShortcutsOpen(!store.shortcutsOpen);
+        store.setActiveModal(store.activeModal === 'shortcuts' ? null : 'shortcuts');
         return;
       }
 

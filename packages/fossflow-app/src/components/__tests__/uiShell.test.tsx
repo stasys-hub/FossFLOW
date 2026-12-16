@@ -8,10 +8,11 @@ import { PresentationOverlay } from '@/components/hud/PresentationOverlay';
 import { RightInspector } from '@/components/hud/RightInspector';
 import { ViewTabsBar } from '@/components/hud/ViewTabsBar';
 import { ZoomPill } from '@/components/hud/ZoomPill';
-import { CollapsibleSidebar } from '@/components/sidebar/CollapsibleSidebar';
 import { AiLayoutPanel, resolveMcpServerOrigin } from '@/components/sidebar/panels/AiLayoutPanel';
 import { DiagramsPanel } from '@/components/sidebar/panels/DiagramsPanel';
 import { ImportExportPanel } from '@/components/sidebar/panels/ImportExportPanel';
+import { WorkspaceModals } from '@/components/sidebar/WorkspaceModals';
+import { WorkspacePanel } from '@/components/sidebar/WorkspacePanel';
 import * as exportService from '@/services/exportService';
 import { useEditorStore } from '@/store/editorStore';
 
@@ -73,9 +74,10 @@ describe('Wave 3 UI Shell', () => {
       activeIconId: 'core:server',
       selection: { nodeIds: [], zoneIds: [], connectorIds: [], textBoxIds: [] },
       viewport: { panX: 0, panY: 0, zoom: 1 },
-      activePanel: null,
+      leftPanelTab: 'icons',
+      activeModal: null,
+      validationOpen: false,
       commandPaletteOpen: false,
-      shortcutsOpen: false,
       syncMode: 'local',
       validationIssues: [],
       settings: {
@@ -94,11 +96,12 @@ describe('Wave 3 UI Shell', () => {
     vi.restoreAllMocks();
   });
 
-  describe('CollapsibleSidebar', () => {
-    it('toggles collapsed state, supports inline title editing, shows validation badge, and toggles panels', () => {
+  describe('WorkspacePanel', () => {
+    it('switches canvas tabs, edits diagram title, shows validation popover, and collapses to a header pill', () => {
       const executeCommand = vi.fn();
-      const togglePanel = vi.fn();
       const setCommandPaletteOpen = vi.fn();
+      const setLeftPanelTab = vi.fn((tab) => useEditorStore.setState({ leftPanelTab: tab }));
+      const setValidationOpen = vi.fn((open) => useEditorStore.setState({ validationOpen: open }));
       const toggleSidebar = vi.fn(() => {
         useEditorStore.setState((state) => ({
           settings: {
@@ -110,7 +113,8 @@ describe('Wave 3 UI Shell', () => {
 
       useEditorStore.setState({
         executeCommand,
-        togglePanel,
+        setLeftPanelTab,
+        setValidationOpen,
         setCommandPaletteOpen,
         toggleSidebar,
         dirty: true,
@@ -126,10 +130,10 @@ describe('Wave 3 UI Shell', () => {
         ]
       });
 
-      render(<CollapsibleSidebar />);
+      render(<WorkspacePanel />);
 
-      const sidebar = screen.getByLabelText('Workspace sidebar');
-      expect(sidebar).toHaveAttribute('data-collapsed', 'false');
+      const panel = screen.getByLabelText('Workspace panel');
+      expect(panel).toHaveAttribute('data-collapsed', 'false');
       expect(screen.getByText('Server Live')).toBeInTheDocument();
       expect(screen.getByText('rev #3')).toBeInTheDocument();
       expect(screen.getByText('Modified')).toBeInTheDocument();
@@ -146,18 +150,50 @@ describe('Wave 3 UI Shell', () => {
         title: 'Core Platform v2'
       });
 
-      // Panel toggling & search
-      fireEvent.click(screen.getByRole('button', { name: 'Icons & Assets' }));
-      expect(togglePanel).toHaveBeenCalledWith('icons');
+      // Segmented tab switching inside the single unified panel
+      const iconsTab = screen.getByRole('tab', { name: 'Icons' });
+      const layersTab = screen.getByRole('tab', { name: 'Layers' });
+      const aiTab = screen.getByRole('tab', { name: 'AI' });
+      expect(iconsTab).toHaveAttribute('aria-selected', 'true');
+
+      fireEvent.click(layersTab);
+      expect(setLeftPanelTab).toHaveBeenCalledWith('layers');
+      expect(layersTab).toHaveAttribute('aria-selected', 'true');
+
+      fireEvent.click(aiTab);
+      expect(setLeftPanelTab).toHaveBeenCalledWith('ai');
+      expect(aiTab).toHaveAttribute('aria-selected', 'true');
+
+      // Non-blocking validation popover & command palette trigger
+      fireEvent.click(screen.getByRole('button', { name: 'Validation' }));
+      expect(setValidationOpen).toHaveBeenCalledWith(true);
 
       fireEvent.click(screen.getByRole('button', { name: 'Search & Commands' }));
       expect(setCommandPaletteOpen).toHaveBeenCalledWith(true);
 
-      // Collapse sidebar
-      fireEvent.click(screen.getByRole('button', { name: 'Toggle sidebar' }));
+      // Collapse to compact top-left floating header pill
+      fireEvent.click(screen.getByRole('button', { name: 'Toggle workspace panel' }));
       expect(toggleSidebar).toHaveBeenCalledTimes(1);
-      expect(screen.getByLabelText('Workspace sidebar')).toHaveAttribute('data-collapsed', 'true');
-      expect(screen.getByRole('button', { name: 'Toggle sidebar' })).toBeInTheDocument();
+      expect(screen.getByLabelText('Workspace panel')).toHaveAttribute('data-collapsed', 'true');
+      expect(screen.queryByRole('tablist', { name: 'Workspace panels' })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Workspace menu' })).toBeInTheDocument();
+    });
+
+    it('renders task-focused WorkspaceModals when activeModal is set', () => {
+      useEditorStore.setState({ activeModal: 'settings' });
+      render(<WorkspaceModals />);
+
+      expect(screen.getByRole('dialog', { name: 'Workspace Settings' })).toBeInTheDocument();
+
+      act(() => {
+        useEditorStore.setState({ activeModal: 'io' });
+      });
+      expect(screen.getByRole('dialog', { name: 'Import / Export' })).toBeInTheDocument();
+
+      act(() => {
+        useEditorStore.setState({ activeModal: 'diagrams' });
+      });
+      expect(screen.getByRole('dialog', { name: 'Diagrams & Templates' })).toBeInTheDocument();
     });
   });
 

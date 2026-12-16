@@ -10,9 +10,9 @@ import { RightInspector } from '@/components/hud/RightInspector';
 import { ShortcutsDialog } from '@/components/hud/ShortcutsDialog';
 import { ViewTabsBar } from '@/components/hud/ViewTabsBar';
 import { ZoomPill } from '@/components/hud/ZoomPill';
-import { CollapsibleSidebar } from '@/components/sidebar/CollapsibleSidebar';
-import { SidebarDrawer } from '@/components/sidebar/SidebarDrawer';
-import { Badge, Button, TooltipProvider } from '@/components/ui/primitives';
+import { WorkspaceModals } from '@/components/sidebar/WorkspaceModals';
+import { WorkspacePanel } from '@/components/sidebar/WorkspacePanel';
+import { Badge, Button, FLOATING_SURFACE_CLASS, TooltipProvider } from '@/components/ui/primitives';
 import { cn } from '@/lib/cn';
 import { useEditorStore } from '@/store/editorStore';
 
@@ -88,8 +88,7 @@ export default function App() {
           <PresentationOverlay />
         ) : (
           <>
-            <CollapsibleSidebar />
-            <SidebarDrawer />
+            <WorkspacePanel />
             <ViewTabsBar />
             <MultiSelectBar />
             <FloatingToolDock />
@@ -98,17 +97,15 @@ export default function App() {
           </>
         )}
 
+        <WorkspaceModals />
         <CommandPalette />
         <ShortcutsDialog />
 
         {showQuickStart && (
-          <div className="pointer-events-none fixed inset-x-0 bottom-20 z-20 flex justify-center px-4">
+          <div className="pointer-events-none fixed inset-x-0 bottom-[68px] z-20 flex justify-center px-4">
             <section
               aria-label="Quick-start templates"
-              className={cn(
-                'pointer-events-auto w-full max-w-xl rounded-2xl border border-[var(--border-subtle)]',
-                'bg-[var(--surface-rail)]/95 p-3.5 shadow-2xl backdrop-blur-md'
-              )}
+              className={cn('pointer-events-auto w-full max-w-xl p-3.5', FLOATING_SURFACE_CLASS)}
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-2">
@@ -203,8 +200,8 @@ export default function App() {
           <div
             role="status"
             className={cn(
-              'fixed left-1/2 z-50 flex -translate-x-1/2 items-center gap-2.5 rounded-2xl border border-[var(--border-subtle)]',
-              'bg-[var(--surface-rail)]/95 px-3.5 py-2 text-xs text-[var(--text-primary)] shadow-2xl backdrop-blur-md',
+              'fixed left-1/2 z-50 flex -translate-x-1/2 items-center gap-2.5 px-3.5 py-2 text-xs text-[var(--text-primary)]',
+              FLOATING_SURFACE_CLASS,
               lastError ? 'top-14' : 'top-3'
             )}
           >

@@ -19,7 +19,13 @@ import { Copy, Eye, Pencil, Trash2 } from 'lucide-react';
 import type React from 'react';
 import { useEffect, useMemo, useState } from 'react';
 import { buildConnectNodesCommand, extractConnectorRoute } from '@/components/canvas/canvasMath';
-import { Badge, Button, Input, Separator } from '@/components/ui/primitives';
+import {
+  Badge,
+  Button,
+  FLOATING_SURFACE_CLASS,
+  Input,
+  Separator
+} from '@/components/ui/primitives';
 import { cn } from '@/lib/cn';
 import { getAllCatalogIcons } from '@/services/iconPacks';
 import { useEditorStore } from '@/store/editorStore';
@@ -1309,16 +1315,16 @@ export const RightInspector = () => {
     <aside
       aria-label="Selection inspector"
       className={cn(
-        'fixed right-3 top-3 z-30 flex max-h-[calc(100vh-84px)] w-[276px] flex-col rounded-2xl',
-        'border border-[var(--border-subtle)] bg-[var(--surface-rail)] shadow-2xl'
+        'fixed right-3 top-3 z-30 flex max-h-[calc(100vh-80px)] w-[276px] flex-col',
+        FLOATING_SURFACE_CLASS
       )}
     >
-      <header className="border-b border-[var(--border-subtle)] px-3.5 py-2.5">
+      <header className="flex h-11 shrink-0 items-center border-b border-[var(--border-subtle)] px-3.5">
         <h2 className="text-xs font-semibold tracking-wide text-[var(--text-primary)]">
           {resolved.title}
         </h2>
       </header>
-      <div className="flex-1 overflow-y-auto p-3">{resolved.body}</div>
+      <div className="min-h-0 flex-1 overflow-y-auto p-3">{resolved.body}</div>
     </aside>
   );
 };

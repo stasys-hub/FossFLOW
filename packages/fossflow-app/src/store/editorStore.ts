@@ -43,9 +43,10 @@ import type {
   LocalDiagramSummary,
   PresentationState,
   SelectionState,
-  SidebarSection,
   SyncMode,
-  ViewportState
+  ViewportState,
+  WorkspaceModal,
+  WorkspacePanelTab
 } from '@/types/editor';
 
 const MAX_HISTORY = 100;
@@ -546,9 +547,10 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
     viewport: { panX: 0, panY: 0, zoom: 1 },
     clipboard: null,
 
-    activePanel: null,
+    leftPanelTab: 'icons',
+    activeModal: null,
+    validationOpen: false,
     commandPaletteOpen: false,
-    shortcutsOpen: false,
     settings: { ...DEFAULT_SETTINGS },
     presentation: { ...DEFAULT_PRESENTATION },
 
@@ -1646,16 +1648,29 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
       });
     },
 
-    setActivePanel: (activePanel: SidebarSection | null) => set({ activePanel }),
-
-    togglePanel: (panel: SidebarSection) => {
-      const current = get().activePanel;
-      set({ activePanel: current === panel ? null : panel });
+    setLeftPanelTab: (leftPanelTab: WorkspacePanelTab) => {
+      const current = get().settings;
+      if (current.sidebarCollapsed) {
+        const nextSettings: EditorSettings = {
+          ...current,
+          sidebarCollapsed: false
+        };
+        saveStoredSettings(nextSettings);
+        set({ leftPanelTab, settings: nextSettings });
+        return;
+      }
+      set({ leftPanelTab });
     },
 
-    setCommandPaletteOpen: (commandPaletteOpen: boolean) => set({ commandPaletteOpen }),
+    setActiveModal: (activeModal: WorkspaceModal | null) =>
+      set((state) => ({
+        activeModal,
+        validationOpen: activeModal !== null ? false : state.validationOpen
+      })),
 
-    setShortcutsOpen: (shortcutsOpen: boolean) => set({ shortcutsOpen }),
+    setValidationOpen: (validationOpen: boolean) => set({ validationOpen }),
+
+    setCommandPaletteOpen: (commandPaletteOpen: boolean) => set({ commandPaletteOpen }),
 
     updateSettings: (patch: Partial<EditorSettings>) => {
       const nextSettings: EditorSettings = {
@@ -1689,9 +1704,9 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
         },
         selection: { ...EMPTY_SELECTION },
         hoveredNodeId: null,
-        activePanel: null,
-        commandPaletteOpen: false,
-        shortcutsOpen: false
+        activeModal: null,
+        validationOpen: false,
+        commandPaletteOpen: false
       });
     },
 

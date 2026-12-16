@@ -19,11 +19,16 @@ const formatUpdatedAt = (iso: string): string => {
   });
 };
 
+export interface DiagramsPanelProps {
+  /** Optional callback invoked after switching diagrams or applying a template to close host modal. */
+  onComplete?: () => void;
+}
+
 /**
  * Diagrams management panel for creating, saving, switching, deleting diagrams,
  * and launching starter architecture templates.
  */
-export const DiagramsPanel = () => {
+export const DiagramsPanel = ({ onComplete }: DiagramsPanelProps = {}) => {
   const diagramId = useEditorStore((s) => s.diagramId);
   const savedDiagrams = useEditorStore((s) => s.savedDiagrams);
   const createNewDiagram = useEditorStore((s) => s.createNewDiagram);
@@ -41,11 +46,13 @@ export const DiagramsPanel = () => {
     const trimmed = newTitle.trim();
     void createNewDiagram(trimmed.length > 0 ? trimmed : undefined);
     setNewTitle('');
+    onComplete?.();
   };
 
   const handleApplyTemplateToView = (templateId: string) => {
     try {
       applyTemplateToActiveView(templateId);
+      onComplete?.();
     } catch {
       // Store surfaces errors via lastError.
     }
@@ -56,6 +63,7 @@ export const DiagramsPanel = () => {
     setCreatingTemplateId(templateId);
     try {
       await createFromTemplate(templateId);
+      onComplete?.();
     } catch {
       // Store surfaces any persistence error via lastError.
     } finally {
@@ -115,7 +123,10 @@ export const DiagramsPanel = () => {
               >
                 <button
                   type="button"
-                  onClick={() => void openDiagram(item.id)}
+                  onClick={() => {
+                    void openDiagram(item.id);
+                    onComplete?.();
+                  }}
                   className="min-w-0 flex-1 text-left focus:outline-none cursor-pointer"
                 >
                   <div className="flex items-center justify-between gap-2">
@@ -163,7 +174,7 @@ export const DiagramsPanel = () => {
         <span>{STARTER_TEMPLATES.length}</span>
       </div>
 
-      <div className="flex flex-col gap-1.5">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         {STARTER_TEMPLATES.map((template) => {
           const isCreating = creatingTemplateId === template.id;
           return (

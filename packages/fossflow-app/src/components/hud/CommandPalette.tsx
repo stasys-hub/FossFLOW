@@ -2,6 +2,8 @@ import { STARTER_TEMPLATES } from '@fossflow/core';
 import {
   AlignCenterHorizontal,
   AlignCenterVertical,
+  ArrowDownUp,
+  Bell,
   Box,
   Boxes,
   Clipboard,
@@ -10,15 +12,19 @@ import {
   FileImage,
   FileJson,
   FileText,
+  FolderKanban,
   FolderPlus,
   Grid3x3,
   HelpCircle,
+  Layers,
   LayoutTemplate,
   type LucideIcon,
+  PanelLeft,
   Play,
   PlusSquare,
   Save,
   Search,
+  SlidersHorizontal,
   Sparkles,
   SquareDashed,
   SunMoon
@@ -68,7 +74,10 @@ export const CommandPalette = () => {
   const wrapSelectionInZone = useEditorStore((s) => s.wrapSelectionInZone);
   const alignSelectedNodes = useEditorStore((s) => s.alignSelectedNodes);
   const updateSettings = useEditorStore((s) => s.updateSettings);
-  const setShortcutsOpen = useEditorStore((s) => s.setShortcutsOpen);
+  const setLeftPanelTab = useEditorStore((s) => s.setLeftPanelTab);
+  const setActiveModal = useEditorStore((s) => s.setActiveModal);
+  const setValidationOpen = useEditorStore((s) => s.setValidationOpen);
+  const toggleSidebar = useEditorStore((s) => s.toggleSidebar);
   const setSelection = useEditorStore((s) => s.setSelection);
   const setActiveIconId = useEditorStore((s) => s.setActiveIconId);
   const setTool = useEditorStore((s) => s.setTool);
@@ -288,12 +297,76 @@ export const CommandPalette = () => {
         run: () => updateSettings({ showNodeDescriptions: !settings.showNodeDescriptions })
       },
       {
+        id: 'action:panel-icons',
+        category: 'Action',
+        label: 'Open Icons & Assets',
+        subtitle: 'Switch left workspace panel to Icons tab',
+        icon: Boxes,
+        run: () => setLeftPanelTab('icons')
+      },
+      {
+        id: 'action:panel-layers',
+        category: 'Action',
+        label: 'Open Layers',
+        subtitle: 'Switch left workspace panel to Layers tab',
+        icon: Layers,
+        run: () => setLeftPanelTab('layers')
+      },
+      {
+        id: 'action:panel-ai',
+        category: 'Action',
+        label: 'Open Auto-Layout & AI',
+        subtitle: 'Switch left workspace panel to AI tab',
+        icon: Sparkles,
+        run: () => setLeftPanelTab('ai')
+      },
+      {
+        id: 'action:toggle-sidebar',
+        category: 'Action',
+        label: `${settings.sidebarCollapsed ? 'Expand' : 'Collapse'} Workspace Panel`,
+        subtitle: 'Toggle left workspace panel (⌘\\)',
+        icon: PanelLeft,
+        run: () => toggleSidebar()
+      },
+      {
+        id: 'action:open-diagrams',
+        category: 'Action',
+        label: 'Diagrams & Templates',
+        subtitle: 'Switch saved diagrams or apply starter templates',
+        icon: FolderKanban,
+        run: () => setActiveModal('diagrams')
+      },
+      {
+        id: 'action:open-io',
+        category: 'Action',
+        label: 'Import / Export',
+        subtitle: 'Open SVG, PNG, and JSON import/export dialog',
+        icon: ArrowDownUp,
+        run: () => setActiveModal('io')
+      },
+      {
+        id: 'action:open-validation',
+        category: 'Action',
+        label: 'Validation Diagnostics',
+        subtitle: 'Inspect live diagram errors and warnings',
+        icon: Bell,
+        run: () => setValidationOpen(true)
+      },
+      {
+        id: 'action:open-settings',
+        category: 'Action',
+        label: 'Workspace Settings',
+        subtitle: 'Configure theme, grid, projection, and drag behavior',
+        icon: SlidersHorizontal,
+        run: () => setActiveModal('settings')
+      },
+      {
         id: 'action:shortcuts',
         category: 'Action',
         label: 'Keyboard Shortcuts',
         subtitle: 'View shortcut cheat sheet',
         icon: HelpCircle,
-        run: () => setShortcutsOpen(true)
+        run: () => setActiveModal('shortcuts')
       }
     ];
 
@@ -386,6 +459,7 @@ export const CommandPalette = () => {
     settings.showGrid,
     settings.projectFlatIcons,
     settings.showNodeDescriptions,
+    settings.sidebarCollapsed,
     createNewDiagram,
     applyTemplateToActiveView,
     createFromTemplate,
@@ -396,7 +470,10 @@ export const CommandPalette = () => {
     wrapSelectionInZone,
     alignSelectedNodes,
     updateSettings,
-    setShortcutsOpen,
+    setLeftPanelTab,
+    setActiveModal,
+    setValidationOpen,
+    toggleSidebar,
     setSelection,
     setActiveIconId,
     setTool,
