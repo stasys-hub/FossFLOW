@@ -15,14 +15,11 @@ import type {
 
 export type EditorTool = 'select' | 'pan' | 'node' | 'zone' | 'connector' | 'text';
 
-export type SidebarSection =
-  | 'diagrams'
-  | 'icons'
-  | 'layers'
-  | 'ai'
-  | 'io'
-  | 'validation'
-  | 'settings';
+/** Primary canvas-companion tabs hosted inside the unified left WorkspacePanel (ADR-0009). */
+export type WorkspacePanelTab = 'icons' | 'layers' | 'ai';
+
+/** Task-focused workspace modals launched from the App Menu or Command Palette (ADR-0009). */
+export type WorkspaceModal = 'diagrams' | 'io' | 'settings' | 'shortcuts';
 
 export type ThemeMode = 'dark' | 'light';
 
@@ -134,10 +131,11 @@ export interface EditorStoreState {
   viewport: ViewportState;
   clipboard: ClipboardPayload | null;
 
-  // Shell & UI state
-  activePanel: SidebarSection | null;
+  // Shell & UI state (ADR-0009)
+  leftPanelTab: WorkspacePanelTab;
+  activeModal: WorkspaceModal | null;
+  validationOpen: boolean;
   commandPaletteOpen: boolean;
-  shortcutsOpen: boolean;
   settings: EditorSettings;
   presentation: PresentationState;
 
@@ -225,10 +223,10 @@ export interface EditorStoreState {
   zoomToFit: (canvasWidth: number, canvasHeight: number) => void;
 
   // UI & settings actions
-  setActivePanel: (panel: SidebarSection | null) => void;
-  togglePanel: (panel: SidebarSection) => void;
+  setLeftPanelTab: (tab: WorkspacePanelTab) => void;
+  setActiveModal: (modal: WorkspaceModal | null) => void;
+  setValidationOpen: (open: boolean) => void;
   setCommandPaletteOpen: (open: boolean) => void;
-  setShortcutsOpen: (open: boolean) => void;
   updateSettings: (patch: Partial<EditorSettings>) => void;
   toggleSidebar: () => void;
 

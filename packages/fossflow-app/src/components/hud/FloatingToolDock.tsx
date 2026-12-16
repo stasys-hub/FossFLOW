@@ -9,7 +9,7 @@ import {
   Type,
   Undo2
 } from 'lucide-react';
-import { Tooltip, TooltipProvider } from '@/components/ui/primitives';
+import { FLOATING_SURFACE_CLASS, Tooltip, TooltipProvider } from '@/components/ui/primitives';
 import { cn } from '@/lib/cn';
 import { useEditorStore } from '@/store/editorStore';
 import type { EditorTool } from '@/types/editor';
@@ -47,8 +47,8 @@ export const FloatingToolDock = () => {
         role="toolbar"
         aria-label="Canvas tools"
         className={cn(
-          'fixed bottom-4 left-1/2 z-30 flex -translate-x-1/2 items-center gap-1 rounded-2xl',
-          'border border-[var(--border-subtle)] bg-[var(--surface-rail)]/95 px-2 py-1.5 shadow-2xl backdrop-blur-md'
+          'fixed bottom-3 left-1/2 z-30 flex -translate-x-1/2 items-center gap-1 px-2 py-1.5',
+          FLOATING_SURFACE_CLASS
         )}
       >
         {TOOL_ITEMS.map((item) => {

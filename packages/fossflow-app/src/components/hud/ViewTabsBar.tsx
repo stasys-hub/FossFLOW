@@ -1,26 +1,21 @@
 import { Copy, Play, Plus, Trash2 } from 'lucide-react';
 import type React from 'react';
 import { useEffect, useRef, useState } from 'react';
-import { Tooltip, TooltipProvider } from '@/components/ui/primitives';
+import { FLOATING_SURFACE_CLASS, Tooltip, TooltipProvider } from '@/components/ui/primitives';
 import { cn } from '@/lib/cn';
 import { useEditorStore } from '@/store/editorStore';
 
-const resolveLeftOffsetClass = (sidebarCollapsed: boolean, hasOpenDrawer: boolean): string => {
-  if (hasOpenDrawer) {
-    return sidebarCollapsed ? 'left-[388px]' : 'left-[576px]';
-  }
-  return sidebarCollapsed ? 'left-[92px]' : 'left-[272px]';
-};
+const resolveLeftOffsetClass = (sidebarCollapsed: boolean): string =>
+  sidebarCollapsed ? 'left-[252px]' : 'left-[300px]';
 
 /**
- * Floating top-left multi-view tab bar dynamically offset away from the sidebar,
- * optional open drawer, and right selection inspector.
+ * Floating top-left multi-view tab bar dynamically offset away from the unified
+ * left workspace panel and right selection inspector (ADR-0009).
  */
 export const ViewTabsBar = () => {
   const views = useEditorStore((s) => s.document.views);
   const activeViewId = useEditorStore((s) => s.activeViewId);
   const sidebarCollapsed = useEditorStore((s) => s.settings.sidebarCollapsed);
-  const activePanel = useEditorStore((s) => s.activePanel);
   const selection = useEditorStore((s) => s.selection);
 
   const setActiveView = useEditorStore((s) => s.setActiveView);
@@ -83,7 +78,7 @@ export const ViewTabsBar = () => {
     selection.textBoxIds.length > 0;
 
   const canDelete = views.length > 1;
-  const leftOffsetClass = resolveLeftOffsetClass(sidebarCollapsed, activePanel !== null);
+  const leftOffsetClass = resolveLeftOffsetClass(sidebarCollapsed);
 
   return (
     <TooltipProvider>
@@ -96,8 +91,8 @@ export const ViewTabsBar = () => {
       >
         <div
           className={cn(
-            'pointer-events-auto inline-flex max-w-full items-center gap-1 rounded-2xl',
-            'border border-[var(--border-subtle)] bg-[var(--surface-rail)]/95 p-1 shadow-2xl backdrop-blur-md'
+            'pointer-events-auto inline-flex h-11 max-w-full items-center gap-1 px-1.5',
+            FLOATING_SURFACE_CLASS
           )}
         >
           <div

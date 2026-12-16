@@ -1,7 +1,20 @@
-import { Dialog as RadixDialog, Tooltip as RadixTooltip } from 'radix-ui';
+import { X } from 'lucide-react';
+import {
+  Dialog as RadixDialog,
+  DropdownMenu as RadixDropdownMenu,
+  Popover as RadixPopover,
+  Tooltip as RadixTooltip
+} from 'radix-ui';
 import type React from 'react';
 import { forwardRef } from 'react';
 import { cn } from '@/lib/cn';
+
+/**
+ * Shared floating HUD island surface classes (ADR-0009) used consistently across
+ * panels, toolbars, popovers, dropdown menus, and modal dialogs.
+ */
+export const FLOATING_SURFACE_CLASS =
+  'rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-rail)]/95 shadow-2xl backdrop-blur-md';
 
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: 'default' | 'secondary' | 'ghost' | 'danger' | 'outline';
@@ -69,7 +82,7 @@ export interface BadgeProps extends React.HTMLAttributes<HTMLSpanElement> {
 }
 
 /**
- * Compact numeric or status badge (matches the Figma sidebar notification pill).
+ * Compact numeric or status badge styled with FossFLOW theme tokens.
  */
 export const Badge = ({ className, variant = 'accent', ...props }: BadgeProps) => {
   return (
@@ -107,7 +120,7 @@ export const Tooltip = ({ label, shortcut, side = 'right', children }: TooltipPr
           sideOffset={8}
           className={cn(
             'z-50 flex items-center gap-2 rounded-lg border border-[var(--border-strong)]',
-            'bg-[var(--surface-elevated)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-primary)] shadow-lg'
+            'bg-[var(--surface-elevated)]/95 px-2.5 py-1.5 text-xs font-medium text-[var(--text-primary)] shadow-lg backdrop-blur-md'
           )}
         >
           <span>{label}</span>
@@ -134,7 +147,7 @@ export interface ModalDialogProps {
 }
 
 /**
- * Accessible Radix Dialog wrapper for command palette, shortcuts, and confirmations.
+ * Accessible Radix Dialog wrapper for command palette, workspace modals, and shortcuts.
  */
 export const ModalDialog = ({
   open,
@@ -150,26 +163,128 @@ export const ModalDialog = ({
         <RadixDialog.Overlay className="fixed inset-0 z-50 bg-black/55 backdrop-blur-[2px]" />
         <RadixDialog.Content
           className={cn(
-            'fixed left-1/2 top-1/2 z-50 w-full max-w-lg -translate-x-1/2 -translate-y-1/2',
-            'rounded-2xl border border-[var(--border-strong)] bg-[var(--surface-rail)] p-4 shadow-2xl',
-            'text-[var(--text-primary)] focus:outline-none',
+            'fixed left-1/2 top-1/2 z-50 flex max-h-[85vh] w-[calc(100vw-24px)] max-w-lg -translate-x-1/2 -translate-y-1/2 flex-col',
+            FLOATING_SURFACE_CLASS,
+            'border-[var(--border-strong)] p-4 text-[var(--text-primary)] focus:outline-none',
             className
           )}
         >
-          <RadixDialog.Title className="text-sm font-semibold text-[var(--text-primary)]">
-            {title}
-          </RadixDialog.Title>
-          {description && (
-            <RadixDialog.Description className="mt-0.5 text-xs text-[var(--text-secondary)]">
-              {description}
-            </RadixDialog.Description>
-          )}
-          <div className="mt-3">{children}</div>
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <RadixDialog.Title className="text-sm font-semibold text-[var(--text-primary)]">
+                {title}
+              </RadixDialog.Title>
+              {description && (
+                <RadixDialog.Description className="mt-0.5 text-xs text-[var(--text-secondary)]">
+                  {description}
+                </RadixDialog.Description>
+              )}
+            </div>
+            <RadixDialog.Close asChild>
+              <button
+                type="button"
+                aria-label="Close dialog"
+                className={cn(
+                  'flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[var(--text-secondary)]',
+                  'transition-colors hover:bg-[var(--surface-subtle)] hover:text-[var(--text-primary)]',
+                  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] cursor-pointer'
+                )}
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </RadixDialog.Close>
+          </div>
+          <div className="mt-3 min-h-0 flex-1 overflow-y-auto pr-0.5">{children}</div>
         </RadixDialog.Content>
       </RadixDialog.Portal>
     </RadixDialog.Root>
   );
 };
+
+export const DropdownMenu = RadixDropdownMenu.Root;
+export const DropdownMenuTrigger = RadixDropdownMenu.Trigger;
+
+export interface DropdownMenuContentProps
+  extends React.ComponentPropsWithoutRef<typeof RadixDropdownMenu.Content> {}
+
+/**
+ * Floating Radix DropdownMenu surface aligned with FossFLOW HUD tokens.
+ */
+export const DropdownMenuContent = forwardRef<HTMLDivElement, DropdownMenuContentProps>(
+  ({ className, sideOffset = 8, align = 'start', ...props }, ref) => (
+    <RadixDropdownMenu.Portal>
+      <RadixDropdownMenu.Content
+        ref={ref}
+        sideOffset={sideOffset}
+        align={align}
+        className={cn(
+          'z-50 min-w-[228px] p-1.5 text-[var(--text-primary)]',
+          FLOATING_SURFACE_CLASS,
+          'border-[var(--border-strong)]',
+          className
+        )}
+        {...props}
+      />
+    </RadixDropdownMenu.Portal>
+  )
+);
+DropdownMenuContent.displayName = 'DropdownMenuContent';
+
+export interface DropdownMenuItemProps
+  extends React.ComponentPropsWithoutRef<typeof RadixDropdownMenu.Item> {}
+
+/**
+ * Accessible dropdown menu item with hover/focus highlight matching FossFLOW controls.
+ */
+export const DropdownMenuItem = forwardRef<HTMLDivElement, DropdownMenuItemProps>(
+  ({ className, ...props }, ref) => (
+    <RadixDropdownMenu.Item
+      ref={ref}
+      className={cn(
+        'relative flex cursor-pointer select-none items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-medium',
+        'text-[var(--text-primary)] outline-none transition-colors',
+        'data-[highlighted]:bg-[var(--surface-subtle)] data-[highlighted]:text-[var(--text-primary)]',
+        'data-[disabled]:pointer-events-none data-[disabled]:opacity-45',
+        className
+      )}
+      {...props}
+    />
+  )
+);
+DropdownMenuItem.displayName = 'DropdownMenuItem';
+
+export const DropdownMenuSeparator = ({ className }: { className?: string }) => (
+  <RadixDropdownMenu.Separator className={cn('my-1 h-px bg-[var(--border-subtle)]', className)} />
+);
+
+export const Popover = RadixPopover.Root;
+export const PopoverTrigger = RadixPopover.Trigger;
+
+export interface PopoverContentProps
+  extends React.ComponentPropsWithoutRef<typeof RadixPopover.Content> {}
+
+/**
+ * Non-blocking floating Radix Popover surface aligned with FossFLOW HUD tokens.
+ */
+export const PopoverContent = forwardRef<HTMLDivElement, PopoverContentProps>(
+  ({ className, sideOffset = 8, align = 'start', ...props }, ref) => (
+    <RadixPopover.Portal>
+      <RadixPopover.Content
+        ref={ref}
+        sideOffset={sideOffset}
+        align={align}
+        className={cn(
+          'z-40 w-[300px] p-3 text-[var(--text-primary)] outline-none',
+          FLOATING_SURFACE_CLASS,
+          'border-[var(--border-strong)]',
+          className
+        )}
+        {...props}
+      />
+    </RadixPopover.Portal>
+  )
+);
+PopoverContent.displayName = 'PopoverContent';
 
 export const Separator = ({ className }: { className?: string }) => (
   <div className={cn('h-px w-full bg-[var(--border-subtle)]', className)} />

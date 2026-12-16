@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { computeRevealPlan } from '@/components/canvas/presentationModel';
-import { Tooltip, TooltipProvider } from '@/components/ui/primitives';
+import { FLOATING_SURFACE_CLASS, Tooltip, TooltipProvider } from '@/components/ui/primitives';
 import { cn } from '@/lib/cn';
 import { useEditorStore } from '@/store/editorStore';
 
@@ -118,9 +118,9 @@ export const PresentationOverlay = () => {
       {/* Top-left slide header card */}
       <div
         data-testid="presentation-header"
-        className="pointer-events-none fixed top-4 left-4 z-40 max-w-md"
+        className="pointer-events-none fixed top-3 left-3 z-40 max-w-md"
       >
-        <div className="pointer-events-auto rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-rail)]/90 px-4 py-2.5 shadow-2xl backdrop-blur-md">
+        <div className={cn('pointer-events-auto px-4 py-2.5', FLOATING_SURFACE_CLASS)}>
           <div className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-wider text-[var(--accent)]">
             <span>Presentation</span>
             <span aria-hidden="true">·</span>
@@ -136,14 +136,14 @@ export const PresentationOverlay = () => {
       </div>
 
       {/* Bottom-center presenter control dock */}
-      <div className="pointer-events-none fixed inset-x-0 bottom-4 z-40 flex justify-center px-4">
+      <div className="pointer-events-none fixed inset-x-0 bottom-3 z-40 flex justify-center px-3">
         <div
           role="toolbar"
           aria-label="Presentation controls"
           data-testid="presentation-controls"
           className={cn(
-            'pointer-events-auto inline-flex flex-wrap items-center gap-1.5 rounded-2xl',
-            'border border-[var(--border-subtle)] bg-[var(--surface-rail)]/95 px-2.5 py-1.5 shadow-2xl backdrop-blur-md'
+            'pointer-events-auto inline-flex flex-wrap items-center gap-1.5 px-2.5 py-1.5',
+            FLOATING_SURFACE_CLASS
           )}
         >
           <Tooltip label="Previous step (Left)" side="top">

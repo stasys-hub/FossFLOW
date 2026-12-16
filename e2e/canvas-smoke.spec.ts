@@ -16,17 +16,29 @@ test.describe('FossFLOW v2 canvas and collapsible sidebar regressions', () => {
     expect(pageErrors).toEqual([]);
   });
 
-  test('collapses and expands the left sidebar and opens workspace drawers', async ({ page }) => {
+  test('collapses and expands the unified left workspace panel and switches canvas tabs', async ({
+    page
+  }) => {
     await page.goto('/');
 
-    const toggleButton = page.getByRole('button', { name: /toggle sidebar/i });
-    await expect(toggleButton).toBeVisible();
+    const panel = page.getByRole('complementary', { name: 'Workspace panel' });
+    await expect(panel).toHaveAttribute('data-collapsed', 'false');
+    await expect(page.getByText(/FossFLOW Core/i)).toBeVisible();
+
+    await page.getByRole('tab', { name: 'Layers' }).click();
+    await expect(page.getByRole('tab', { name: 'Layers' })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+
+    const toggleButton = page.getByRole('button', { name: /toggle workspace panel/i });
+    await toggleButton.click();
+    await expect(panel).toHaveAttribute('data-collapsed', 'true');
+    await expect(page.getByRole('button', { name: 'Workspace menu' })).toBeVisible();
 
     await toggleButton.click();
-    await expect(page.getByRole('button', { name: /icons & assets/i })).toBeVisible();
-
-    await toggleButton.click();
-    await page.getByRole('button', { name: /icons & assets/i }).click();
+    await expect(panel).toHaveAttribute('data-collapsed', 'false');
+    await page.getByRole('tab', { name: 'Icons' }).click();
     await expect(page.getByText(/FossFLOW Core/i)).toBeVisible();
   });
 
