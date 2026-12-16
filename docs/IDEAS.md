@@ -88,3 +88,20 @@ Planned delivery:
 - [x] **Connector drag uses a stale snapshot:** re-read the live connector (as well as zone and text-box metadata) from the store on each drag move, finish, and double-click so concurrent live-sync or MCP edits survive active drags.
 - [x] **Escape-to-cancel drags:** added `rollbackTransaction` to the editor store and drag-cancel registration across canvas layers so pressing `Escape` mid-drag restores pre-drag state without polluting undo history.
 - [x] **Split `IsometricCanvas.tsx`** into focused hooks (`useCanvasPointer`, `useCanvasContextMenu`, `useCanvasKeyboard`).
+
+---
+
+## UI/UX Polish Todo (2026-12-16 design review)
+
+### Batch 1 — Visual Polish & System Consistency (`feat/ui-polish-batch-1`)
+
+- [x] **IconsPanel hierarchy & density:** demote `Library | Packs | Online` to an underline tab strip, make Search + Pack Filter sticky, replace the permanent dashed upload dropzone with an inline upload button + full-panel drag overlay, keep pack filter pills single-row scrollable, and allow 2-line clamped icon labels.
+- [x] **Shared primitives & theme tokens:** extract shared `Switch` and `SegmentedControl` primitives in `primitives.tsx`; harmonize `CanvasContextMenu` onto `FLOATING_SURFACE_CLASS` + `<kbd>` shortcut pills; normalize section headings and `2×` copy; raise dark `--text-muted` contrast to WCAG AA (`#8e8e98`) and add `--surface-icon-badge`.
+- [x] **ViewTabsBar single-view polish:** hide the disabled delete button when only one view exists.
+- [x] **Ergonomics & discoverability:** bind `⌘S`/`Ctrl+S` to save the current diagram (with brief saved feedback), add a subtle hover `Pencil` icon on the inline-editable diagram title, and show a subtle active-tool mode hint pill above `FloatingToolDock` for creation tools (`node`, `zone`, `connector`, `text`).
+
+### Batch 2 — Canvas & Power-User Ergonomics *(Planned next)*
+
+- [ ] **Connector label overlay & collision avoidance:** render connector label pills in a dedicated top SVG overlay layer and gently auto-offset colliding default (`0.5`) labels along their paths.
+- [ ] **LayersPanel ergonomics:** hover-to-highlight corresponding nodes live on the canvas, reveal delete icons only on hover/focus, add a quick filter input, and support `Shift`/`⌘`-click multi-select.
+- [ ] **RightInspector & narrow-viewport resilience:** pin a sticky footer action bar (`Duplicate` / `Delete`) with a header deselect button in `RightInspector`, and gracefully auto-collapse/compact HUD controls on narrow (`<1024px`) viewports.

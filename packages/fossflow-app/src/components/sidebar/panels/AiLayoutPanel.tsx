@@ -1,7 +1,7 @@
 import type { LayoutStrategy } from '@fossflow/core';
 import { Check, Copy, GitFork, Grid2x2, Layers, type Sparkles } from 'lucide-react';
 import { useState } from 'react';
-import { Button, Separator } from '@/components/ui/primitives';
+import { Button, SectionLabel, SegmentedControl, Separator } from '@/components/ui/primitives';
 import { useEditorStore } from '@/store/editorStore';
 
 type McpTransport = 'http' | 'stdio';
@@ -130,9 +130,7 @@ export const AiLayoutPanel = () => {
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-col gap-1.5">
-        <span className="text-[11px] font-medium text-[var(--text-muted)]">
-          One-Click Auto-Layout
-        </span>
+        <SectionLabel>One-Click Auto-Layout</SectionLabel>
         {LAYOUT_STRATEGIES.map((strategy) => {
           const Icon = strategy.icon;
           return (
@@ -162,7 +160,7 @@ export const AiLayoutPanel = () => {
 
       <div className="flex flex-col gap-2">
         <div className="flex items-center justify-between">
-          <span className="text-[11px] font-medium text-[var(--text-muted)]">MCP Agent Config</span>
+          <SectionLabel>MCP Agent Config</SectionLabel>
           <Button
             variant="secondary"
             size="sm"
@@ -183,32 +181,16 @@ export const AiLayoutPanel = () => {
           </Button>
         </div>
 
-        <div
-          role="tablist"
-          aria-label="MCP transport"
-          className="grid grid-cols-2 gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-canvas)] p-0.5"
-        >
-          {MCP_TRANSPORT_ORDER.map((id) => {
-            const option = transports[id];
-            const isSelected = option.id === activeTransport.id;
-            return (
-              <button
-                key={option.id}
-                type="button"
-                role="tab"
-                aria-selected={isSelected}
-                onClick={() => handleSelectTransport(option.id)}
-                className={
-                  isSelected
-                    ? 'rounded-md bg-[var(--surface-subtle)] px-2 py-1 text-[11px] font-medium text-[var(--text-primary)] transition-colors cursor-pointer'
-                    : 'rounded-md px-2 py-1 text-[11px] font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors cursor-pointer'
-                }
-              >
-                {option.label}
-              </button>
-            );
-          })}
-        </div>
+        <SegmentedControl
+          variant="tablist"
+          ariaLabel="MCP transport"
+          value={activeTransport.id}
+          onValueChange={handleSelectTransport}
+          options={MCP_TRANSPORT_ORDER.map((id) => ({
+            value: id,
+            label: transports[id].label
+          }))}
+        />
 
         <pre className="overflow-x-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-canvas)] p-2.5 font-mono text-[10px] leading-relaxed text-[var(--text-secondary)]">
           {activeTransport.snippet}

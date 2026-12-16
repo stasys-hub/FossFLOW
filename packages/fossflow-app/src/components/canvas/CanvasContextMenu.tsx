@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import type React from 'react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { FLOATING_SURFACE_CLASS } from '@/components/ui/primitives';
 import { cn } from '@/lib/cn';
 import { useEditorStore } from '@/store/editorStore';
 import type { SelectionState } from '@/types/editor';
@@ -562,9 +563,9 @@ export function CanvasContextMenu({
       onContextMenu={(event) => event.preventDefault()}
       onKeyDown={handleMenuKeyDown}
       className={cn(
-        'fixed z-50 min-w-[216px] rounded-xl border border-[var(--border-strong)]',
-        'bg-[var(--surface-elevated)] p-1.5 text-xs text-[var(--text-primary)] shadow-2xl backdrop-blur-md',
-        'focus:outline-none'
+        'fixed z-50 min-w-[224px] p-1.5 text-xs text-[var(--text-primary)] focus:outline-none',
+        FLOATING_SURFACE_CLASS,
+        'border-[var(--border-strong)]'
       )}
     >
       {entries.map((entry) => {
@@ -582,13 +583,13 @@ export function CanvasContextMenu({
             disabled={entry.disabled}
             onClick={entry.onSelect}
             className={cn(
-              'flex w-full items-center justify-between gap-4 rounded-lg px-2.5 py-1.5 text-left font-medium transition-colors',
+              'flex w-full items-center justify-between gap-4 rounded-xl px-2.5 py-1.5 text-left font-medium transition-colors',
               'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]',
               entry.disabled
                 ? 'cursor-not-allowed opacity-40'
                 : entry.danger
                   ? 'cursor-pointer text-rose-400 hover:bg-rose-500/15 focus-visible:bg-rose-500/15'
-                  : 'cursor-pointer text-[var(--text-primary)] hover:bg-[var(--surface-hover)] focus-visible:bg-[var(--surface-hover)]'
+                  : 'cursor-pointer text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] focus-visible:bg-[var(--surface-subtle)]'
             )}
           >
             <span className="flex items-center gap-2">
@@ -603,9 +604,9 @@ export function CanvasContextMenu({
               <span>{entry.label}</span>
             </span>
             {entry.shortcut && (
-              <span className="font-mono text-[10px] text-[var(--text-muted)]">
+              <kbd className="rounded bg-[var(--surface-subtle)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-secondary)]">
                 {entry.shortcut}
-              </span>
+              </kbd>
             )}
           </button>
         );

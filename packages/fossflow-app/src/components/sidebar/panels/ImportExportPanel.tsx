@@ -1,7 +1,7 @@
 import { Check, Clipboard, Copy, FileCode2, FileImage, FileJson, Upload } from 'lucide-react';
 import type React from 'react';
 import { useEffect, useRef, useState } from 'react';
-import { Button, Separator } from '@/components/ui/primitives';
+import { Button, SectionLabel, Separator } from '@/components/ui/primitives';
 import { cn } from '@/lib/cn';
 import {
   copyDiagramPngToClipboard,
@@ -149,7 +149,7 @@ export const ImportExportPanel = () => {
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-col gap-1.5">
-        <span className="text-[11px] font-medium text-[var(--text-muted)]">Quick Copy</span>
+        <SectionLabel>Quick Copy</SectionLabel>
         <div className="grid grid-cols-2 gap-1.5">
           <Button
             variant="secondary"
@@ -204,7 +204,7 @@ export const ImportExportPanel = () => {
       <Separator />
 
       <div className="flex flex-col gap-1.5">
-        <span className="text-[11px] font-medium text-[var(--text-muted)]">Export Diagram</span>
+        <SectionLabel>Export Diagram</SectionLabel>
         <Button
           variant="secondary"
           size="md"
@@ -223,7 +223,7 @@ export const ImportExportPanel = () => {
           onClick={() => void handlePngExport()}
         >
           <FileImage className="h-4 w-4 text-emerald-400" />
-          {exportingPng ? 'Rendering PNG...' : 'Export PNG (2x)'}
+          {exportingPng ? 'Rendering PNG...' : 'Export PNG (2×)'}
         </Button>
 
         <Button
@@ -240,9 +240,7 @@ export const ImportExportPanel = () => {
       <Separator />
 
       <div className="flex flex-col gap-2">
-        <span className="text-[11px] font-medium text-[var(--text-muted)]">
-          Import JSON (v1 or v2)
-        </span>
+        <SectionLabel>Import JSON (v1 or v2)</SectionLabel>
 
         <input
           ref={fileInputRef}

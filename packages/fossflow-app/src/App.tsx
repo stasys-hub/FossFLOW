@@ -1,5 +1,5 @@
 import { STARTER_TEMPLATES } from '@fossflow/core';
-import { Box, LayoutTemplate, X } from 'lucide-react';
+import { Box, Check, LayoutTemplate, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { IsometricCanvas } from '@/components/canvas/IsometricCanvas';
 import { CommandPalette } from '@/components/hud/CommandPalette';
@@ -25,10 +25,12 @@ export default function App() {
   const theme = useEditorStore((s) => s.settings.theme);
   const dirty = useEditorStore((s) => s.dirty);
   const lastError = useEditorStore((s) => s.lastError);
+  const lastSavedAt = useEditorStore((s) => s.lastSavedAt);
   const remoteNotice = useEditorStore((s) => s.remoteNotice);
   const diagramId = useEditorStore((s) => s.diagramId);
   const document = useEditorStore((s) => s.document);
   const activeViewId = useEditorStore((s) => s.activeViewId);
+  const tool = useEditorStore((s) => s.tool);
   const isPresenting = useEditorStore((s) => s.presentation.active);
   const initializeStorage = useEditorStore((s) => s.initializeStorage);
   const openDiagram = useEditorStore((s) => s.openDiagram);
@@ -38,6 +40,16 @@ export default function App() {
   const setTool = useEditorStore((s) => s.setTool);
 
   const [dismissedQuickStartKey, setDismissedQuickStartKey] = useState<string | null>(null);
+  const [showSavedToast, setShowSavedToast] = useState(false);
+
+  useEffect(() => {
+    if (lastSavedAt === null) {
+      return undefined;
+    }
+    setShowSavedToast(true);
+    const timer = setTimeout(() => setShowSavedToast(false), 1800);
+    return () => clearTimeout(timer);
+  }, [lastSavedAt]);
 
   useEffect(() => {
     void initializeStorage();
@@ -69,7 +81,8 @@ export default function App() {
     activeView.zones.length === 0 &&
     activeView.textBoxes.length === 0;
   const quickStartKey = `${diagramId}:${activeView?.id ?? activeViewId}`;
-  const showQuickStart = !isPresenting && isEmptyView && dismissedQuickStartKey !== quickStartKey;
+  const showQuickStart =
+    !isPresenting && isEmptyView && tool === 'select' && dismissedQuickStartKey !== quickStartKey;
 
   const handleQuickStartTemplate = (templateId: string) => {
     try {
@@ -193,6 +206,20 @@ export default function App() {
             >
               Dismiss
             </button>
+          </div>
+        )}
+
+        {showSavedToast && !lastError && !remoteNotice && (
+          <div
+            role="status"
+            aria-live="polite"
+            className={cn(
+              'pointer-events-none fixed top-3 left-1/2 z-50 flex -translate-x-1/2 items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-emerald-400',
+              FLOATING_SURFACE_CLASS
+            )}
+          >
+            <Check className="h-3.5 w-3.5" />
+            <span>Diagram saved</span>
           </div>
         )}
 

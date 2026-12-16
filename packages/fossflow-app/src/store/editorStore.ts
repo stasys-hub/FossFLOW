@@ -559,6 +559,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
     savedDiagrams: [],
     validationIssues: validateDiagram(initialDocument),
     lastError: null,
+    lastSavedAt: null,
     remoteNotice: null,
 
     executeCommand: (command: DiagramCommand) => {
@@ -1921,7 +1922,8 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
           set({
             savedDiagrams: toServerSummaries(metas),
             syncMode: 'server-connected',
-            lastError: null
+            lastError: null,
+            lastSavedAt: Date.now()
           });
         } catch (error) {
           const message =
@@ -2009,7 +2011,8 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
             dirty: false,
             savedDiagrams: toServerSummaries(metas),
             syncMode: 'server-connected',
-            lastError: null
+            lastError: null,
+            lastSavedAt: Date.now()
           });
           return;
         } catch (error) {
@@ -2036,7 +2039,8 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
         updatedAt: now,
         dirty: false,
         savedDiagrams: toLocalSummaries(localMap),
-        lastError: null
+        lastError: null,
+        lastSavedAt: Date.now()
       });
     },
 
@@ -2050,7 +2054,8 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
           set({
             savedDiagrams: summaries,
             syncMode: 'server-connected',
-            lastError: null
+            lastError: null,
+            lastSavedAt: Date.now()
           });
           if (id === state.diagramId) {
             disconnectLiveSync();

@@ -8,6 +8,7 @@
   --surface-elevated: #ffffff;
   --surface-subtle: #f1f2f6;
   --surface-hover: #e7e9f0;
+  --surface-icon-badge: #ffffff;
   --border-subtle: rgba(15, 23, 42, 0.09);
   --border-strong: rgba(15, 23, 42, 0.16);
   --text-primary: #0f172a;
@@ -25,11 +26,12 @@
   --surface-elevated: #232327;
   --surface-subtle: #28282d;
   --surface-hover: #303036;
+  --surface-icon-badge: rgba(241, 245, 249, 0.95);
   --border-subtle: rgba(255, 255, 255, 0.07);
   --border-strong: rgba(255, 255, 255, 0.14);
   --text-primary: #f4f4f6;
   --text-secondary: #a1a1aa;
-  --text-muted: #71717a;
+  --text-muted: #8e8e98;
   --accent: #a799ff;
   --accent-hover: #b8adff;
   --accent-soft: rgba(167, 153, 255, 0.16);

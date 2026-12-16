@@ -2,6 +2,7 @@ import {
   ArrowDownUp,
   Bell,
   Boxes,
+  Check,
   CheckCircle2,
   ChevronDown,
   Cloud,
@@ -13,6 +14,7 @@ import {
   type LucideIcon,
   PanelLeftClose,
   PanelLeftOpen,
+  Pencil,
   RefreshCw,
   Save,
   Search,
@@ -34,6 +36,7 @@ import {
   Popover,
   PopoverContent,
   PopoverTrigger,
+  SegmentedControl,
   Tooltip,
   TooltipProvider
 } from '@/components/ui/primitives';
@@ -108,6 +111,7 @@ export const WorkspacePanel = () => {
   const title = useEditorStore((s) => s.document.title);
   const revision = useEditorStore((s) => s.revision);
   const dirty = useEditorStore((s) => s.dirty);
+  const lastSavedAt = useEditorStore((s) => s.lastSavedAt);
   const syncMode = useEditorStore((s) => s.syncMode);
   const leftPanelTab = useEditorStore((s) => s.leftPanelTab);
   const validationOpen = useEditorStore((s) => s.validationOpen);
@@ -124,7 +128,17 @@ export const WorkspacePanel = () => {
 
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState(title);
+  const [recentlySaved, setRecentlySaved] = useState(false);
   const titleInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (lastSavedAt === null) {
+      return undefined;
+    }
+    setRecentlySaved(true);
+    const timer = setTimeout(() => setRecentlySaved(false), 1600);
+    return () => clearTimeout(timer);
+  }, [lastSavedAt]);
 
   useEffect(() => {
     if (!editingTitle) {
@@ -291,6 +305,9 @@ export const WorkspacePanel = () => {
                   <Save className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
                   <span className="flex-1">Save Diagram</span>
                   {dirty && <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />}
+                  <kbd className="rounded bg-[var(--surface-subtle)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-secondary)]">
+                    ⌘S
+                  </kbd>
                 </DropdownMenuItem>
 
                 <DropdownMenuSeparator />
@@ -358,11 +375,15 @@ export const WorkspacePanel = () => {
                 onClick={() => setEditingTitle(true)}
                 title="Click to rename diagram"
                 className={cn(
-                  'min-w-0 flex-1 truncate rounded-lg px-1.5 py-1 text-left text-xs font-semibold',
+                  'group flex min-w-0 flex-1 items-center gap-1 rounded-lg px-1.5 py-1 text-left text-xs font-semibold',
                   'text-[var(--text-primary)] transition-colors hover:bg-[var(--surface-subtle)] cursor-text'
                 )}
               >
-                {title}
+                <span className="truncate">{title}</span>
+                <Pencil
+                  aria-hidden="true"
+                  className="h-3 w-3 shrink-0 text-[var(--text-muted)] opacity-0 transition-opacity group-hover:opacity-100"
+                />
               </button>
             )}
           </div>
@@ -419,35 +440,20 @@ export const WorkspacePanel = () => {
           <>
             {/* Segmented canvas-companion tab bar */}
             <div className="px-2.5 pb-2.5">
-              <div
-                role="tablist"
-                aria-label="Workspace panels"
-                className="grid grid-cols-3 gap-1 rounded-xl bg-[var(--surface-subtle)] p-1"
-              >
-                {WORKSPACE_TABS.map((tab) => {
+              <SegmentedControl
+                variant="tablist"
+                ariaLabel="Workspace panels"
+                value={leftPanelTab}
+                onValueChange={setLeftPanelTab}
+                options={WORKSPACE_TABS.map((tab) => {
                   const Icon = tab.icon;
-                  const active = leftPanelTab === tab.id;
-                  return (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={active}
-                      onClick={() => setLeftPanelTab(tab.id)}
-                      className={cn(
-                        'flex h-7 items-center justify-center gap-1.5 rounded-lg text-[11px] font-medium transition-colors cursor-pointer select-none',
-                        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]',
-                        active
-                          ? 'bg-[var(--surface-elevated)] text-[var(--text-primary)] shadow-sm'
-                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                      )}
-                    >
-                      <Icon className="h-3.5 w-3.5 shrink-0" />
-                      <span>{tab.label}</span>
-                    </button>
-                  );
+                  return {
+                    value: tab.id,
+                    label: tab.label,
+                    icon: <Icon className="h-3.5 w-3.5 shrink-0" />
+                  };
                 })}
-              </div>
+              />
             </div>
 
             {/* Active canvas-companion body */}
@@ -518,7 +524,7 @@ export const WorkspacePanel = () => {
                   </button>
                 </Tooltip>
 
-                <Tooltip label="Save diagram" side="top">
+                <Tooltip label={recentlySaved ? 'Saved' : 'Save diagram'} shortcut="⌘S" side="top">
                   <button
                     type="button"
                     onClick={() => void saveCurrentDiagram()}
@@ -526,12 +532,18 @@ export const WorkspacePanel = () => {
                     className={cn(
                       'relative flex h-7 w-7 items-center justify-center rounded-lg transition-colors cursor-pointer',
                       'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]',
-                      dirty
-                        ? 'text-[var(--accent)] hover:bg-[var(--accent-soft)]'
-                        : 'text-[var(--text-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--text-primary)]'
+                      recentlySaved
+                        ? 'bg-emerald-500/15 text-emerald-400'
+                        : dirty
+                          ? 'text-[var(--accent)] hover:bg-[var(--accent-soft)]'
+                          : 'text-[var(--text-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--text-primary)]'
                     )}
                   >
-                    <Save className="h-3.5 w-3.5" />
+                    {recentlySaved ? (
+                      <Check className="h-3.5 w-3.5" />
+                    ) : (
+                      <Save className="h-3.5 w-3.5" />
+                    )}
                   </button>
                 </Tooltip>
               </div>

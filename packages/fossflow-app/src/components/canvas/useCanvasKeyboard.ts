@@ -122,6 +122,11 @@ export function useCanvasKeyboard(options: UseCanvasKeyboardOptions = {}): UseCa
 
       // Primary-modifier shortcuts (Ctrl/Cmd + ...)
       if (hasPrimaryMod && !event.altKey) {
+        if (lowerKey === 's') {
+          event.preventDefault();
+          void store.saveCurrentDiagram().catch(() => undefined);
+          return;
+        }
         if (lowerKey === 'k') {
           event.preventDefault();
           store.setCommandPaletteOpen(!store.commandPaletteOpen);
@@ -192,6 +197,10 @@ export function useCanvasKeyboard(options: UseCanvasKeyboardOptions = {}): UseCa
         }
         if (store.validationOpen) {
           store.setValidationOpen(false);
+          return;
+        }
+        if (store.tool !== 'select') {
+          store.setTool('select');
           return;
         }
         store.clearSelection();

@@ -2,7 +2,7 @@ import { STARTER_TEMPLATES } from '@fossflow/core';
 import { FolderPlus, LayoutTemplate, Save, Trash2 } from 'lucide-react';
 import type React from 'react';
 import { useState } from 'react';
-import { Badge, Button, Input, Separator } from '@/components/ui/primitives';
+import { Badge, Button, Input, SectionLabel, Separator } from '@/components/ui/primitives';
 import { cn } from '@/lib/cn';
 import { useEditorStore } from '@/store/editorStore';
 
@@ -98,9 +98,11 @@ export const DiagramsPanel = ({ onComplete }: DiagramsPanelProps = {}) => {
 
       <Separator />
 
-      <div className="flex items-center justify-between text-[11px] font-medium text-[var(--text-muted)]">
-        <span>Saved Diagrams</span>
-        <span>{savedDiagrams.length}</span>
+      <div className="flex items-center justify-between">
+        <SectionLabel>Saved Diagrams</SectionLabel>
+        <span className="text-[11px] font-medium text-[var(--text-muted)]">
+          {savedDiagrams.length}
+        </span>
       </div>
 
       {savedDiagrams.length === 0 ? (
@@ -166,12 +168,14 @@ export const DiagramsPanel = ({ onComplete }: DiagramsPanelProps = {}) => {
 
       <Separator />
 
-      <div className="flex items-center justify-between text-[11px] font-medium text-[var(--text-muted)]">
-        <span className="inline-flex items-center gap-1.5">
+      <div className="flex items-center justify-between">
+        <SectionLabel className="inline-flex items-center gap-1.5">
           <LayoutTemplate className="h-3.5 w-3.5 text-[var(--accent)]" />
           Starter Templates
+        </SectionLabel>
+        <span className="text-[11px] font-medium text-[var(--text-muted)]">
+          {STARTER_TEMPLATES.length}
         </span>
-        <span>{STARTER_TEMPLATES.length}</span>
       </div>
 
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">

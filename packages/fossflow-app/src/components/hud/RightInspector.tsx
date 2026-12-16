@@ -24,7 +24,8 @@ import {
   Button,
   FLOATING_SURFACE_CLASS,
   Input,
-  Separator
+  Separator,
+  Switch
 } from '@/components/ui/primitives';
 import { cn } from '@/lib/cn';
 import { getAllCatalogIcons } from '@/services/iconPacks';
@@ -972,27 +973,12 @@ const ConnectorInspector = ({ viewId, connector, colors }: ConnectorInspectorPro
             Show flowing dashes along data direction
           </span>
         </div>
-        <button
-          type="button"
-          role="switch"
-          aria-label="Animated flow"
-          aria-checked={connector.animated === true}
+        <Switch
+          checked={connector.animated === true}
+          onCheckedChange={(animated) => commitConnector({ animated })}
+          ariaLabel="Animated flow"
           disabled={!canEditEndpoints}
-          onClick={() => commitConnector({ animated: !connector.animated })}
-          className={cn(
-            'relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer',
-            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]',
-            'disabled:cursor-not-allowed disabled:opacity-50',
-            connector.animated === true ? 'bg-[var(--accent)]' : 'bg-[var(--border-strong)]'
-          )}
-        >
-          <span
-            className={cn(
-              'inline-block h-3.5 w-3.5 rounded-full bg-white shadow transition-transform',
-              connector.animated === true ? 'translate-x-4.5' : 'translate-x-1'
-            )}
-          />
-        </button>
+        />
       </div>
 
       <div className="flex flex-col gap-1.5">
