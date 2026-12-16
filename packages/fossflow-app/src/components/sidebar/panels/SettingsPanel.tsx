@@ -1,7 +1,13 @@
 import { FileText, Grid3x3, Hand, Layers, Moon, MousePointer2, Sun } from 'lucide-react';
-import { Separator } from '@/components/ui/primitives';
+import { SectionLabel, SegmentedControl, Separator, Switch } from '@/components/ui/primitives';
 import { cn } from '@/lib/cn';
 import { useEditorStore } from '@/store/editorStore';
+import type { ThemeMode } from '@/types/editor';
+
+const THEME_OPTIONS = [
+  { value: 'dark' as ThemeMode, label: 'Dark', icon: <Moon className="h-3.5 w-3.5" /> },
+  { value: 'light' as ThemeMode, label: 'Light', icon: <Sun className="h-3.5 w-3.5" /> }
+] as const;
 
 /**
  * Workspace appearance and canvas interaction preferences panel.
@@ -14,37 +20,13 @@ export const SettingsPanel = () => {
     <div className="flex flex-col gap-4">
       {/* Theme selector */}
       <div className="flex flex-col gap-1.5">
-        <span className="text-[11px] font-medium text-[var(--text-muted)]">Theme</span>
-        <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-[var(--surface-subtle)] p-1">
-          <button
-            type="button"
-            onClick={() => updateSettings({ theme: 'dark' })}
-            aria-pressed={settings.theme === 'dark'}
-            className={cn(
-              'flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-medium transition-colors cursor-pointer',
-              settings.theme === 'dark'
-                ? 'bg-[var(--surface-elevated)] text-[var(--text-primary)] shadow-sm'
-                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-            )}
-          >
-            <Moon className="h-3.5 w-3.5" />
-            Dark
-          </button>
-          <button
-            type="button"
-            onClick={() => updateSettings({ theme: 'light' })}
-            aria-pressed={settings.theme === 'light'}
-            className={cn(
-              'flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-medium transition-colors cursor-pointer',
-              settings.theme === 'light'
-                ? 'bg-[var(--surface-elevated)] text-[var(--text-primary)] shadow-sm'
-                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-            )}
-          >
-            <Sun className="h-3.5 w-3.5" />
-            Light
-          </button>
-        </div>
+        <SectionLabel>Theme</SectionLabel>
+        <SegmentedControl
+          ariaLabel="Theme"
+          options={THEME_OPTIONS}
+          value={settings.theme}
+          onValueChange={(theme) => updateSettings({ theme })}
+        />
       </div>
 
       <Separator />
@@ -58,24 +40,11 @@ export const SettingsPanel = () => {
             <p className="text-[11px] text-[var(--text-muted)]">Render tile snap guidelines</p>
           </div>
         </div>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={settings.showGrid}
-          aria-label="Show Isometric Grid"
-          onClick={() => updateSettings({ showGrid: !settings.showGrid })}
-          className={cn(
-            'relative h-5 w-9 shrink-0 rounded-full transition-colors cursor-pointer',
-            settings.showGrid ? 'bg-[var(--accent)]' : 'bg-[var(--surface-hover)]'
-          )}
-        >
-          <span
-            className={cn(
-              'block h-4 w-4 translate-y-0.5 rounded-full bg-white shadow transition-transform',
-              settings.showGrid ? 'translate-x-4.5' : 'translate-x-0.5'
-            )}
-          />
-        </button>
+        <Switch
+          checked={settings.showGrid}
+          onCheckedChange={(showGrid) => updateSettings({ showGrid })}
+          ariaLabel="Show Isometric Grid"
+        />
       </div>
 
       {/* Optional 2.5D isometric projection for flat 2D icons */}
@@ -91,24 +60,11 @@ export const SettingsPanel = () => {
             </p>
           </div>
         </div>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={settings.projectFlatIcons}
-          aria-label="2.5D Project Flat Icons"
-          onClick={() => updateSettings({ projectFlatIcons: !settings.projectFlatIcons })}
-          className={cn(
-            'relative h-5 w-9 shrink-0 rounded-full transition-colors cursor-pointer',
-            settings.projectFlatIcons ? 'bg-[var(--accent)]' : 'bg-[var(--surface-hover)]'
-          )}
-        >
-          <span
-            className={cn(
-              'block h-4 w-4 translate-y-0.5 rounded-full bg-white shadow transition-transform',
-              settings.projectFlatIcons ? 'translate-x-4.5' : 'translate-x-0.5'
-            )}
-          />
-        </button>
+        <Switch
+          checked={settings.projectFlatIcons}
+          onCheckedChange={(projectFlatIcons) => updateSettings({ projectFlatIcons })}
+          ariaLabel="2.5D Project Flat Icons"
+        />
       </div>
 
       {/* Optional node description display beneath title pills */}
@@ -122,31 +78,18 @@ export const SettingsPanel = () => {
             </p>
           </div>
         </div>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={settings.showNodeDescriptions}
-          aria-label="Show Node Descriptions"
-          onClick={() => updateSettings({ showNodeDescriptions: !settings.showNodeDescriptions })}
-          className={cn(
-            'relative h-5 w-9 shrink-0 rounded-full transition-colors cursor-pointer',
-            settings.showNodeDescriptions ? 'bg-[var(--accent)]' : 'bg-[var(--surface-hover)]'
-          )}
-        >
-          <span
-            className={cn(
-              'block h-4 w-4 translate-y-0.5 rounded-full bg-white shadow transition-transform',
-              settings.showNodeDescriptions ? 'translate-x-4.5' : 'translate-x-0.5'
-            )}
-          />
-        </button>
+        <Switch
+          checked={settings.showNodeDescriptions}
+          onCheckedChange={(showNodeDescriptions) => updateSettings({ showNodeDescriptions })}
+          ariaLabel="Show Node Descriptions"
+        />
       </div>
 
       <Separator />
 
       {/* Empty canvas drag behavior */}
       <div className="flex flex-col gap-1.5">
-        <span className="text-[11px] font-medium text-[var(--text-muted)]">Empty Canvas Drag</span>
+        <SectionLabel>Empty Canvas Drag</SectionLabel>
         <button
           type="button"
           onClick={() => updateSettings({ emptyDragBehavior: 'marquee' })}

@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { FLOATING_SURFACE_CLASS, Tooltip, TooltipProvider } from '@/components/ui/primitives';
 import { cn } from '@/lib/cn';
+import { getAllCatalogIcons } from '@/services/iconPacks';
 import { useEditorStore } from '@/store/editorStore';
 import type { EditorTool } from '@/types/editor';
 
@@ -30,19 +31,60 @@ const TOOL_ITEMS: readonly ToolItem[] = [
   { id: 'text', label: 'Text', shortcut: 'T', icon: Type }
 ];
 
+const resolveToolModeHint = (tool: EditorTool, activeIconName: string): string | null => {
+  switch (tool) {
+    case 'node':
+      return `Click a tile to place ${activeIconName}`;
+    case 'zone':
+      return 'Drag across tiles to draw a zone';
+    case 'connector':
+      return 'Click source node, then target node';
+    case 'text':
+      return 'Click a tile to place a text box';
+    default:
+      return null;
+  }
+};
+
 /**
- * Floating bottom-center tool dock with canvas mode tools and undo/redo history actions.
+ * Floating bottom-center tool dock with canvas mode tools, contextual active-tool mode hint,
+ * and undo/redo history actions.
  */
 export const FloatingToolDock = () => {
   const tool = useEditorStore((s) => s.tool);
+  const activeIconId = useEditorStore((s) => s.activeIconId);
+  const customIcons = useEditorStore((s) => s.document.customIcons);
+  const selectedNodeCount = useEditorStore((s) => s.selection.nodeIds.length);
   const pastCount = useEditorStore((s) => s.past.length);
   const futureCount = useEditorStore((s) => s.future.length);
   const setTool = useEditorStore((s) => s.setTool);
   const undo = useEditorStore((s) => s.undo);
   const redo = useEditorStore((s) => s.redo);
 
+  const activeIconName =
+    tool === 'node'
+      ? (getAllCatalogIcons(customIcons).find((icon) => icon.id === activeIconId)?.name ?? 'Node')
+      : 'Node';
+  const modeHint = selectedNodeCount < 2 ? resolveToolModeHint(tool, activeIconName) : null;
+
   return (
     <TooltipProvider>
+      {modeHint && (
+        <div
+          role="status"
+          aria-live="polite"
+          className={cn(
+            'pointer-events-none fixed bottom-[64px] left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 px-3 py-1 text-[11px] font-medium text-[var(--text-secondary)]',
+            FLOATING_SURFACE_CLASS
+          )}
+        >
+          <span>{modeHint}</span>
+          <kbd className="rounded bg-[var(--surface-subtle)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-muted)]">
+            Esc
+          </kbd>
+        </div>
+      )}
+
       <div
         role="toolbar"
         aria-label="Canvas tools"

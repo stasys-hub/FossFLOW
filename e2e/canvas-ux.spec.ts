@@ -80,7 +80,7 @@ test.describe('FossFLOW canvas UX regressions', () => {
 
     const tabs = tablist.getByRole('tab');
     await expect(tabs).toHaveCount(1);
-    await expect(tablist.getByRole('button', { name: /^Delete view / })).toBeDisabled();
+    await expect(tablist.getByRole('button', { name: /^Delete view / })).toHaveCount(0);
 
     await page.getByRole('button', { name: 'Add view' }).click();
     await expect(tabs).toHaveCount(2);
@@ -96,7 +96,7 @@ test.describe('FossFLOW canvas UX regressions', () => {
 
     await expect(tabs).toHaveCount(1);
     await expect(tabs.first()).toHaveAttribute('aria-selected', 'true');
-    await expect(tablist.getByRole('button', { name: /^Delete view / })).toBeDisabled();
+    await expect(tablist.getByRole('button', { name: /^Delete view / })).toHaveCount(0);
 
     expect(pageErrors).toEqual([]);
     expect(consoleErrors).toEqual([]);

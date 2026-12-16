@@ -145,6 +145,8 @@ export interface EditorStoreState {
   savedDiagrams: LocalDiagramSummary[];
   validationIssues: ValidationIssue[];
   lastError: string | null;
+  /** Epoch timestamp (ms) of the most recent explicit save, used for subtle save confirmation feedback. */
+  lastSavedAt: number | null;
   remoteNotice: RemoteDiagramNotice | null;
 
   // Document command & history actions

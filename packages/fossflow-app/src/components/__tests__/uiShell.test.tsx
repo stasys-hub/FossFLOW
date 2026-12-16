@@ -219,6 +219,7 @@ describe('Wave 3 UI Shell', () => {
       fireEvent.click(nodeBtn);
       expect(setTool).toHaveBeenCalledWith('node');
       expect(nodeBtn).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByText(/Click a tile to place Server/i)).toBeInTheDocument();
 
       act(() => {
         useEditorStore.setState({
@@ -572,11 +573,8 @@ describe('Wave 3 UI Shell', () => {
       const mainTab = screen.getByRole('tab', { name: 'Main' });
       expect(mainTab).toHaveAttribute('aria-selected', 'true');
 
-      // Delete disabled when only one view exists
-      const singleDeleteBtn = screen.getByRole('button', { name: 'Delete view Main' });
-      expect(singleDeleteBtn).toBeDisabled();
-      fireEvent.click(singleDeleteBtn);
-      expect(deleteView).not.toHaveBeenCalled();
+      // Delete button stays hidden when only one view exists
+      expect(screen.queryByRole('button', { name: 'Delete view Main' })).not.toBeInTheDocument();
 
       // Add view button
       fireEvent.click(screen.getByRole('button', { name: 'Add view' }));

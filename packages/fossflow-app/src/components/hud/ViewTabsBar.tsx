@@ -172,27 +172,22 @@ export const ViewTabsBar = () => {
                         </button>
                       </Tooltip>
 
-                      <Tooltip
-                        label={canDelete ? 'Delete view' : 'Cannot delete the only view'}
-                        side="bottom"
-                      >
-                        <span className="inline-flex">
+                      {canDelete && (
+                        <Tooltip label="Delete view" side="bottom">
                           <button
                             type="button"
-                            disabled={!canDelete}
                             onClick={() => deleteView(view.id)}
                             aria-label={`Delete view ${view.name}`}
                             className={cn(
                               'flex h-5 w-5 items-center justify-center rounded-md text-[var(--text-muted)]',
                               'transition-colors hover:bg-rose-500/15 hover:text-rose-400',
-                              'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]',
-                              'disabled:pointer-events-none disabled:opacity-35 cursor-pointer'
+                              'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] cursor-pointer'
                             )}
                           >
                             <Trash2 className="h-3 w-3" />
                           </button>
-                        </span>
-                      </Tooltip>
+                        </Tooltip>
+                      )}
                     </div>
                   )}
                 </div>

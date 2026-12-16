@@ -31,7 +31,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
         ref={ref}
         type={type}
         className={cn(
-          'inline-flex items-center justify-center gap-1.5 rounded-lg font-medium transition-colors',
+          'inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg font-medium transition-colors',
           'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]',
           'disabled:pointer-events-none disabled:opacity-45 cursor-pointer select-none',
           variant === 'default' &&
@@ -285,6 +285,180 @@ export const PopoverContent = forwardRef<HTMLDivElement, PopoverContentProps>(
   )
 );
 PopoverContent.displayName = 'PopoverContent';
+
+export interface SwitchProps {
+  checked: boolean;
+  onCheckedChange: (checked: boolean) => void;
+  ariaLabel: string;
+  disabled?: boolean;
+  className?: string;
+}
+
+/**
+ * Accessible toggle switch primitive shared across settings and inspector panels.
+ */
+export const Switch = ({
+  checked,
+  onCheckedChange,
+  ariaLabel,
+  disabled = false,
+  className
+}: SwitchProps) => (
+  <button
+    type="button"
+    role="switch"
+    aria-checked={checked}
+    aria-label={ariaLabel}
+    disabled={disabled}
+    onClick={() => onCheckedChange(!checked)}
+    className={cn(
+      'relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer',
+      'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]',
+      'disabled:pointer-events-none disabled:opacity-45',
+      checked ? 'bg-[var(--accent)]' : 'bg-[var(--surface-hover)]',
+      className
+    )}
+  >
+    <span
+      aria-hidden="true"
+      className={cn(
+        'block h-4 w-4 rounded-full bg-white shadow transition-transform',
+        checked ? 'translate-x-4.5' : 'translate-x-0.5'
+      )}
+    />
+  </button>
+);
+
+export interface SegmentedControlOption<T extends string> {
+  value: T;
+  label: string;
+  icon?: React.ReactNode;
+}
+
+export interface SegmentedControlProps<T extends string> {
+  options: readonly SegmentedControlOption<T>[];
+  value: T;
+  onValueChange: (value: T) => void;
+  ariaLabel: string;
+  /** Use `'tablist'` for panel/view switchers and `'group'` for toggle choices. */
+  variant?: 'tablist' | 'group';
+  size?: 'sm' | 'md';
+  className?: string;
+}
+
+/**
+ * Shared segmented pill control styled with FossFLOW surface tokens.
+ */
+export function SegmentedControl<T extends string>({
+  options,
+  value,
+  onValueChange,
+  ariaLabel,
+  variant = 'group',
+  size = 'md',
+  className
+}: SegmentedControlProps<T>) {
+  const activeIndex = Math.max(
+    0,
+    options.findIndex((option) => option.value === value)
+  );
+  const count = Math.max(1, options.length);
+  const gridStyle = { gridTemplateColumns: `repeat(${count}, minmax(0, 1fr))` };
+  const indicatorStyle: React.CSSProperties = {
+    width: `calc((100% - 8px - ${(count - 1) * 4}px) / ${count})`,
+    transform: `translateX(calc(${activeIndex} * (100% + 4px)))`
+  };
+  const containerClass = cn(
+    'relative grid gap-1 rounded-xl bg-[var(--surface-subtle)] p-1',
+    className
+  );
+  const itemClass = (active: boolean) =>
+    cn(
+      'relative z-10 flex items-center justify-center gap-1.5 rounded-lg font-medium transition-colors cursor-pointer select-none',
+      'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]',
+      size === 'sm' ? 'h-6 px-2 text-[10px]' : 'h-7 px-2 text-[11px]',
+      active
+        ? 'text-[var(--text-primary)]'
+        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+    );
+
+  const slidingIndicator = (
+    <span
+      aria-hidden="true"
+      style={indicatorStyle}
+      className="fossflow-tab-indicator pointer-events-none absolute top-1 bottom-1 left-1 rounded-lg bg-[var(--surface-elevated)] shadow-sm"
+    />
+  );
+
+  if (variant === 'tablist') {
+    return (
+      <div role="tablist" aria-label={ariaLabel} style={gridStyle} className={containerClass}>
+        {slidingIndicator}
+        {options.map((option) => {
+          const active = option.value === value;
+          return (
+            <button
+              key={option.value}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => onValueChange(option.value)}
+              className={itemClass(active)}
+            >
+              {option.icon}
+              <span className="truncate">{option.label}</span>
+            </button>
+          );
+        })}
+      </div>
+    );
+  }
+
+  return (
+    <fieldset
+      aria-label={ariaLabel}
+      style={gridStyle}
+      className={cn('m-0 border-0', containerClass)}
+    >
+      {slidingIndicator}
+      {options.map((option) => {
+        const active = option.value === value;
+        return (
+          <button
+            key={option.value}
+            type="button"
+            aria-pressed={active}
+            onClick={() => onValueChange(option.value)}
+            className={itemClass(active)}
+          >
+            {option.icon}
+            <span className="truncate">{option.label}</span>
+          </button>
+        );
+      })}
+    </fieldset>
+  );
+}
+
+/**
+ * Consistent uppercase eyebrow label for panel and modal subsections.
+ */
+export const SectionLabel = ({
+  children,
+  className
+}: {
+  children: React.ReactNode;
+  className?: string;
+}) => (
+  <span
+    className={cn(
+      'text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]',
+      className
+    )}
+  >
+    {children}
+  </span>
+);
 
 export const Separator = ({ className }: { className?: string }) => (
   <div className={cn('h-px w-full bg-[var(--border-subtle)]', className)} />

@@ -58,6 +58,7 @@ interface TemplateConnectorSpec {
   style?: ConnectorStyle;
   direction?: ConnectorDirection;
   color?: string;
+  animated?: boolean;
   waypoints?: Coords[];
 }
 
@@ -253,7 +254,8 @@ const TEMPLATE_BLUEPRINTS: readonly TemplateBlueprint[] = [
         sourceItemId: 'order-service',
         targetItemId: 'kafka',
         description: 'OrderCreated',
-        style: 'DASHED'
+        style: 'DASHED',
+        animated: true
       },
       {
         id: 'conn-billing-kafka',
@@ -435,7 +437,8 @@ const TEMPLATE_BLUEPRINTS: readonly TemplateBlueprint[] = [
         id: 'conn-ingress-api',
         sourceItemId: 'ingress-gw',
         targetItemId: 'api-pod',
-        description: 'HTTP /api'
+        description: 'HTTP /api',
+        animated: true
       },
       {
         id: 'conn-apiserver-etcd',
@@ -614,7 +617,8 @@ const TEMPLATE_BLUEPRINTS: readonly TemplateBlueprint[] = [
         id: 'conn-ingest-stream',
         sourceItemId: 'ingest-gw',
         targetItemId: 'stream-bus',
-        description: 'Publish Batch'
+        description: 'Publish Batch',
+        animated: true
       },
       {
         id: 'conn-stream-enrich',
@@ -776,7 +780,8 @@ const TEMPLATE_BLUEPRINTS: readonly TemplateBlueprint[] = [
         id: 'conn-chat-gw',
         sourceItemId: 'chat-ui',
         targetItemId: 'ai-gateway',
-        description: 'SSE / WebSocket'
+        description: 'SSE / WebSocket',
+        animated: true
       },
       {
         id: 'conn-gw-auth',
@@ -921,6 +926,7 @@ export const createDiagramFromTemplate = (
         ...(conn.style !== undefined ? { style: conn.style } : {}),
         ...(conn.direction !== undefined ? { direction: conn.direction } : {}),
         ...(conn.color !== undefined ? { color: conn.color } : {}),
+        ...(conn.animated !== undefined ? { animated: conn.animated } : {}),
         ...(conn.waypoints !== undefined ? { waypoints: conn.waypoints } : {})
       })
     )

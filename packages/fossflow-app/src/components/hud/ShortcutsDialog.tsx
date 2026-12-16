@@ -51,10 +51,11 @@ const RIGHT_COLUMN: readonly ShortcutGroup[] = [
       { keys: 'Delete / Backspace', description: 'Delete selection' },
       { keys: 'Arrow Keys', description: 'Nudge selection by 1 tile' },
       { keys: 'Ctrl / Alt + Drag Zone', description: 'Move zone without inner nodes' },
+      { keys: '⌘S', description: 'Save diagram' },
       { keys: '⌘K', description: 'Open Command Palette' },
       { keys: '⌘\\', description: 'Toggle workspace panel' },
       { keys: '⇧P', description: 'Start presentation mode' },
-      { keys: 'Escape', description: 'Cancel drag / draft / deselect' }
+      { keys: 'Escape', description: 'Cancel drag / exit tool / deselect' }
     ]
   }
 ];

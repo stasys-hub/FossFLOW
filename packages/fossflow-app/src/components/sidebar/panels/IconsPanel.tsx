@@ -13,7 +13,15 @@ import {
 } from 'lucide-react';
 import type React from 'react';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { Badge, Button, Input, Separator } from '@/components/ui/primitives';
+import {
+  Badge,
+  Button,
+  Input,
+  SectionLabel,
+  Separator,
+  Tooltip,
+  TooltipProvider
+} from '@/components/ui/primitives';
 import { cn } from '@/lib/cn';
 import {
   getAllIconPacks,
@@ -62,6 +70,19 @@ const formatDisplayName = (slug: string): string => {
     .filter((part) => part.length > 0)
     .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
     .join(' ');
+};
+
+const formatPackPillLabel = (pack: RegisteredIconPack): string => {
+  switch (pack.id) {
+    case 'open-tech-logos':
+      return 'Open Tech';
+    case 'cloud-native-isometric':
+      return 'Cloud Native';
+    case 'simple-icons-infra':
+      return 'Simple Icons';
+    default:
+      return pack.name;
+  }
 };
 
 interface LibraryTabProps {
@@ -115,7 +136,7 @@ const LibraryTab = ({ packs }: LibraryTabProps) => {
       { id: 'core', label: 'Core' }
     ];
     for (const pack of optionalPacks) {
-      pills.push({ id: pack.id, label: pack.name });
+      pills.push({ id: pack.id, label: formatPackPillLabel(pack) });
     }
     pills.push({ id: 'custom', label: 'Custom' });
     return pills;
@@ -172,98 +193,128 @@ const LibraryTab = ({ packs }: LibraryTabProps) => {
     }
   };
 
+  const hasFileDrag = (event: React.DragEvent): boolean =>
+    Array.from(event.dataTransfer.types).includes('Files');
+
+  const handleDragOver = (event: React.DragEvent<HTMLDivElement>) => {
+    if (!hasFileDrag(event)) return;
+    event.preventDefault();
+    setIsDragging(true);
+  };
+
+  const handleDragLeave = (event: React.DragEvent<HTMLDivElement>) => {
+    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+      setIsDragging(false);
+    }
+  };
+
   const handleDrop = (event: React.DragEvent<HTMLDivElement>) => {
+    if (!hasFileDrag(event)) return;
     event.preventDefault();
     setIsDragging(false);
     void handleFiles(event.dataTransfer.files);
   };
 
   return (
-    <div className="flex flex-col gap-3">
-      <div className="relative">
-        <Search className="pointer-events-none absolute left-2.5 top-2 h-4 w-4 text-[var(--text-muted)]" />
-        <Input
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="Search icons..."
-          aria-label="Search icons"
-          className="pl-8"
-        />
-      </div>
-
-      {/* Pack & custom filter pills */}
-      <fieldset className="m-0 flex flex-wrap gap-1 border-0 p-0" aria-label="Filter icons by pack">
-        {filterPills.map((pill) => {
-          const active = activeFilter === pill.id;
-          return (
-            <button
-              key={pill.id}
-              type="button"
-              onClick={() => setSelectedPackFilter(pill.id)}
-              className={cn(
-                'max-w-full truncate rounded-lg px-2 py-1 text-[11px] font-medium transition-colors cursor-pointer',
-                active
-                  ? 'bg-[var(--accent)] text-[var(--accent-foreground)]'
-                  : 'bg-[var(--surface-subtle)] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]'
-              )}
-            >
-              {pill.label}
-            </button>
-          );
-        })}
-      </fieldset>
-
-      {/* Custom PNG/SVG dropzone */}
-      <section
-        aria-label="Custom icon upload"
-        onDragOver={(event) => {
-          event.preventDefault();
-          setIsDragging(true);
+    <section
+      aria-label="Icon library"
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
+      className="relative flex flex-col gap-2.5"
+    >
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".png,.svg,image/png,image/svg+xml"
+        aria-label="Custom icon file input"
+        className="hidden"
+        onChange={(event) => {
+          void handleFiles(event.target.files);
+          event.target.value = '';
         }}
-        onDragLeave={() => setIsDragging(false)}
-        onDrop={handleDrop}
-        className={cn(
-          'flex flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed p-2.5 text-center transition-colors',
-          isDragging
-            ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
-            : 'border-[var(--border-strong)] bg-[var(--surface-subtle)]'
-        )}
-      >
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept=".png,.svg,image/png,image/svg+xml"
-          className="hidden"
-          onChange={(event) => {
-            void handleFiles(event.target.files);
-            event.target.value = '';
-          }}
-        />
-        <Upload className="h-4 w-4 text-[var(--text-secondary)]" />
-        <p className="text-[11px] text-[var(--text-secondary)]">
-          Drop PNG or SVG icon, or{' '}
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            className="font-medium text-[var(--accent)] underline-offset-2 hover:underline cursor-pointer"
-          >
-            browse
-          </button>
-        </p>
+      />
+
+      {/* Sticky search, inline upload trigger, and single-row pack filters */}
+      <div className="sticky top-0 z-10 -mx-3 -mt-2.5 flex flex-col gap-2 bg-[var(--surface-rail)]/95 px-3 pb-2 pt-2.5 backdrop-blur-md">
+        <div className="flex items-center gap-1.5">
+          <div className="relative min-w-0 flex-1">
+            <Search className="pointer-events-none absolute left-2.5 top-2 h-4 w-4 text-[var(--text-muted)]" />
+            <Input
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Search icons..."
+              aria-label="Search icons"
+              className="pl-8"
+            />
+          </div>
+          <Tooltip label="Upload PNG or SVG icon" side="top">
+            <Button
+              variant="secondary"
+              size="icon"
+              aria-label="Upload PNG or SVG icon"
+              onClick={() => fileInputRef.current?.click()}
+              className="shrink-0"
+            >
+              <Upload className="h-3.5 w-3.5" />
+            </Button>
+          </Tooltip>
+        </div>
+
+        <fieldset
+          className="m-0 flex flex-nowrap gap-1 overflow-x-auto border-0 p-0 pb-0.5"
+          aria-label="Filter icons by pack"
+        >
+          {filterPills.map((pill) => {
+            const active = activeFilter === pill.id;
+            return (
+              <button
+                key={pill.id}
+                type="button"
+                onClick={() => setSelectedPackFilter(pill.id)}
+                className={cn(
+                  'shrink-0 rounded-lg px-2 py-1 text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap',
+                  active
+                    ? 'bg-[var(--accent)] text-[var(--accent-foreground)]'
+                    : 'bg-[var(--surface-subtle)] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]'
+                )}
+              >
+                {pill.label}
+              </button>
+            );
+          })}
+        </fieldset>
+
         {uploadStatus && (
           <p
+            role="status"
             className={cn(
-              'text-[11px]',
-              uploadStatus.type === 'error' ? 'text-rose-400' : 'text-emerald-400'
+              'rounded-lg px-2 py-1 text-[11px]',
+              uploadStatus.type === 'error'
+                ? 'bg-rose-500/15 text-rose-400'
+                : 'bg-emerald-500/15 text-emerald-400'
             )}
           >
             {uploadStatus.message}
           </p>
         )}
-      </section>
+      </div>
+
+      {/* Full-panel drag-over overlay for PNG/SVG uploads */}
+      {isDragging && (
+        <div
+          role="status"
+          className="pointer-events-none sticky top-14 z-20 flex flex-col items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-[var(--accent)] bg-[var(--surface-rail)]/95 p-5 text-center shadow-lg backdrop-blur-md"
+        >
+          <Upload className="h-5 w-5 text-[var(--accent)]" />
+          <p className="text-xs font-semibold text-[var(--text-primary)]">
+            Drop PNG or SVG icon to import
+          </p>
+        </div>
+      )}
 
       {/* Icon grid */}
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-3 gap-1.5">
         {filteredIcons.map((icon) => {
           const isSelected = activeIconId === icon.id;
           const isRemovable = removableCustomIds.has(icon.id);
@@ -286,7 +337,7 @@ const LibraryTab = ({ packs }: LibraryTabProps) => {
                 aria-pressed={isSelected && tool === 'node'}
                 title={icon.name}
                 className={cn(
-                  'flex w-full flex-col items-center gap-1.5 rounded-xl border p-2 text-center transition-colors cursor-grab active:cursor-grabbing',
+                  'flex h-full w-full flex-col items-center justify-start gap-1.5 rounded-xl border px-1.5 py-2 text-center transition-colors cursor-grab active:cursor-grabbing',
                   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]',
                   isSelected
                     ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)]'
@@ -296,8 +347,10 @@ const LibraryTab = ({ packs }: LibraryTabProps) => {
                 {icon.url ? (
                   <div
                     className={cn(
-                      'flex h-8 w-8 items-center justify-center rounded-lg',
-                      isFlat2D ? 'bg-slate-100/95 p-1 shadow-xs' : ''
+                      'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg',
+                      isFlat2D
+                        ? 'bg-[var(--surface-icon-badge)] p-1 shadow-xs ring-1 ring-black/5'
+                        : ''
                     )}
                   >
                     <img
@@ -314,12 +367,14 @@ const LibraryTab = ({ packs }: LibraryTabProps) => {
                       borderColor: `${icon.accentColor}66`,
                       color: icon.accentColor
                     }}
-                    className="flex h-8 w-10 items-center justify-center rounded-md border font-mono text-[10px] font-bold"
+                    className="flex h-8 w-10 shrink-0 items-center justify-center rounded-md border font-mono text-[10px] font-bold"
                   >
                     {icon.glyph ?? icon.name.slice(0, 3).toUpperCase()}
                   </span>
                 )}
-                <span className="w-full truncate text-[10px] font-medium">{icon.name}</span>
+                <span className="line-clamp-2 w-full text-[10px] font-medium leading-tight">
+                  {icon.name}
+                </span>
               </button>
 
               {isRemovable && (
@@ -357,9 +412,7 @@ const LibraryTab = ({ packs }: LibraryTabProps) => {
 
       {/* Compact installed-pack attribution footer */}
       <div className="flex flex-col gap-1.5">
-        <span className="text-[11px] font-medium text-[var(--text-muted)]">
-          Active Packs &amp; Licenses
-        </span>
+        <SectionLabel>Active Packs &amp; Licenses</SectionLabel>
         {packs.map((pack) => (
           <div
             key={pack.id}
@@ -391,7 +444,7 @@ const LibraryTab = ({ packs }: LibraryTabProps) => {
           </div>
         ))}
       </div>
-    </div>
+    </section>
   );
 };
 
@@ -728,7 +781,7 @@ const OnlineSearchTab = () => {
                       : 'border-[var(--border-subtle)] bg-[var(--surface-subtle)] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]'
                   )}
                 >
-                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100/95 p-1 shadow-xs">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--surface-icon-badge)] p-1 shadow-xs ring-1 ring-black/5">
                     {isImporting ? (
                       <Loader2 className="h-4 w-4 animate-spin text-[var(--accent)]" />
                     ) : (
@@ -816,74 +869,97 @@ export const IconsPanel = () => {
   }, [serverAvailable]);
 
   const installedOptionalCount = packs.filter((pack) => pack.id !== 'core').length;
+  const activeTabIndex = activeTab === 'library' ? 0 : activeTab === 'packs' ? 1 : 2;
 
   return (
-    <div className="flex flex-col gap-3">
-      {/* 3-tab switcher: Library | Packs | Online */}
-      <div
-        role="tablist"
-        aria-label="Icon browser modes"
-        className="grid grid-cols-3 gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-subtle)] p-1"
-      >
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'library'}
-          onClick={() => setActiveTab('library')}
-          className={cn(
-            'flex items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-medium transition-colors cursor-pointer',
-            activeTab === 'library'
-              ? 'bg-[var(--surface-elevated)] text-[var(--text-primary)] shadow-sm'
-              : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-          )}
+    <TooltipProvider>
+      <div className="flex flex-col gap-2.5">
+        {/* Subtle underline sub-tabs with sliding indicator, visually subordinate to Icons | Layers | AI */}
+        <div
+          role="tablist"
+          aria-label="Icon browser modes"
+          className="relative -mx-3 -mt-3 flex items-center border-b border-[var(--border-subtle)] px-2"
         >
-          <Grid className="h-3.5 w-3.5 shrink-0" />
-          <span>Library</span>
-        </button>
+          <span
+            aria-hidden="true"
+            style={{
+              width: 'calc((100% - 16px) / 3)',
+              transform: `translateX(${activeTabIndex * 100}%)`
+            }}
+            className="fossflow-tab-indicator pointer-events-none absolute bottom-0 left-2 h-[2px] px-2"
+          >
+            <span className="block h-full w-full rounded-full bg-[var(--accent)]" />
+          </span>
 
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'packs'}
-          onClick={() => setActiveTab('packs')}
-          className={cn(
-            'flex items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-medium transition-colors cursor-pointer',
-            activeTab === 'packs'
-              ? 'bg-[var(--surface-elevated)] text-[var(--text-primary)] shadow-sm'
-              : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-          )}
-        >
-          <Package className="h-3.5 w-3.5 shrink-0" />
-          <span>Packs</span>
-          {installedOptionalCount > 0 && (
-            <span className="rounded bg-[var(--accent-soft)] px-1 text-[9px] font-semibold text-[var(--accent)]">
-              {installedOptionalCount}
-            </span>
-          )}
-        </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'library'}
+            onClick={() => setActiveTab('library')}
+            className={cn(
+              'relative flex flex-1 items-center justify-center gap-1.5 px-2 py-2 text-[11px] font-medium transition-colors cursor-pointer',
+              'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--accent)]',
+              activeTab === 'library'
+                ? 'text-[var(--text-primary)]'
+                : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+            )}
+          >
+            <Grid className="h-3.5 w-3.5 shrink-0" />
+            <span>Library</span>
+          </button>
 
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'online'}
-          onClick={() => setActiveTab('online')}
-          className={cn(
-            'flex items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-medium transition-colors cursor-pointer',
-            activeTab === 'online'
-              ? 'bg-[var(--surface-elevated)] text-[var(--text-primary)] shadow-sm'
-              : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'packs'}
+            onClick={() => setActiveTab('packs')}
+            className={cn(
+              'relative flex flex-1 items-center justify-center gap-1.5 px-2 py-2 text-[11px] font-medium transition-colors cursor-pointer',
+              'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--accent)]',
+              activeTab === 'packs'
+                ? 'text-[var(--text-primary)]'
+                : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+            )}
+          >
+            <Package className="h-3.5 w-3.5 shrink-0" />
+            <span>Packs</span>
+            {installedOptionalCount > 0 && (
+              <span className="rounded bg-[var(--accent-soft)] px-1 text-[9px] font-semibold text-[var(--accent)]">
+                {installedOptionalCount}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'online'}
+            onClick={() => setActiveTab('online')}
+            className={cn(
+              'relative flex flex-1 items-center justify-center gap-1.5 px-2 py-2 text-[11px] font-medium transition-colors cursor-pointer',
+              'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--accent)]',
+              activeTab === 'online'
+                ? 'text-[var(--text-primary)]'
+                : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+            )}
+          >
+            <Globe className="h-3.5 w-3.5 shrink-0" />
+            <span>Online</span>
+          </button>
+        </div>
+
+        <div key={activeTab} className="fossflow-tab-enter">
+          {activeTab === 'library' && <LibraryTab packs={packs} />}
+          {activeTab === 'packs' && (
+            <PacksTab
+              packs={packs}
+              serverAvailable={serverAvailable}
+              hydrationError={hydrationError}
+            />
           )}
-        >
-          <Globe className="h-3.5 w-3.5 shrink-0" />
-          <span>Online</span>
-        </button>
+          {activeTab === 'online' && <OnlineSearchTab />}
+        </div>
       </div>
-
-      {activeTab === 'library' && <LibraryTab packs={packs} />}
-      {activeTab === 'packs' && (
-        <PacksTab packs={packs} serverAvailable={serverAvailable} hydrationError={hydrationError} />
-      )}
-      {activeTab === 'online' && <OnlineSearchTab />}
-    </div>
+    </TooltipProvider>
   );
 };
