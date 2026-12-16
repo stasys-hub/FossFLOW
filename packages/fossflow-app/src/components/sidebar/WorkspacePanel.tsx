@@ -462,7 +462,9 @@ export const WorkspacePanel = () => {
               aria-label={`${WORKSPACE_TABS.find((t) => t.id === leftPanelTab)?.label ?? 'Workspace'} panel`}
               className="min-h-0 flex-1 overflow-y-auto border-t border-[var(--border-subtle)] p-3"
             >
-              {renderActiveTabContent(leftPanelTab)}
+              <div key={leftPanelTab} className="fossflow-tab-enter">
+                {renderActiveTabContent(leftPanelTab)}
+              </div>
             </div>
 
             {/* Compact footer: Sync status + Validation popover + Command Palette + Save */}

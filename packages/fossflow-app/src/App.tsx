@@ -120,40 +120,40 @@ export default function App() {
               aria-label="Quick-start templates"
               className={cn('pointer-events-auto w-full max-w-xl p-3.5', FLOATING_SURFACE_CLASS)}
             >
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-2">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex min-w-0 items-center gap-2.5">
                   <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[var(--accent-soft)] text-[var(--accent)]">
                     <LayoutTemplate className="h-4 w-4" />
                   </span>
-                  <div>
+                  <div className="min-w-0">
                     <h2 className="text-xs font-semibold text-[var(--text-primary)]">
                       Empty Canvas Quick-Start
                     </h2>
-                    <p className="text-[11px] text-[var(--text-muted)]">
-                      Pick an architecture template to fill this view or place a node directly on
-                      the grid.
+                    <p className="text-[11px] leading-snug text-[var(--text-muted)]">
+                      Pick an architecture template or place a node directly on the grid.
                     </p>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-1.5">
+                <div className="flex shrink-0 items-center gap-1.5">
                   <Button
                     variant="default"
                     size="sm"
+                    className="shrink-0 whitespace-nowrap px-3"
                     onClick={() => {
                       setTool('node');
                       setDismissedQuickStartKey(quickStartKey);
                     }}
                   >
-                    <Box className="h-3.5 w-3.5" />
-                    Place First Node
+                    <Box className="h-3.5 w-3.5 shrink-0" />
+                    <span>Place First Node</span>
                   </Button>
                   <button
                     type="button"
                     aria-label="Dismiss quick-start"
                     onClick={() => setDismissedQuickStartKey(quickStartKey)}
                     className={cn(
-                      'flex h-7 w-7 items-center justify-center rounded-lg text-[var(--text-muted)]',
+                      'flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)]',
                       'transition-colors hover:bg-[var(--surface-subtle)] hover:text-[var(--text-primary)]',
                       'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] cursor-pointer'
                     )}

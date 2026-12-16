@@ -40,6 +40,7 @@ describe('starter templates', () => {
       expect(mainView?.items).toHaveLength(meta.nodeCount);
       expect(mainView?.zones).toHaveLength(meta.zoneCount);
       expect(mainView?.connectors).toHaveLength(meta.connectorCount);
+      expect(mainView?.connectors.some((connector) => connector.animated === true)).toBe(true);
 
       for (const item of doc.items) {
         expect(getCoreIcon(item.icon)).toBeDefined();

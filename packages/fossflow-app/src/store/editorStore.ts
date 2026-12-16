@@ -283,7 +283,8 @@ const createStarterDiagram = (): DiagramDocument => {
       id: 'conn-gw-api',
       sourceItemId: 'web-gateway',
       targetItemId: 'api-server',
-      description: 'HTTPS'
+      description: 'HTTPS',
+      animated: true
     },
     {
       type: 'connectNodes',

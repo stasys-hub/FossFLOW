@@ -869,16 +869,28 @@ export const IconsPanel = () => {
   }, [serverAvailable]);
 
   const installedOptionalCount = packs.filter((pack) => pack.id !== 'core').length;
+  const activeTabIndex = activeTab === 'library' ? 0 : activeTab === 'packs' ? 1 : 2;
 
   return (
     <TooltipProvider>
       <div className="flex flex-col gap-2.5">
-        {/* Subtle underline sub-tabs so Library | Packs | Online stays visually subordinate to Icons | Layers | AI */}
+        {/* Subtle underline sub-tabs with sliding indicator, visually subordinate to Icons | Layers | AI */}
         <div
           role="tablist"
           aria-label="Icon browser modes"
-          className="-mx-3 -mt-3 flex items-center border-b border-[var(--border-subtle)] px-2"
+          className="relative -mx-3 -mt-3 flex items-center border-b border-[var(--border-subtle)] px-2"
         >
+          <span
+            aria-hidden="true"
+            style={{
+              width: 'calc((100% - 16px) / 3)',
+              transform: `translateX(${activeTabIndex * 100}%)`
+            }}
+            className="fossflow-tab-indicator pointer-events-none absolute bottom-0 left-2 h-[2px] px-2"
+          >
+            <span className="block h-full w-full rounded-full bg-[var(--accent)]" />
+          </span>
+
           <button
             type="button"
             role="tab"
@@ -888,7 +900,7 @@ export const IconsPanel = () => {
               'relative flex flex-1 items-center justify-center gap-1.5 px-2 py-2 text-[11px] font-medium transition-colors cursor-pointer',
               'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--accent)]',
               activeTab === 'library'
-                ? 'text-[var(--text-primary)] after:absolute after:inset-x-2 after:bottom-0 after:h-[2px] after:rounded-full after:bg-[var(--accent)]'
+                ? 'text-[var(--text-primary)]'
                 : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
             )}
           >
@@ -905,7 +917,7 @@ export const IconsPanel = () => {
               'relative flex flex-1 items-center justify-center gap-1.5 px-2 py-2 text-[11px] font-medium transition-colors cursor-pointer',
               'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--accent)]',
               activeTab === 'packs'
-                ? 'text-[var(--text-primary)] after:absolute after:inset-x-2 after:bottom-0 after:h-[2px] after:rounded-full after:bg-[var(--accent)]'
+                ? 'text-[var(--text-primary)]'
                 : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
             )}
           >
@@ -927,7 +939,7 @@ export const IconsPanel = () => {
               'relative flex flex-1 items-center justify-center gap-1.5 px-2 py-2 text-[11px] font-medium transition-colors cursor-pointer',
               'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--accent)]',
               activeTab === 'online'
-                ? 'text-[var(--text-primary)] after:absolute after:inset-x-2 after:bottom-0 after:h-[2px] after:rounded-full after:bg-[var(--accent)]'
+                ? 'text-[var(--text-primary)]'
                 : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
             )}
           >
@@ -936,15 +948,17 @@ export const IconsPanel = () => {
           </button>
         </div>
 
-        {activeTab === 'library' && <LibraryTab packs={packs} />}
-        {activeTab === 'packs' && (
-          <PacksTab
-            packs={packs}
-            serverAvailable={serverAvailable}
-            hydrationError={hydrationError}
-          />
-        )}
-        {activeTab === 'online' && <OnlineSearchTab />}
+        <div key={activeTab} className="fossflow-tab-enter">
+          {activeTab === 'library' && <LibraryTab packs={packs} />}
+          {activeTab === 'packs' && (
+            <PacksTab
+              packs={packs}
+              serverAvailable={serverAvailable}
+              hydrationError={hydrationError}
+            />
+          )}
+          {activeTab === 'online' && <OnlineSearchTab />}
+        </div>
       </div>
     </TooltipProvider>
   );

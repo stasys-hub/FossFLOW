@@ -31,7 +31,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
         ref={ref}
         type={type}
         className={cn(
-          'inline-flex items-center justify-center gap-1.5 rounded-lg font-medium transition-colors',
+          'inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg font-medium transition-colors',
           'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]',
           'disabled:pointer-events-none disabled:opacity-45 cursor-pointer select-none',
           variant === 'default' &&
@@ -358,21 +358,42 @@ export function SegmentedControl<T extends string>({
   size = 'md',
   className
 }: SegmentedControlProps<T>) {
-  const gridStyle = { gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` };
-  const containerClass = cn('grid gap-1 rounded-xl bg-[var(--surface-subtle)] p-1', className);
+  const activeIndex = Math.max(
+    0,
+    options.findIndex((option) => option.value === value)
+  );
+  const count = Math.max(1, options.length);
+  const gridStyle = { gridTemplateColumns: `repeat(${count}, minmax(0, 1fr))` };
+  const indicatorStyle: React.CSSProperties = {
+    width: `calc((100% - 8px - ${(count - 1) * 4}px) / ${count})`,
+    transform: `translateX(calc(${activeIndex} * (100% + 4px)))`
+  };
+  const containerClass = cn(
+    'relative grid gap-1 rounded-xl bg-[var(--surface-subtle)] p-1',
+    className
+  );
   const itemClass = (active: boolean) =>
     cn(
-      'flex items-center justify-center gap-1.5 rounded-lg font-medium transition-colors cursor-pointer select-none',
+      'relative z-10 flex items-center justify-center gap-1.5 rounded-lg font-medium transition-colors cursor-pointer select-none',
       'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]',
       size === 'sm' ? 'h-6 px-2 text-[10px]' : 'h-7 px-2 text-[11px]',
       active
-        ? 'bg-[var(--surface-elevated)] text-[var(--text-primary)] shadow-sm'
+        ? 'text-[var(--text-primary)]'
         : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
     );
+
+  const slidingIndicator = (
+    <span
+      aria-hidden="true"
+      style={indicatorStyle}
+      className="fossflow-tab-indicator pointer-events-none absolute top-1 bottom-1 left-1 rounded-lg bg-[var(--surface-elevated)] shadow-sm"
+    />
+  );
 
   if (variant === 'tablist') {
     return (
       <div role="tablist" aria-label={ariaLabel} style={gridStyle} className={containerClass}>
+        {slidingIndicator}
         {options.map((option) => {
           const active = option.value === value;
           return (
@@ -399,6 +420,7 @@ export function SegmentedControl<T extends string>({
       style={gridStyle}
       className={cn('m-0 border-0', containerClass)}
     >
+      {slidingIndicator}
       {options.map((option) => {
         const active = option.value === value;
         return (
