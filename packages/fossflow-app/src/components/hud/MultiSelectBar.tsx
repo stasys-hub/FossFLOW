@@ -84,7 +84,7 @@ export const MultiSelectBar = () => {
         role="toolbar"
         aria-label="Multi-selection actions"
         className={cn(
-          'fixed bottom-[68px] left-1/2 z-30 flex -translate-x-1/2 items-center gap-1 px-2 py-1.5',
+          'fixed bottom-[68px] left-1/2 z-30 flex max-w-[calc(100vw-24px)] -translate-x-1/2 items-center gap-1 overflow-x-auto px-2 py-1.5',
           FLOATING_SURFACE_CLASS
         )}
       >

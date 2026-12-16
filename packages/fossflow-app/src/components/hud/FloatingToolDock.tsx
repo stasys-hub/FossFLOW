@@ -89,7 +89,7 @@ export const FloatingToolDock = () => {
         role="toolbar"
         aria-label="Canvas tools"
         className={cn(
-          'fixed bottom-3 left-1/2 z-30 flex -translate-x-1/2 items-center gap-1 px-2 py-1.5',
+          'fixed bottom-3 left-3 z-30 flex items-center gap-1 px-2 py-1.5 md:left-1/2 md:-translate-x-1/2',
           FLOATING_SURFACE_CLASS
         )}
       >

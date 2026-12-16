@@ -1025,4 +1025,69 @@ describe('Wave 3A Canvas Interactive UX', () => {
       expect(useEditorStore.getState().viewport).toEqual({ panX: 42, panY: -18, zoom: 1.25 });
     });
   });
+
+  describe('Connector label overlay & collision avoidance', () => {
+    it('renders connector label pills in a top overlay after nodes and shifts colliding default labels', () => {
+      act(() => {
+        const store = useEditorStore.getState();
+        store.executeCommands([
+          {
+            type: 'upsertNode',
+            viewId: 'main',
+            id: 'node-c',
+            name: 'Node C',
+            icon: 'core:server',
+            tile: { x: 1, y: -2 }
+          },
+          {
+            type: 'upsertNode',
+            viewId: 'main',
+            id: 'node-d',
+            name: 'Node D',
+            icon: 'core:server',
+            tile: { x: 1, y: 2 }
+          },
+          {
+            type: 'connectNodes',
+            viewId: 'main',
+            id: 'conn-h',
+            sourceItemId: 'node-a',
+            targetItemId: 'node-b',
+            description: 'HTTPS'
+          },
+          {
+            type: 'connectNodes',
+            viewId: 'main',
+            id: 'conn-v',
+            sourceItemId: 'node-c',
+            targetItemId: 'node-d',
+            description: 'gRPC'
+          }
+        ]);
+      });
+
+      render(<IsometricCanvas />);
+      const canvas = screen.getByTestId('isometric-canvas');
+      const nodesGroup = canvas.querySelector('g.fossflow-nodes');
+      const labelsGroup = canvas.querySelector('g.fossflow-connector-labels');
+      expect(nodesGroup).toBeInTheDocument();
+      expect(labelsGroup).toBeInTheDocument();
+      // Connector label overlay paints after NodeLayer in SVG DOM order so pills never hide behind nodes.
+      expect(
+        Boolean(
+          nodesGroup &&
+            labelsGroup &&
+            nodesGroup.compareDocumentPosition(labelsGroup) & Node.DOCUMENT_POSITION_FOLLOWING
+        )
+      ).toBe(true);
+
+      const labelH = canvas.querySelector('[data-connector-label="conn-h"]');
+      const labelV = canvas.querySelector('[data-connector-label="conn-v"]');
+      expect(labelH).toBeInTheDocument();
+      expect(labelV).toBeInTheDocument();
+      const posH = Number(labelH?.getAttribute('data-label-position'));
+      const posV = Number(labelV?.getAttribute('data-label-position'));
+      expect(posH === 0.5 && posV === 0.5).toBe(false);
+    });
+  });
 });

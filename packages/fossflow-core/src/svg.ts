@@ -1,5 +1,10 @@
 import { getCoreIconDataUrl } from './catalog/coreIconSvgs.js';
 import { getCoreIcon } from './catalog/defaultIcons.js';
+import {
+  type ConnectorLabelCandidate,
+  type LabelBounds,
+  resolveConnectorLabelPlacements
+} from './connectorLabels.js';
 import type { SvgExportOptions } from './contracts.js';
 import {
   DEFAULT_TILE_SIZE,
@@ -646,9 +651,10 @@ export const exportDiagramToSvg = (
     );
   }
 
-  // 2. Precompute Routed Connectors
+  // 2. Precompute Routed Connectors (lines & arrows; label pills render in a top overlay after nodes)
   const diagramBounds = getDiagramBounds(view) ?? { minX: 0, minY: 0, maxX: 0, maxY: 0 };
   const connectorMarkup: string[] = [];
+  const connectorLabelCandidates: Array<ConnectorLabelCandidate & { color: string }> = [];
 
   for (const conn of view.connectors) {
     const waypoints = resolveConnectorTiles(conn, nodeTileMap, anchorTileMap);
@@ -708,20 +714,19 @@ export const exportDiagramToSvg = (
       arrowsSvg += renderArrowPolygon(startPt, secondPt, connColor, arrowSize);
     }
 
-    let descSvg = '';
-    if (conn.description && conn.description.trim().length > 0) {
-      const labelPos = conn.labelPosition ?? 0.5;
-      const anchor = getPolylinePointAt(screenPts, labelPos);
-      if (anchor) {
-        const textWidth = Math.max(40, conn.description.length * 6.8 + 14);
-        includePoint(acc, anchor.x - textWidth / 2, anchor.y - 12);
-        includePoint(acc, anchor.x + textWidth / 2, anchor.y + 12);
-        descSvg =
-          `<g class="connector-label" data-label-position="${fmt(labelPos)}">` +
-          `<rect x="${fmt(anchor.x - textWidth / 2)}" y="${fmt(anchor.y - 10)}" width="${fmt(textWidth)}" height="20" rx="10" fill="${escapeXml(palette.labelBg)}" stroke="${escapeXml(connColor)}" stroke-width="1" />` +
-          `<text x="${fmt(anchor.x)}" y="${fmt(anchor.y + 4)}" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="10.5" font-weight="500" fill="${escapeXml(palette.textPrimary)}">${escapeXml(conn.description)}</text>` +
-          '</g>';
-      }
+    const trimmedDesc = conn.description?.trim() ?? '';
+    if (trimmedDesc.length > 0) {
+      const endpointNodeIds = conn.anchors
+        .map((anchor) => anchor.ref.item)
+        .filter((id): id is string => typeof id === 'string');
+      connectorLabelCandidates.push({
+        id: conn.id,
+        text: trimmedDesc,
+        points: screenPts,
+        ...(conn.labelPosition !== undefined ? { explicitPosition: conn.labelPosition } : {}),
+        ...(endpointNodeIds.length > 0 ? { endpointNodeIds } : {}),
+        color: connColor
+      });
     }
 
     const ptsStr = formatPoints(screenPts);
@@ -743,7 +748,6 @@ export const exportDiagramToSvg = (
       `<g class="connector" data-connector-id="${escapeXml(conn.id)}" data-style="${escapeXml(conn.style)}" data-direction="${escapeXml(conn.direction)}"${animatedAttr}>` +
         strokeSvg +
         arrowsSvg +
-        descSvg +
         '</g>'
     );
   }
@@ -763,6 +767,7 @@ export const exportDiagramToSvg = (
   const extrudeH = tileSize * 0.34;
   const plinthH = tileSize * 0.14;
   const nodeMarkup: string[] = [];
+  const nodeObstacles: LabelBounds[] = [];
 
   for (const viewNode of sortedNodes) {
     const item = itemMap.get(viewNode.id);
@@ -818,11 +823,25 @@ export const exportDiagramToSvg = (
       const imgTop = c.y - coreIsoSize * 0.72;
       includePoint(acc, c.x - coreIsoSize / 2, imgTop);
       includePoint(acc, c.x + coreIsoSize / 2, imgTop + coreIsoSize);
+      nodeObstacles.push({
+        x: c.x - coreIsoSize * 0.44,
+        y: imgTop + coreIsoSize * 0.08,
+        width: coreIsoSize * 0.88,
+        height: coreIsoSize * 0.84,
+        nodeId: viewNode.id
+      });
       bodySvg = `<image href="${escapeXml(coreIconUrl)}" x="${fmt(c.x - coreIsoSize / 2)}" y="${fmt(imgTop)}" width="${fmt(coreIsoSize)}" height="${fmt(coreIsoSize)}" preserveAspectRatio="xMidYMid meet" />`;
     } else if (hasValidCustomImage && customIcon && isFlatCustomIcon) {
       const flatBadgeSize = scaledTileHalfW * 1.24;
       includePoint(acc, bLeft.x, tTop.y);
       includePoint(acc, bRight.x, bBottom.y);
+      nodeObstacles.push({
+        x: bLeft.x,
+        y: tTop.y,
+        width: bRight.x - bLeft.x,
+        height: bBottom.y - tTop.y,
+        nodeId: viewNode.id
+      });
       bodySvg =
         `<polygon points="${leftFace}" fill="#cbd5e1" stroke="#64748b" stroke-width="1.1" stroke-linejoin="round" />` +
         `<polygon points="${rightFace}" fill="#94a3b8" stroke="#64748b" stroke-width="1.1" stroke-linejoin="round" />` +
@@ -841,12 +860,26 @@ export const exportDiagramToSvg = (
       ]);
       includePoint(acc, Math.min(bLeft.x, c.x - customIsoSize / 2), Math.min(tTop.y, imgTop));
       includePoint(acc, Math.max(bRight.x, c.x + customIsoSize / 2), bBottom.y);
+      nodeObstacles.push({
+        x: c.x - customIsoSize / 2,
+        y: imgTop,
+        width: customIsoSize,
+        height: customIsoSize,
+        nodeId: viewNode.id
+      });
       bodySvg =
         `<polygon points="${shadowPoints}" fill="#0f172a" fill-opacity="0.14" />` +
         `<image href="${escapeXml(customIcon.url.trim())}" x="${fmt(c.x - customIsoSize / 2)}" y="${fmt(imgTop)}" width="${fmt(customIsoSize)}" height="${fmt(customIsoSize)}" preserveAspectRatio="xMidYMid meet" />`;
     } else {
       includePoint(acc, bLeft.x, tTop.y);
       includePoint(acc, bRight.x, bBottom.y);
+      nodeObstacles.push({
+        x: bLeft.x,
+        y: tTop.y,
+        width: bRight.x - bLeft.x,
+        height: bBottom.y - tTop.y,
+        nodeId: viewNode.id
+      });
       const glyph = coreIcon?.glyph ?? deriveFallbackGlyph(customIcon?.name ?? label);
       bodySvg =
         `<polygon points="${leftFace}" fill="${escapeXml(leftFill)}" stroke="${escapeXml(strokeColor)}" stroke-width="1.2" stroke-linejoin="round" />` +
@@ -870,6 +903,13 @@ export const exportDiagramToSvg = (
     const pillWidth = Math.max(46, label.length * 6.9 + 16);
     includePoint(acc, c.x - pillWidth / 2, labelY - 12);
     includePoint(acc, c.x + pillWidth / 2, labelY + 10);
+    nodeObstacles.push({
+      x: c.x - pillWidth / 2,
+      y: labelY - 11,
+      width: pillWidth,
+      height: 18,
+      nodeId: viewNode.id
+    });
     if (isElevated) {
       includePoint(acc, c.x, stemBaseY);
       includePoint(acc, c.x, stemTopY);
@@ -881,6 +921,13 @@ export const exportDiagramToSvg = (
       const descWidth = Math.max(pillWidth, Math.min(184, maxDescChars * 5.6 + 14));
       includePoint(acc, c.x - descWidth / 2, descTop);
       includePoint(acc, c.x + descWidth / 2, descTop + descHeight);
+      nodeObstacles.push({
+        x: c.x - descWidth / 2,
+        y: descTop,
+        width: descWidth,
+        height: descHeight,
+        nodeId: viewNode.id
+      });
 
       const descTexts = descLines
         .map(
@@ -913,6 +960,29 @@ export const exportDiagramToSvg = (
         `<rect x="${fmt(c.x - pillWidth / 2)}" y="${fmt(labelY - 11)}" width="${fmt(pillWidth)}" height="18" rx="5" fill="${escapeXml(palette.labelBg)}" fill-opacity="0.94" stroke="${escapeXml(palette.labelBorder)}" stroke-width="1" />` +
         `<text x="${fmt(c.x)}" y="${fmt(labelY + 2)}" text-anchor="middle" font-family="Roboto, system-ui, -apple-system, sans-serif" font-size="11" font-weight="600" fill="${escapeXml(palette.textPrimary)}">${escapeXml(label)}</text>` +
         descSvg +
+        '</g>'
+    );
+  }
+
+  // 3b. Resolve & render Connector Label Overlay above nodes with collision avoidance
+  const connectorLabelColorMap = new Map<string, { text: string; color: string }>(
+    connectorLabelCandidates.map((item) => [item.id, { text: item.text, color: item.color }])
+  );
+  const resolvedConnectorLabels = resolveConnectorLabelPlacements(
+    connectorLabelCandidates,
+    nodeObstacles
+  );
+  const connectorLabelMarkup: string[] = [];
+  for (const resolved of resolvedConnectorLabels) {
+    const meta = connectorLabelColorMap.get(resolved.id);
+    if (!meta) continue;
+    const { point, width, height, position } = resolved;
+    includePoint(acc, point.x - width / 2, point.y - height / 2 - 2);
+    includePoint(acc, point.x + width / 2, point.y + height / 2 + 2);
+    connectorLabelMarkup.push(
+      `<g class="connector-label" data-connector-id="${escapeXml(resolved.id)}" data-label-position="${fmt(position)}">` +
+        `<rect x="${fmt(point.x - width / 2)}" y="${fmt(point.y - height / 2)}" width="${fmt(width)}" height="${fmt(height)}" rx="10" fill="${escapeXml(palette.labelBg)}" stroke="${escapeXml(meta.color)}" stroke-width="1" />` +
+        `<text x="${fmt(point.x)}" y="${fmt(point.y + 4)}" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="10.5" font-weight="500" fill="${escapeXml(palette.textPrimary)}">${escapeXml(meta.text)}</text>` +
         '</g>'
     );
   }
@@ -964,6 +1034,7 @@ export const exportDiagramToSvg = (
     `<g class="zones">${zoneMarkup.join('')}</g>` +
     `<g class="connectors">${connectorMarkup.join('')}</g>` +
     `<g class="nodes">${nodeMarkup.join('')}</g>` +
+    `<g class="connector-labels">${connectorLabelMarkup.join('')}</g>` +
     `<g class="text-boxes">${textBoxMarkup.join('')}</g>` +
     '</svg>'
   );

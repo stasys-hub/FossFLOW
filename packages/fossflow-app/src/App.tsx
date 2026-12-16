@@ -55,6 +55,29 @@ export default function App() {
     void initializeStorage();
   }, [initializeStorage]);
 
+  // Auto-collapse the left workspace panel on narrow (<1024px) viewports so the canvas stays usable.
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return undefined;
+    }
+    const mediaQuery = window.matchMedia('(max-width: 1023px)');
+    const collapseIfNarrow = (matches: boolean) => {
+      if (!matches) return;
+      const state = useEditorStore.getState();
+      if (!state.settings.sidebarCollapsed) {
+        state.updateSettings({ sidebarCollapsed: true });
+      }
+    };
+
+    collapseIfNarrow(mediaQuery.matches);
+
+    const handleChange = (event: MediaQueryListEvent) => {
+      collapseIfNarrow(event.matches);
+    };
+    mediaQuery.addEventListener('change', handleChange);
+    return () => mediaQuery.removeEventListener('change', handleChange);
+  }, []);
+
   useEffect(() => {
     const root = window.document.documentElement;
     if (theme === 'dark') {

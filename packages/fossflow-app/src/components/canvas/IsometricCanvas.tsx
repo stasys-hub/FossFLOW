@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useEditorStore } from '@/store/editorStore';
 import { CanvasContextMenu } from './CanvasContextMenu';
 import { CanvasGrid } from './CanvasGrid';
+import { ConnectorLabelLayer } from './ConnectorLabelLayer';
 import { type ConnectorDraft, ConnectorLayer } from './ConnectorLayer';
 import {
   type CanvasRect,
@@ -10,6 +11,7 @@ import {
   getIsoDiamondPoints,
   normalizeMarqueeRect
 } from './canvasMath';
+import { routeViewConnectors } from './connectorRouting';
 import { InlineLabelEditor } from './InlineLabelEditor';
 import { NodeLayer } from './NodeLayer';
 import { PlacementGhost } from './PlacementGhost';
@@ -178,6 +180,12 @@ export function IsometricCanvas() {
     if (!revealVisibility) return activeView.textBoxes;
     return activeView.textBoxes.filter((tb) => revealVisibility.textBoxIds.has(tb.id));
   }, [activeView, revealVisibility]);
+
+  // Route connectors once so ConnectorLayer (lines) and ConnectorLabelLayer (top overlay) share geometry.
+  const routedConnectors = useMemo(
+    () => routeViewConnectors(renderedConnectors, renderedNodes, DEFAULT_TILE_SIZE),
+    [renderedConnectors, renderedNodes]
+  );
 
   const cx = canvasSize.width / 2;
   const cy = canvasSize.height / 2;
@@ -349,6 +357,8 @@ export function IsometricCanvas() {
                 isPresenting ? undefined : contextMenuState.handleConnectorContextMenu
               }
               registerDragCancel={pointer.registerDragCancel}
+              routedEntries={routedConnectors}
+              renderLabels={false}
               tileSize={DEFAULT_TILE_SIZE}
             />
 
@@ -375,6 +385,18 @@ export function IsometricCanvas() {
               onNodeDragLand={triggerTilePulses}
               recentNodeIds={recentNodeIds}
               registerDragCancel={pointer.registerDragCancel}
+              tileSize={DEFAULT_TILE_SIZE}
+              projectFlatIcons={settings.projectFlatIcons}
+              showNodeDescriptions={settings.showNodeDescriptions}
+            />
+
+            <ConnectorLabelLayer
+              routedEntries={routedConnectors}
+              viewNodes={renderedNodes}
+              items={document.items}
+              customIcons={document.customIcons}
+              colorMap={colorMap}
+              selectedConnectorIds={isPresenting ? [] : selection.connectorIds}
               tileSize={DEFAULT_TILE_SIZE}
               projectFlatIcons={settings.projectFlatIcons}
               showNodeDescriptions={settings.showNodeDescriptions}
