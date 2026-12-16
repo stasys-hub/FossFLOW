@@ -15,18 +15,11 @@ import {
   type Zone
 } from '@fossflow/core';
 import DOMPurify from 'dompurify';
-import { Copy, Eye, Pencil, Trash2 } from 'lucide-react';
+import { Copy, Eye, Pencil, Trash2, X } from 'lucide-react';
 import type React from 'react';
 import { useEffect, useMemo, useState } from 'react';
 import { buildConnectNodesCommand, extractConnectorRoute } from '@/components/canvas/canvasMath';
-import {
-  Badge,
-  Button,
-  FLOATING_SURFACE_CLASS,
-  Input,
-  Separator,
-  Switch
-} from '@/components/ui/primitives';
+import { Badge, Button, FLOATING_SURFACE_CLASS, Input, Switch } from '@/components/ui/primitives';
 import { cn } from '@/lib/cn';
 import { getAllCatalogIcons } from '@/services/iconPacks';
 import { useEditorStore } from '@/store/editorStore';
@@ -202,8 +195,6 @@ const NodeInspector = ({ viewId, nodeItem, viewNode }: NodeInspectorProps) => {
   const beginTransaction = useEditorStore((s) => s.beginTransaction);
   const commitTransaction = useEditorStore((s) => s.commitTransaction);
   const addCustomIcon = useEditorStore((s) => s.addCustomIcon);
-  const duplicateSelection = useEditorStore((s) => s.duplicateSelection);
-  const deleteSelection = useEditorStore((s) => s.deleteSelection);
 
   const [nameDraft, setNameDraft] = useState(nodeItem.name);
   const [descDraft, setDescDraft] = useState(nodeItem.description ?? '');
@@ -666,19 +657,6 @@ const NodeInspector = ({ viewId, nodeItem, viewNode }: NodeInspectorProps) => {
           />
         </div>
       </div>
-
-      <Separator />
-
-      <div className="flex items-center gap-2">
-        <Button variant="secondary" size="sm" className="flex-1" onClick={duplicateSelection}>
-          <Copy className="h-3.5 w-3.5" />
-          Duplicate
-        </Button>
-        <Button variant="danger" size="sm" className="flex-1" onClick={deleteSelection}>
-          <Trash2 className="h-3.5 w-3.5" />
-          Delete
-        </Button>
-      </div>
     </div>
   );
 };
@@ -691,7 +669,6 @@ interface ZoneInspectorProps {
 
 const ZoneInspector = ({ viewId, zone, colors }: ZoneInspectorProps) => {
   const executeCommand = useEditorStore((s) => s.executeCommand);
-  const deleteSelection = useEditorStore((s) => s.deleteSelection);
   const [labelDraft, setLabelDraft] = useState(zone.label ?? '');
 
   useEffect(() => {
@@ -759,13 +736,6 @@ const ZoneInspector = ({ viewId, zone, colors }: ZoneInspectorProps) => {
           </span>
         </div>
       </div>
-
-      <Separator />
-
-      <Button variant="danger" size="sm" className="w-full" onClick={deleteSelection}>
-        <Trash2 className="h-3.5 w-3.5" />
-        Delete Zone
-      </Button>
     </div>
   );
 };
@@ -788,7 +758,6 @@ const ConnectorInspector = ({ viewId, connector, colors }: ConnectorInspectorPro
   const executeCommand = useEditorStore((s) => s.executeCommand);
   const beginTransaction = useEditorStore((s) => s.beginTransaction);
   const commitTransaction = useEditorStore((s) => s.commitTransaction);
-  const deleteSelection = useEditorStore((s) => s.deleteSelection);
   const [descDraft, setDescDraft] = useState(connector.description ?? '');
 
   useEffect(() => {
@@ -1011,13 +980,6 @@ const ConnectorInspector = ({ viewId, connector, colors }: ConnectorInspectorPro
         selectedColor={connector.color}
         onSelect={(colorId) => commitConnector({ color: colorId })}
       />
-
-      <Separator />
-
-      <Button variant="danger" size="sm" className="w-full" onClick={deleteSelection}>
-        <Trash2 className="h-3.5 w-3.5" />
-        Delete Connector
-      </Button>
     </div>
   );
 };
@@ -1029,7 +991,6 @@ interface TextBoxInspectorProps {
 
 const TextBoxInspector = ({ viewId, textBox }: TextBoxInspectorProps) => {
   const executeCommand = useEditorStore((s) => s.executeCommand);
-  const deleteSelection = useEditorStore((s) => s.deleteSelection);
   const [contentDraft, setContentDraft] = useState(textBox.content);
   const [sizeDraft, setSizeDraft] = useState(String(textBox.fontSize));
 
@@ -1141,13 +1102,6 @@ const TextBoxInspector = ({ viewId, textBox }: TextBoxInspectorProps) => {
           </div>
         </div>
       </div>
-
-      <Separator />
-
-      <Button variant="danger" size="sm" className="w-full" onClick={deleteSelection}>
-        <Trash2 className="h-3.5 w-3.5" />
-        Delete Text Box
-      </Button>
     </div>
   );
 };
@@ -1158,9 +1112,6 @@ interface MultiSelectionInspectorProps {
 }
 
 const MultiSelectionInspector = ({ selection, totalCount }: MultiSelectionInspectorProps) => {
-  const duplicateSelection = useEditorStore((s) => s.duplicateSelection);
-  const deleteSelection = useEditorStore((s) => s.deleteSelection);
-
   const parts = [
     { label: 'Nodes', count: selection.nodeIds.length },
     { label: 'Zones', count: selection.zoneIds.length },
@@ -1182,27 +1133,18 @@ const MultiSelectionInspector = ({ selection, totalCount }: MultiSelectionInspec
           ))}
         </div>
       </div>
-
-      <div className="flex flex-col gap-2">
-        <Button variant="secondary" size="sm" className="w-full" onClick={duplicateSelection}>
-          <Copy className="h-3.5 w-3.5" />
-          Duplicate Selection
-        </Button>
-        <Button variant="danger" size="sm" className="w-full" onClick={deleteSelection}>
-          <Trash2 className="h-3.5 w-3.5" />
-          Delete Selection
-        </Button>
-      </div>
     </div>
   );
 };
+
+type InspectorFooterKind = 'node' | 'zone' | 'connector' | 'textBox' | 'multi';
 
 const resolveInspectorContent = (
   selection: SelectionState,
   activeView: DiagramView,
   items: readonly NodeItem[],
   colors: readonly DiagramColor[]
-): { title: string; body: React.ReactNode } | null => {
+): { title: string; body: React.ReactNode; footerKind: InspectorFooterKind } | null => {
   const totalCount =
     selection.nodeIds.length +
     selection.zoneIds.length +
@@ -1216,6 +1158,7 @@ const resolveInspectorContent = (
   if (totalCount > 1) {
     return {
       title: 'Multi-Selection',
+      footerKind: 'multi',
       body: <MultiSelectionInspector selection={selection} totalCount={totalCount} />
     };
   }
@@ -1227,6 +1170,7 @@ const resolveInspectorContent = (
     if (!nodeItem || !viewNode) return null;
     return {
       title: 'Node Properties',
+      footerKind: 'node',
       body: (
         <NodeInspector
           key={nodeItem.id}
@@ -1244,6 +1188,7 @@ const resolveInspectorContent = (
     if (!zone) return null;
     return {
       title: 'Zone Properties',
+      footerKind: 'zone',
       body: <ZoneInspector key={zone.id} viewId={activeView.id} zone={zone} colors={colors} />
     };
   }
@@ -1254,6 +1199,7 @@ const resolveInspectorContent = (
     if (!connector) return null;
     return {
       title: 'Connector Properties',
+      footerKind: 'connector',
       body: (
         <ConnectorInspector
           key={connector.id}
@@ -1271,6 +1217,7 @@ const resolveInspectorContent = (
     if (!textBox) return null;
     return {
       title: 'Text Box Properties',
+      footerKind: 'textBox',
       body: <TextBoxInspector key={textBox.id} viewId={activeView.id} textBox={textBox} />
     };
   }
@@ -1279,12 +1226,16 @@ const resolveInspectorContent = (
 };
 
 /**
- * Floating contextual top-right inspector panel; completely hidden when nothing is selected.
+ * Floating contextual top-right inspector panel with a header deselect control and a sticky
+ * action footer; completely hidden when nothing is selected.
  */
 export const RightInspector = () => {
   const selection = useEditorStore((s) => s.selection);
   const document = useEditorStore((s) => s.document);
   const activeViewId = useEditorStore((s) => s.activeViewId);
+  const duplicateSelection = useEditorStore((s) => s.duplicateSelection);
+  const deleteSelection = useEditorStore((s) => s.deleteSelection);
+  const clearSelection = useEditorStore((s) => s.clearSelection);
 
   const activeView = document.views.find((v) => v.id === activeViewId) ?? document.views[0];
   if (!activeView) {
@@ -1297,20 +1248,95 @@ export const RightInspector = () => {
     return null;
   }
 
+  let footerContent: React.ReactNode;
+  switch (resolved.footerKind) {
+    case 'node':
+      footerContent = (
+        <div className="flex items-center gap-2">
+          <Button variant="secondary" size="sm" className="flex-1" onClick={duplicateSelection}>
+            <Copy className="h-3.5 w-3.5" />
+            Duplicate
+          </Button>
+          <Button variant="danger" size="sm" className="flex-1" onClick={deleteSelection}>
+            <Trash2 className="h-3.5 w-3.5" />
+            Delete
+          </Button>
+        </div>
+      );
+      break;
+    case 'zone':
+      footerContent = (
+        <Button variant="danger" size="sm" className="w-full" onClick={deleteSelection}>
+          <Trash2 className="h-3.5 w-3.5" />
+          Delete Zone
+        </Button>
+      );
+      break;
+    case 'connector':
+      footerContent = (
+        <Button variant="danger" size="sm" className="w-full" onClick={deleteSelection}>
+          <Trash2 className="h-3.5 w-3.5" />
+          Delete Connector
+        </Button>
+      );
+      break;
+    case 'textBox':
+      footerContent = (
+        <Button variant="danger" size="sm" className="w-full" onClick={deleteSelection}>
+          <Trash2 className="h-3.5 w-3.5" />
+          Delete Text Box
+        </Button>
+      );
+      break;
+    case 'multi':
+      footerContent = (
+        <div className="flex flex-col gap-2">
+          <Button variant="secondary" size="sm" className="w-full" onClick={duplicateSelection}>
+            <Copy className="h-3.5 w-3.5" />
+            Duplicate Selection
+          </Button>
+          <Button variant="danger" size="sm" className="w-full" onClick={deleteSelection}>
+            <Trash2 className="h-3.5 w-3.5" />
+            Delete Selection
+          </Button>
+        </div>
+      );
+      break;
+  }
+
   return (
     <aside
       aria-label="Selection inspector"
       className={cn(
-        'fixed right-3 top-3 z-30 flex max-h-[calc(100vh-80px)] w-[276px] flex-col',
+        'fixed right-3 top-3 z-30 flex max-h-[calc(100vh-80px)] w-[252px] max-w-[calc(100vw-24px)] flex-col lg:w-[276px]',
         FLOATING_SURFACE_CLASS
       )}
     >
-      <header className="flex h-11 shrink-0 items-center border-b border-[var(--border-subtle)] px-3.5">
-        <h2 className="text-xs font-semibold tracking-wide text-[var(--text-primary)]">
+      <header className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-3.5">
+        <h2 className="truncate text-xs font-semibold tracking-wide text-[var(--text-primary)]">
           {resolved.title}
         </h2>
+        <button
+          type="button"
+          onClick={clearSelection}
+          aria-label="Clear selection"
+          title="Deselect (Esc)"
+          className={cn(
+            'flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[var(--text-secondary)]',
+            'transition-colors hover:bg-[var(--surface-subtle)] hover:text-[var(--text-primary)]',
+            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] cursor-pointer'
+          )}
+        >
+          <X className="h-3.5 w-3.5" />
+        </button>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto p-3">{resolved.body}</div>
+      <footer
+        data-testid="inspector-footer"
+        className="shrink-0 border-t border-[var(--border-subtle)] px-3 py-2.5"
+      >
+        {footerContent}
+      </footer>
     </aside>
   );
 };

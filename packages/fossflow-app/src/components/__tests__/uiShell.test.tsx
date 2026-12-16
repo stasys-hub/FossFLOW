@@ -11,6 +11,7 @@ import { ZoomPill } from '@/components/hud/ZoomPill';
 import { AiLayoutPanel, resolveMcpServerOrigin } from '@/components/sidebar/panels/AiLayoutPanel';
 import { DiagramsPanel } from '@/components/sidebar/panels/DiagramsPanel';
 import { ImportExportPanel } from '@/components/sidebar/panels/ImportExportPanel';
+import { LayersPanel } from '@/components/sidebar/panels/LayersPanel';
 import { WorkspaceModals } from '@/components/sidebar/WorkspaceModals';
 import { WorkspacePanel } from '@/components/sidebar/WorkspacePanel';
 import * as exportService from '@/services/exportService';
@@ -973,6 +974,83 @@ describe('Wave 3 UI Shell', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Exit presentation mode' }));
       expect(useEditorStore.getState().presentation.active).toBe(false);
       expect(useEditorStore.getState().activeViewId).toBe('main');
+    });
+  });
+
+  describe('Batch 2 UI/UX polish', () => {
+    it('supports layer filtering, live node hover highlight, and Cmd/Shift multi-select in LayersPanel', () => {
+      const baseDoc = buildSampleDocument();
+      const firstView = baseDoc.views[0];
+      if (!firstView) throw new Error('Expected view');
+      useEditorStore.setState({
+        document: {
+          ...baseDoc,
+          items: [
+            ...baseDoc.items,
+            { id: 'worker-1', name: 'Billing Worker', icon: 'core:worker' }
+          ],
+          views: [
+            {
+              ...firstView,
+              items: [...firstView.items, { id: 'worker-1', tile: { x: 4, y: 2 } }]
+            }
+          ]
+        }
+      });
+
+      render(<LayersPanel />);
+
+      // Hovering a node row highlights it on the canvas via hoveredNodeId, and leave clears it.
+      const apiRow = screen.getByText('API Gateway').closest('li');
+      expect(apiRow).toBeTruthy();
+      if (apiRow) {
+        fireEvent.mouseEnter(apiRow);
+        expect(useEditorStore.getState().hoveredNodeId).toBe('api-gw');
+        fireEvent.mouseLeave(apiRow);
+        expect(useEditorStore.getState().hoveredNodeId).toBeNull();
+      }
+
+      // Plain click selects one node; Cmd/Ctrl-click toggles another; Shift-click selects contiguous range.
+      fireEvent.click(screen.getByRole('button', { name: /^API Gateway/ }));
+      expect(useEditorStore.getState().selection.nodeIds).toEqual(['api-gw']);
+
+      fireEvent.click(screen.getByRole('button', { name: /^Billing Worker/ }), { metaKey: true });
+      expect(useEditorStore.getState().selection.nodeIds).toEqual(['api-gw', 'worker-1']);
+
+      fireEvent.click(screen.getByRole('button', { name: /^API Gateway/ }));
+      fireEvent.click(screen.getByRole('button', { name: /^Billing Worker/ }), { shiftKey: true });
+      expect(useEditorStore.getState().selection.nodeIds).toEqual([
+        'api-gw',
+        'payments-db',
+        'worker-1'
+      ]);
+
+      // Quick filter narrows visible layers and clears cleanly.
+      const filterInput = screen.getByLabelText('Filter layers');
+      fireEvent.change(filterInput, { target: { value: 'Billing' } });
+      expect(screen.getByText('Billing Worker')).toBeInTheDocument();
+      expect(screen.queryByText('API Gateway')).not.toBeInTheDocument();
+
+      fireEvent.change(filterInput, { target: { value: 'does-not-exist' } });
+      expect(screen.getByText(/No layers match/)).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Clear layer filter' }));
+      expect(screen.getByText('API Gateway')).toBeInTheDocument();
+    });
+
+    it('pins inspector actions in a sticky footer and clears selection from header button', () => {
+      useEditorStore.setState({
+        selection: { nodeIds: ['api-gw'], zoneIds: [], connectorIds: [], textBoxIds: [] }
+      });
+
+      render(<RightInspector />);
+      const footer = screen.getByTestId('inspector-footer');
+      expect(footer).toContainElement(screen.getByRole('button', { name: 'Duplicate' }));
+      expect(footer).toContainElement(screen.getByRole('button', { name: 'Delete' }));
+
+      fireEvent.click(screen.getByRole('button', { name: 'Clear selection' }));
+      expect(useEditorStore.getState().selection.nodeIds).toEqual([]);
+      expect(screen.queryByLabelText('Selection inspector')).not.toBeInTheDocument();
     });
   });
 });

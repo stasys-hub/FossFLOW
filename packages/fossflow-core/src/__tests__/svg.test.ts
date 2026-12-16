@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { getCoreIconDataUrl, getCoreIconSvg } from '../catalog/coreIconSvgs.js';
 import { CORE_ICONS } from '../catalog/defaultIcons.js';
 import { applyCommands } from '../commands.js';
+import { resolveConnectorLabelPlacements } from '../connectorLabels.js';
 import { createEmptyDiagram } from '../schema/diagram.js';
 import {
   computeNodeLabelLayout,
@@ -116,14 +117,16 @@ describe('exportDiagramToSvg', () => {
     expect(svg).not.toContain('javascript:alert(1)');
     expect(svg).toContain('Primary Cluster');
 
-    // Verify painter's order: zones -> connectors -> nodes -> text-boxes
+    // Verify painter's order: zones -> connectors -> nodes -> connector-labels -> text-boxes
     const zonesPos = svg.indexOf('<g class="zones">');
     const connectorsPos = svg.indexOf('<g class="connectors">');
     const nodesPos = svg.indexOf('<g class="nodes">');
+    const connectorLabelsPos = svg.indexOf('<g class="connector-labels">');
     const textBoxesPos = svg.indexOf('<g class="text-boxes">');
     expect(zonesPos).toBeLessThan(connectorsPos);
     expect(connectorsPos).toBeLessThan(nodesPos);
-    expect(nodesPos).toBeLessThan(textBoxesPos);
+    expect(nodesPos).toBeLessThan(connectorLabelsPos);
+    expect(connectorLabelsPos).toBeLessThan(textBoxesPos);
   });
 
   it('escapes XML special characters across all user-controlled text to prevent XSS', () => {
@@ -443,5 +446,40 @@ describe('exportDiagramToSvg', () => {
     expect(animatedSvg).toContain('class="connector-flow-forward"');
     expect(animatedSvg).toContain('class="connector-flow-backward"');
     expect(animatedSvg).toContain('stroke-opacity="0.28"');
+  });
+
+  it('auto-offsets colliding default connector labels while honoring explicit positions', () => {
+    const horizontalLine = [
+      { x: 0, y: 0 },
+      { x: 300, y: 0 }
+    ];
+    const verticalLine = [
+      { x: 150, y: -150 },
+      { x: 150, y: 150 }
+    ];
+
+    // Crossing default connectors both want (150, 0) at t=0.5; second label shifts away cleanly.
+    const crossing = resolveConnectorLabelPlacements([
+      { id: 'c1', text: 'HTTPS', points: horizontalLine },
+      { id: 'c2', text: 'gRPC', points: verticalLine }
+    ]);
+    expect(crossing).toHaveLength(2);
+    expect(crossing[0]?.position).toBe(0.5);
+    expect(crossing[1]?.position).not.toBe(0.5);
+
+    // Explicit user labelPosition is preserved verbatim while default labels route around it.
+    const withExplicit = resolveConnectorLabelPlacements([
+      { id: 'auto', text: 'Auto', points: horizontalLine },
+      { id: 'pinned', text: 'Pinned', points: verticalLine, explicitPosition: 0.5 }
+    ]);
+    expect(withExplicit.find((l) => l.id === 'pinned')?.position).toBe(0.5);
+    expect(withExplicit.find((l) => l.id === 'auto')?.position).not.toBe(0.5);
+
+    // Default label shifts away from a node obstacle sitting directly at its midpoint.
+    const avoidingObstacle = resolveConnectorLabelPlacements(
+      [{ id: 'c-obs', text: 'API', points: horizontalLine }],
+      [{ x: 120, y: -25, width: 60, height: 50 }]
+    );
+    expect(avoidingObstacle[0]?.position).not.toBe(0.5);
   });
 });

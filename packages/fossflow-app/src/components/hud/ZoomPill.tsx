@@ -103,7 +103,7 @@ export const ZoomPill = () => {
             )}
           >
             <Maximize2 className="h-3.5 w-3.5" />
-            <span>Fit</span>
+            <span className="hidden md:inline">Fit</span>
           </button>
         </Tooltip>
       </fieldset>

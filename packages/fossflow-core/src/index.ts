@@ -1,6 +1,7 @@
 export * from './catalog/coreIconSvgs.js';
 export * from './catalog/defaultIcons.js';
 export * from './commands.js';
+export * from './connectorLabels.js';
 export * from './contracts.js';
 export * from './geometry.js';
 export * from './layout.js';

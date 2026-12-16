@@ -6,7 +6,7 @@ import { cn } from '@/lib/cn';
 import { useEditorStore } from '@/store/editorStore';
 
 const resolveLeftOffsetClass = (sidebarCollapsed: boolean): string =>
-  sidebarCollapsed ? 'left-[252px]' : 'left-[300px]';
+  sidebarCollapsed ? 'left-[216px] sm:left-[252px]' : 'left-[276px] lg:left-[300px]';
 
 /**
  * Floating top-left multi-view tab bar dynamically offset away from the unified
@@ -86,7 +86,7 @@ export const ViewTabsBar = () => {
         className={cn(
           'pointer-events-none fixed top-3 z-30 flex items-center transition-[left,right] duration-200 ease-out',
           leftOffsetClass,
-          hasInspector ? 'right-[300px]' : 'right-3'
+          hasInspector ? 'right-[272px] lg:right-[300px]' : 'right-3'
         )}
       >
         <div
@@ -226,7 +226,7 @@ export const ViewTabsBar = () => {
               )}
             >
               <Play className="h-3 w-3" />
-              <span>Present</span>
+              <span className="hidden lg:inline">Present</span>
             </button>
           </Tooltip>
         </div>

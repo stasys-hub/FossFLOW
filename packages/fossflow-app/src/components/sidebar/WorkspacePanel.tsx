@@ -248,7 +248,9 @@ export const WorkspacePanel = () => {
         className={cn(
           'fixed left-3 top-3 z-30 flex flex-col transition-[width] duration-200 ease-out',
           FLOATING_SURFACE_CLASS,
-          collapsed ? 'w-[228px]' : 'bottom-3 w-[276px]'
+          collapsed
+            ? 'w-[196px] sm:w-[228px]'
+            : 'bottom-3 w-[256px] max-w-[calc(100vw-24px)] lg:w-[276px]'
         )}
       >
         {/* Header: Brand App Menu + inline-editable diagram title + collapse toggle */}
