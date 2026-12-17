@@ -34,10 +34,10 @@ export const WorkspaceModals = () => {
           if (!open) close();
         }}
         title="Import / Export"
-        description="Copy or download vector SVG, 2x PNG, and JSON v2, or import existing diagrams."
+        description="Export SVG, 2× PNG, or JSON v2, or import JSON and Compose / Podman / Kubernetes manifests."
         className="max-w-lg"
       >
-        <ImportExportPanel />
+        <ImportExportPanel onComplete={close} />
       </ModalDialog>
 
       <ModalDialog

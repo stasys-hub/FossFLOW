@@ -14,6 +14,7 @@ Follow this sequence whenever creating or modifying a diagram:
 1. **Discover icons or starter templates first**
    - Call `search_icons` (or read `icons://catalog`) before choosing icon IDs so every node references a real built-in `core:*` icon or an installed pack/custom icon.
    - If the request fits a common pattern (`microservices`, `kubernetes-cluster`, `event-driven-pipeline`, `ai-rag-stack`), inspect `list_templates` (or `templates://catalog`) and bootstrap with `apply_template`.
+   - If the user has existing Compose (`compose.yml`), Podman Quadlet (`.container`/`.pod`/`.network`/`.volume`), `podman generate kube`, or Kubernetes / `helm template` YAML manifests, call `import_infrastructure` first to generate a deterministic, collision-free baseline diagram with secret values redacted, then refine labels/styling if needed.
    - For an existing diagram, inspect `get_diagram` (or `diagram://{id}`) first; large base64 custom assets are automatically stripped to `<custom-asset>` to preserve context budget.
 
 2. **Plan enclosing zones with 1-tile padding**

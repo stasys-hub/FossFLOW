@@ -393,4 +393,95 @@ test.describe('FossFLOW canvas UX regressions', () => {
     expect(pageErrors).toEqual([]);
     expect(consoleErrors).toEqual([]);
   });
+
+  test('imports Compose and Kubernetes manifests end-to-end via Import / Export Infrastructure tab', async ({
+    page
+  }) => {
+    const { pageErrors, consoleErrors } = attachErrorCollectors(page);
+    await page.goto('/');
+    await expect(page.getByRole('application')).toBeVisible({ timeout: 15_000 });
+
+    // Open Import / Export modal via App Menu -> Infrastructure tab.
+    await page.getByRole('button', { name: 'Workspace menu' }).click();
+    await page.getByRole('menuitem', { name: 'Import / Export' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Import / Export' });
+    await expect(dialog).toBeVisible();
+
+    await dialog.getByRole('tab', { name: 'Infrastructure' }).click();
+    const manifestInput = dialog.getByLabel('Paste infrastructure manifest');
+
+    await manifestInput.fill(`
+name: e2e-stack
+networks:
+  edge: {}
+  data: {}
+volumes:
+  pg_vol: {}
+services:
+  traefik:
+    image: traefik:v3
+    networks: [edge]
+    depends_on: [postgres]
+  postgres:
+    image: postgres:16
+    networks: [data]
+    volumes:
+      - pg_vol:/var/lib/postgresql/data
+`);
+
+    await expect(dialog.getByText('Compose Spec (Docker / Podman)')).toBeVisible();
+    await expect(dialog.getByTestId('infra-import-preview')).toContainText('3 nodes · 2 zones');
+    await dialog.getByRole('button', { name: 'Import to View' }).click();
+
+    await expect(dialog).toBeHidden();
+    const canvas = page.getByTestId('isometric-canvas');
+    await expect(canvas.getByText('traefik', { exact: true })).toBeVisible();
+    await expect(canvas.getByText('postgres', { exact: true })).toBeVisible();
+    await expect(canvas.getByText('pg_vol', { exact: true })).toBeVisible();
+
+    // Re-open and import a Kubernetes manifest as a brand-new diagram.
+    await page.getByRole('button', { name: 'Workspace menu' }).click();
+    await page.getByRole('menuitem', { name: 'Import / Export' }).click();
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('tab', { name: 'Infrastructure' }).click();
+
+    await dialog.getByLabel('Paste infrastructure manifest').fill(`
+apiVersion: v1
+kind: Service
+metadata:
+  name: checkout-svc
+spec:
+  type: LoadBalancer
+  selector:
+    app: checkout
+  ports:
+    - port: 443
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: checkout-api
+spec:
+  replicas: 2
+  template:
+    metadata:
+      labels:
+        app: checkout
+    spec:
+      containers:
+        - name: api
+          image: ghcr.io/acme/checkout:1.0
+`);
+
+    await expect(dialog.getByText('Kubernetes / Helm YAML')).toBeVisible();
+    await expect(dialog.getByTestId('infra-import-preview')).toContainText('2 nodes');
+    await dialog.getByRole('button', { name: 'New Diagram' }).click();
+
+    await expect(dialog).toBeHidden();
+    await expect(canvas.getByText('checkout-svc', { exact: true })).toBeVisible();
+    await expect(canvas.getByText('checkout-api', { exact: true })).toBeVisible();
+
+    expect(pageErrors).toEqual([]);
+    expect(consoleErrors).toEqual([]);
+  });
 });

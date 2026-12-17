@@ -4,6 +4,7 @@ export * from './commands.js';
 export * from './connectorLabels.js';
 export * from './contracts.js';
 export * from './geometry.js';
+export * from './importers/index.js';
 export * from './layout.js';
 export * from './pathfinder.js';
 export * from './schema/diagram.js';

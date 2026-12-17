@@ -1052,5 +1052,153 @@ describe('Wave 3 UI Shell', () => {
       expect(useEditorStore.getState().selection.nodeIds).toEqual([]);
       expect(screen.queryByLabelText('Selection inspector')).not.toBeInTheDocument();
     });
+
+    it('detects and imports Compose manifests from the Infrastructure tab in ImportExportPanel', async () => {
+      const onComplete = vi.fn();
+      render(<ImportExportPanel onComplete={onComplete} />);
+
+      fireEvent.click(screen.getByRole('tab', { name: 'Infrastructure' }));
+      const textarea = screen.getByLabelText('Paste infrastructure manifest');
+      fireEvent.change(textarea, {
+        target: {
+          value: `
+services:
+  gateway:
+    image: nginx:alpine
+    depends_on: [db]
+  db:
+    image: postgres:16
+`
+        }
+      });
+
+      expect(screen.getByText('Compose Spec (Docker / Podman)')).toBeInTheDocument();
+      const preview = screen.getByTestId('infra-import-preview');
+      expect(preview).toHaveTextContent('2 nodes');
+      expect(preview).toHaveTextContent('1 links');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Import to View' }));
+
+      await waitFor(() => {
+        expect(onComplete).toHaveBeenCalledTimes(1);
+      });
+      const activeView = useEditorStore.getState().document.views[0];
+      expect(activeView?.items).toHaveLength(2);
+      expect(activeView?.connectors).toHaveLength(1);
+    });
+
+    it('supports Kubernetes ConfigMap/Secret toggle, New Diagram import, and Helm template error alert in ImportExportPanel', async () => {
+      const onComplete = vi.fn();
+      render(<ImportExportPanel onComplete={onComplete} />);
+
+      fireEvent.click(screen.getByRole('tab', { name: 'Infrastructure' }));
+      const textarea = screen.getByLabelText('Paste infrastructure manifest');
+
+      // Unrendered Helm template shows actionable alert instead of preview.
+      fireEvent.change(textarea, {
+        target: {
+          value: 'apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: {{ .Release.Name }}\n'
+        }
+      });
+      expect(screen.getByRole('alert')).toHaveTextContent(/helm template/i);
+      expect(screen.queryByTestId('infra-import-preview')).not.toBeInTheDocument();
+
+      // Rendered Kubernetes YAML reveals ConfigMaps & Secrets toggle and updates preview counts live.
+      fireEvent.change(textarea, {
+        target: {
+          value: `
+apiVersion: v1
+kind: Service
+metadata:
+  name: api-svc
+spec:
+  selector:
+    app: api
+  ports:
+    - port: 80
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+spec:
+  template:
+    metadata:
+      labels:
+        app: api
+    spec:
+      containers:
+        - name: api
+          image: ghcr.io/acme/api:1.0
+          envFrom:
+            - secretRef:
+                name: api-secret
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: api-secret
+stringData:
+  TOKEN: "UI_SECRET_SHOULD_NOT_APPEAR"
+`
+        }
+      });
+
+      expect(screen.getByText('Kubernetes / Helm YAML')).toBeInTheDocument();
+      expect(screen.getByTestId('infra-import-preview')).toHaveTextContent('2 nodes');
+
+      // Toggle ConfigMaps & Secrets on -> 3 nodes (Service + Deployment + Secret metadata).
+      fireEvent.click(screen.getByRole('switch', { name: 'Include ConfigMaps and Secrets' }));
+      expect(screen.getByTestId('infra-import-preview')).toHaveTextContent('3 nodes');
+
+      fireEvent.click(screen.getByRole('button', { name: 'New Diagram' }));
+      await waitFor(() => {
+        expect(onComplete).toHaveBeenCalledTimes(1);
+      });
+      const state = useEditorStore.getState();
+      expect(state.document.items).toHaveLength(3);
+      expect(JSON.stringify(state.document)).not.toContain('UI_SECRET_SHOULD_NOT_APPEAR');
+    });
+
+    it('imports multi-file Podman Quadlets via file input in ImportExportPanel', async () => {
+      const onComplete = vi.fn();
+      const { container } = render(<ImportExportPanel onComplete={onComplete} />);
+
+      fireEvent.click(screen.getByRole('tab', { name: 'Infrastructure' }));
+      const fileInput = container.querySelector('input[type="file"][multiple]') as HTMLInputElement;
+      expect(fileInput).toBeTruthy();
+
+      const podFile = new File(['[Pod]\nPodName=media\n'], 'media.pod', { type: 'text/plain' });
+      const webFile = new File(['[Container]\nImage=caddy:2\nPod=media.pod\n'], 'web.container', {
+        type: 'text/plain'
+      });
+      const dbFile = new File(
+        ['[Unit]\nBefore=web.container\n[Container]\nImage=postgres:16\nPod=media.pod\n'],
+        'db.container',
+        { type: 'text/plain' }
+      );
+      // jsdom File.prototype.text may be absent in older setups; ensure .text() resolves cleanly.
+      for (const [file, content] of [
+        [podFile, '[Pod]\nPodName=media\n'],
+        [webFile, '[Container]\nImage=caddy:2\nPod=media.pod\n'],
+        [dbFile, '[Container]\nImage=postgres:16\nPod=media.pod\n']
+      ] as const) {
+        Object.defineProperty(file, 'text', { value: async () => content });
+      }
+
+      fireEvent.change(fileInput, { target: { files: [podFile, webFile, dbFile] } });
+
+      await waitFor(() => {
+        expect(screen.getByText('Podman Quadlets')).toBeInTheDocument();
+      });
+      expect(screen.getByText('media.pod')).toBeInTheDocument();
+      expect(screen.getByTestId('infra-import-preview')).toHaveTextContent('2 nodes');
+
+      // Removing a file chip updates preview live.
+      fireEvent.click(screen.getByRole('button', { name: 'Remove db.container' }));
+      await waitFor(() => {
+        expect(screen.getByTestId('infra-import-preview')).toHaveTextContent('1 nodes');
+      });
+    });
   });
 });

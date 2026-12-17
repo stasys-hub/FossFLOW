@@ -773,6 +773,53 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
       scheduleLocalPersist(get);
     },
 
+    applyDocumentToActiveView: (imported: DiagramDocument) => {
+      clearActiveTransaction();
+      const sourceView = imported.views[0];
+      if (!sourceView) {
+        set({ lastError: 'Imported diagram does not contain a view.' });
+        return;
+      }
+
+      const state = get();
+      const previous = structuredClone(state.document);
+      const nextDoc = structuredClone(state.document);
+      const targetView = nextDoc.views.find((v) => v.id === state.activeViewId) ?? nextDoc.views[0];
+      if (!targetView) return;
+
+      const existingItemMap = new Map(nextDoc.items.map((item) => [item.id, item]));
+      for (const item of imported.items) {
+        existingItemMap.set(item.id, structuredClone(item));
+      }
+      nextDoc.items = Array.from(existingItemMap.values());
+
+      const existingColorIds = new Set(nextDoc.colors.map((c) => c.id));
+      for (const color of imported.colors) {
+        if (!existingColorIds.has(color.id)) {
+          nextDoc.colors.push(structuredClone(color));
+        }
+      }
+
+      targetView.items = structuredClone(sourceView.items);
+      targetView.zones = structuredClone(sourceView.zones);
+      targetView.connectors = structuredClone(sourceView.connectors);
+      targetView.textBoxes = structuredClone(sourceView.textBoxes);
+
+      const nextPast = [...state.past, previous].slice(-MAX_HISTORY);
+      set({
+        document: nextDoc,
+        past: nextPast,
+        future: [],
+        dirty: true,
+        motionHint: 'layout',
+        selection: { ...EMPTY_SELECTION },
+        hoveredNodeId: null,
+        validationIssues: validateDiagram(nextDoc),
+        lastError: null
+      });
+      scheduleLocalPersist(get);
+    },
+
     setDocument: (document, meta) => {
       clearActiveTransaction();
       const state = get();
@@ -1950,6 +1997,12 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
       const templateDoc = createDiagramFromTemplate(templateId, normalizedTitle);
       const id = makeSafeDiagramId(templateDoc.title);
       const doc: DiagramDocument = { ...templateDoc, id };
+      await persistAndActivateNewDiagram(doc, id);
+    },
+
+    createFromDocument: async (imported: DiagramDocument) => {
+      const id = makeSafeDiagramId(imported.title || 'Imported Diagram');
+      const doc: DiagramDocument = { ...structuredClone(imported), id };
       await persistAndActivateNewDiagram(doc, id);
     },
 
