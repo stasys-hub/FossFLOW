@@ -157,4 +157,43 @@ describe('Hierarchical drill-down views UI & store (ADR-0013)', () => {
     fireEvent.wheel(canvas, { deltaY: 120, clientX: 400, clientY: 300 });
     expect(useEditorStore.getState().activeViewId).toBe(level1Id);
   });
+
+  it('opens sub-views hierarchy popover from top navbar tab, highlights linked node on hover, and jumps directly to nested views', () => {
+    const ordersViewId = useEditorStore.getState().createLinkedViewForNode('orders');
+    expect(ordersViewId).toBeTruthy();
+    if (!ordersViewId) return;
+
+    const workerViewId = useEditorStore
+      .getState()
+      .createView('Orders Worker', undefined, ordersViewId);
+    useEditorStore.getState().setActiveView('main');
+    const meshViewId = useEditorStore.getState().createLinkedViewForZone('mesh');
+    expect(meshViewId).toBeTruthy();
+    useEditorStore.getState().drillOutToParent();
+
+    render(<ViewTabsBar />);
+
+    const trigger = screen.getByTestId('view-subviews-trigger-main');
+    expect(trigger).toBeInTheDocument();
+    fireEvent.click(trigger);
+
+    const popover = screen.getByTestId('view-subviews-popover');
+    expect(popover).toBeInTheDocument();
+    expect(popover).toHaveTextContent('Node: Orders Service');
+    expect(popover).toHaveTextContent('Zone: Services Mesh');
+    expect(popover).toHaveTextContent('Orders Worker');
+
+    // Hovering a node-linked sub-view highlights its parent node on the canvas.
+    const ordersItem = screen.getByTestId(`view-subview-item-${ordersViewId}`);
+    fireEvent.mouseEnter(ordersItem);
+    expect(useEditorStore.getState().hoveredNodeId).toBe('orders');
+    fireEvent.mouseLeave(ordersItem);
+    expect(useEditorStore.getState().hoveredNodeId).toBeNull();
+
+    // Clicking a 2nd-level nested view jumps straight into it with a zoom-in transition.
+    fireEvent.click(screen.getByTestId(`view-subview-item-${workerViewId}`));
+    expect(useEditorStore.getState().activeViewId).toBe(workerViewId);
+    expect(useEditorStore.getState().viewTransition?.direction).toBe('in');
+    expect(screen.queryByTestId('view-subviews-popover')).not.toBeInTheDocument();
+  });
 });
