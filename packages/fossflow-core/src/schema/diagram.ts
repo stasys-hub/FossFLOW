@@ -55,7 +55,8 @@ export const viewNodeSchema = z.object({
   id: z.string().min(1),
   tile: coordsSchema,
   labelHeight: z.number().min(0).max(400).optional(),
-  iconScale: z.number().min(MIN_ICON_SCALE).max(MAX_ICON_SCALE).optional()
+  iconScale: z.number().min(MIN_ICON_SCALE).max(MAX_ICON_SCALE).optional(),
+  linkedViewId: z.string().min(1).optional()
 });
 
 export const zoneSchema = z.object({
@@ -63,7 +64,8 @@ export const zoneSchema = z.object({
   from: coordsSchema,
   to: coordsSchema,
   color: z.string().min(1).optional(),
-  label: z.string().optional()
+  label: z.string().optional(),
+  linkedViewId: z.string().min(1).optional()
 });
 
 export const connectorAnchorRefSchema = z
@@ -108,6 +110,7 @@ export const viewSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
   description: z.string().optional(),
+  parentViewId: z.string().min(1).optional(),
   items: z.array(viewNodeSchema).default([]),
   zones: z.array(zoneSchema).default([]),
   connectors: z.array(connectorSchema).default([]),

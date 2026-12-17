@@ -484,4 +484,62 @@ spec:
     expect(pageErrors).toEqual([]);
     expect(consoleErrors).toEqual([]);
   });
+
+  test('hierarchical drill-down views: create detail view, navigate breadcrumbs, and zoom in via canvas badge', async ({
+    page
+  }) => {
+    const { pageErrors, consoleErrors } = attachErrorCollectors(page);
+    await page.goto('/');
+
+    const canvas = page.getByTestId('isometric-canvas');
+    await expect(canvas).toBeVisible();
+    await expect(canvas.getByText('App Server')).toBeVisible();
+
+    // Select the first starter node and create a zoom-in detail view from the right inspector.
+    const firstNode = canvas.locator('[data-node-id]').first();
+    const firstNodeId = await firstNode.getAttribute('data-node-id');
+    expect(firstNodeId).toBeTruthy();
+    await firstNode.locator('image').first().click();
+
+    const inspector = page.getByLabel('Selection inspector');
+    await expect(inspector).toBeVisible();
+    const nodeName = await inspector.locator('#inspector-node-name').inputValue();
+
+    const createDetailBtn = page.getByTestId('inspector-create-detail-view-btn');
+    await expect(createDetailBtn).toBeVisible();
+    await createDetailBtn.click();
+
+    // Breadcrumbs & Zoom Out button appear inside the newly created detail view.
+    const zoomOutBtn = page.getByTestId('view-zoom-out-btn');
+    await expect(zoomOutBtn).toBeVisible();
+    await expect(page.getByTestId('view-breadcrumbs')).toContainText('Main');
+    await expect(page.getByRole('tab', { name: nodeName, selected: true })).toBeVisible();
+
+    // Zoom out to parent Main view; canvas drill-in badge is visible on the linked node.
+    await zoomOutBtn.click();
+    await expect(zoomOutBtn).toBeHidden();
+    const drillBadge = canvas.getByTestId(`node-drill-badge-${firstNodeId ?? ''}`);
+    await expect(drillBadge).toBeVisible();
+
+    // Clicking the drill-in badge smoothly zooms back into the detail view.
+    await drillBadge.click();
+    await expect(zoomOutBtn).toBeVisible();
+    await expect(page.getByRole('tab', { name: nodeName, selected: true })).toBeVisible();
+
+    // Scrolling completely out past minimum zoom (25%) automatically zooms back out to Main.
+    const box = await canvas.boundingBox();
+    expect(box).not.toBeNull();
+    await page.mouse.move(
+      (box?.x ?? 0) + (box?.width ?? 800) / 2,
+      (box?.y ?? 0) + (box?.height ?? 600) / 2
+    );
+    for (let i = 0; i < 14; i += 1) {
+      await page.mouse.wheel(0, 120);
+    }
+    await expect(zoomOutBtn).toBeHidden();
+    await expect(canvas.getByTestId(`node-drill-badge-${firstNodeId ?? ''}`)).toBeVisible();
+
+    expect(pageErrors).toEqual([]);
+    expect(consoleErrors).toEqual([]);
+  });
 });

@@ -6,6 +6,7 @@ import {
   type DiagramColor,
   type DiagramCommand,
   type DiagramView,
+  getViewDepth,
   MAX_ICON_SCALE,
   MIN_ICON_SCALE,
   type NodeItem,
@@ -15,7 +16,7 @@ import {
   type Zone
 } from '@fossflow/core';
 import DOMPurify from 'dompurify';
-import { Copy, Eye, Pencil, Trash2, X } from 'lucide-react';
+import { Copy, Eye, Pencil, Plus, Trash2, X, ZoomIn } from 'lucide-react';
 import type React from 'react';
 import { useEffect, useMemo, useState } from 'react';
 import { buildConnectNodesCommand, extractConnectorRoute } from '@/components/canvas/canvasMath';
@@ -182,6 +183,101 @@ const ColorSwatches = ({ colors, selectedColor, onSelect }: ColorSwatchesProps) 
   </div>
 );
 
+interface LinkedViewSectionProps {
+  activeViewId: string;
+  linkedViewId?: string;
+  onLinkView: (targetViewId: string | null) => void;
+  onCreateLinkedView: () => void;
+  onDrillIntoView: (targetViewId: string) => void;
+}
+
+const LinkedViewSection = ({
+  activeViewId,
+  linkedViewId,
+  onLinkView,
+  onCreateLinkedView,
+  onDrillIntoView
+}: LinkedViewSectionProps) => {
+  const views = useEditorStore((s) => s.document.views);
+  const candidateViews = useMemo(
+    () => views.filter((view) => view.id !== activeViewId),
+    [activeViewId, views]
+  );
+  const linkedView = linkedViewId ? views.find((view) => view.id === linkedViewId) : undefined;
+
+  return (
+    <div className="flex flex-col gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-subtle)]/65 p-2.5">
+      <div className="flex items-center justify-between gap-2">
+        <label
+          htmlFor="inspector-linked-view"
+          className="flex items-center gap-1.5 text-[11px] font-medium text-[var(--text-muted)]"
+        >
+          <ZoomIn className="h-3.5 w-3.5 text-[var(--accent)]" />
+          <span>Zoom-In Detail View</span>
+        </label>
+        {linkedView && (
+          <button
+            type="button"
+            onClick={() => onLinkView(null)}
+            className="rounded px-1.5 py-0.5 text-[10px] font-medium text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
+          >
+            Unlink
+          </button>
+        )}
+      </div>
+
+      <select
+        id="inspector-linked-view"
+        aria-label="Zoom-in detail view"
+        value={linkedView?.id ?? ''}
+        onChange={(event) => {
+          const nextValue = event.target.value;
+          onLinkView(nextValue.length > 0 ? nextValue : null);
+        }}
+        className={cn(
+          'h-8 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-2 text-xs',
+          'text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none'
+        )}
+      >
+        <option value="">None (no drill-down)</option>
+        {candidateViews.map((view) => {
+          const depth = getViewDepth(views, view.id);
+          const prefix = depth > 0 ? `${'↳ '.repeat(Math.min(depth, 3))}` : '';
+          return (
+            <option key={view.id} value={view.id}>
+              {`${prefix}${view.name}`}
+            </option>
+          );
+        })}
+      </select>
+
+      {linkedView ? (
+        <Button
+          size="sm"
+          variant="default"
+          data-testid="inspector-zoom-in-btn"
+          onClick={() => onDrillIntoView(linkedView.id)}
+          className="w-full"
+        >
+          <ZoomIn className="h-3.5 w-3.5" />
+          <span className="truncate">{`Zoom into ${linkedView.name}`}</span>
+        </Button>
+      ) : (
+        <Button
+          size="sm"
+          variant="secondary"
+          data-testid="inspector-create-detail-view-btn"
+          onClick={onCreateLinkedView}
+          className="w-full"
+        >
+          <Plus className="h-3.5 w-3.5" />
+          <span>Create Zoom-In View</span>
+        </Button>
+      )}
+    </div>
+  );
+};
+
 interface NodeInspectorProps {
   viewId: string;
   nodeItem: NodeItem;
@@ -195,6 +291,9 @@ const NodeInspector = ({ viewId, nodeItem, viewNode }: NodeInspectorProps) => {
   const beginTransaction = useEditorStore((s) => s.beginTransaction);
   const commitTransaction = useEditorStore((s) => s.commitTransaction);
   const addCustomIcon = useEditorStore((s) => s.addCustomIcon);
+  const linkNodeToView = useEditorStore((s) => s.linkNodeToView);
+  const createLinkedViewForNode = useEditorStore((s) => s.createLinkedViewForNode);
+  const drillIntoView = useEditorStore((s) => s.drillIntoView);
 
   const [nameDraft, setNameDraft] = useState(nodeItem.name);
   const [descDraft, setDescDraft] = useState(nodeItem.description ?? '');
@@ -657,6 +756,16 @@ const NodeInspector = ({ viewId, nodeItem, viewNode }: NodeInspectorProps) => {
           />
         </div>
       </div>
+
+      <LinkedViewSection
+        activeViewId={viewId}
+        linkedViewId={viewNode.linkedViewId}
+        onLinkView={(targetViewId) => linkNodeToView(nodeItem.id, targetViewId)}
+        onCreateLinkedView={() => {
+          createLinkedViewForNode(nodeItem.id);
+        }}
+        onDrillIntoView={drillIntoView}
+      />
     </div>
   );
 };
@@ -669,6 +778,9 @@ interface ZoneInspectorProps {
 
 const ZoneInspector = ({ viewId, zone, colors }: ZoneInspectorProps) => {
   const executeCommand = useEditorStore((s) => s.executeCommand);
+  const linkZoneToView = useEditorStore((s) => s.linkZoneToView);
+  const createLinkedViewForZone = useEditorStore((s) => s.createLinkedViewForZone);
+  const drillIntoView = useEditorStore((s) => s.drillIntoView);
   const [labelDraft, setLabelDraft] = useState(zone.label ?? '');
 
   useEffect(() => {
@@ -736,6 +848,16 @@ const ZoneInspector = ({ viewId, zone, colors }: ZoneInspectorProps) => {
           </span>
         </div>
       </div>
+
+      <LinkedViewSection
+        activeViewId={viewId}
+        linkedViewId={zone.linkedViewId}
+        onLinkView={(targetViewId) => linkZoneToView(zone.id, targetViewId)}
+        onCreateLinkedView={() => {
+          createLinkedViewForZone(zone.id);
+        }}
+        onDrillIntoView={drillIntoView}
+      />
     </div>
   );
 };

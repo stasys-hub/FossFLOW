@@ -47,7 +47,7 @@ Follow this sequence whenever creating or modifying a diagram:
   - `style: "DASHED"` — asynchronous events, message queues, and control-plane watches
   - `style: "DOTTED"` — telemetry, metrics, logs, and observability streams
   - Set `direction` (`FORWARD`, `BACKWARD`, `BIDIRECTIONAL`, `NONE`) and concise `description` badges (`HTTPS`, `gRPC`, `OrderCreated`).
-- **Use multi-view for complex architectures:** Rather than crowding 25+ components into a single canvas, use `manage_view` to split diagrams into focused views such as `System Overview`, `Network & Security`, and `Data Flow`.
+- **Use hierarchical multi-view drill-down for complex architectures:** Rather than crowding 25+ components into a single canvas, use `manage_view` with `parentViewId` plus `linkedViewId` on overview nodes or zones (`ADR-0013`) to build C4-style zoom-in/zoom-out layers (e.g., `System Overview` → click `Services Mesh` or `Orders Service` → detailed internals view).
 
 ## Icon Rules
 

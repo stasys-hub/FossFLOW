@@ -82,6 +82,7 @@ Planned delivery:
 | I-9 | Infrastructure & diagram format importers — Tier 1 (Compose, Podman Quadlets, Kubernetes/Helm) **Done (`ADR-0011`)**; Tier 2/3 (Terraform, Mermaid, D2) open | High | M–L | **ADR-0011 Accepted** (Tier 1); future ADR for Tier 2/3 |
 | I-10 | Optional minimap toggle (bottom-right viewport overview next to ZoomPill) | Medium | S | None |
 | I-11 | Smart snap alignment guides & keyboard nudging polish | Medium | S–M | None |
+| I-12 | Hierarchical drill-down ("zoom in / zoom out") views **Done (`ADR-0013`)** | High | S–M | **ADR-0013 Accepted** |
 
 ### I-8: Shareable URL / stateless snapshot links *(Planned ADR after Batch 2)*
 - Encode a compressed v2 diagram JSON payload in the URL hash (`#d=...`), similar to Excalidraw and Mermaid Live, so diagrams can be shared via PRs, RFCs, or the GitHub Pages demo with zero backend required.
@@ -102,6 +103,9 @@ Planned delivery:
 
 ### I-11: Smart snap alignment guides & keyboard nudging polish
 - Live isometric X/Y alignment guide lines when dragging nodes into alignment with neighboring nodes, paired with refined keyboard nudging for nodes and connector waypoints.
+
+### I-12: Hierarchical drill-down ("zoom in / zoom out") views *(Done via ADR-0013)*
+- **Shipped (`ADR-0013`, `feat/drill-down-views`):** Optional `linkedViewId` on nodes/zones and `parentViewId` on views, canvas drill-in badges, double-click / `Enter` / context-menu / Right Inspector one-click detail view creation, breadcrumb bar with **Zoom Out** (`Alt+↑`, `Backspace`, and scroll-out past `25%` min zoom with momentum cooldown), smooth zoom transitions, Presentation Mode integration, and MCP support.
 
 ---
 

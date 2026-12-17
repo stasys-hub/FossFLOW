@@ -7,6 +7,7 @@ import {
   MAX_ICON_SCALE,
   MIN_ICON_SCALE
 } from './schema/diagram.js';
+import { wouldCreateViewCycle } from './viewHierarchy.js';
 
 const cloneDocument = (doc: DiagramDocument): DiagramDocument => structuredClone(doc);
 
@@ -54,6 +55,27 @@ const allocateUniqueId = (prefix: string, baseId: string, usedIds: Set<string>):
   return uniqueId;
 };
 
+const resolveLinkedViewId = (
+  requested: string | null | undefined,
+  existing: string | undefined,
+  currentViewId: string
+): string | undefined => {
+  if (requested === undefined) {
+    return existing;
+  }
+  if (requested === null) {
+    return undefined;
+  }
+  const trimmed = requested.trim();
+  if (trimmed.length === 0) {
+    return undefined;
+  }
+  if (trimmed === currentViewId) {
+    throw new Error(`Cannot link an element to its own view "${currentViewId}".`);
+  }
+  return trimmed;
+};
+
 const cloneViewContents = (
   sourceView: DiagramView,
   targetViewId: string,
@@ -70,7 +92,10 @@ const cloneViewContents = (
     id: node.id,
     tile: { x: node.tile.x, y: node.tile.y },
     ...(node.labelHeight !== undefined ? { labelHeight: node.labelHeight } : {}),
-    ...(node.iconScale !== undefined ? { iconScale: node.iconScale } : {})
+    ...(node.iconScale !== undefined ? { iconScale: node.iconScale } : {}),
+    ...(node.linkedViewId !== undefined && node.linkedViewId !== targetViewId
+      ? { linkedViewId: node.linkedViewId }
+      : {})
   }));
 
   const zones = sourceView.zones.map((zone) => ({
@@ -78,7 +103,10 @@ const cloneViewContents = (
     from: { x: zone.from.x, y: zone.from.y },
     to: { x: zone.to.x, y: zone.to.y },
     ...(zone.color !== undefined ? { color: zone.color } : {}),
-    ...(zone.label !== undefined ? { label: zone.label } : {})
+    ...(zone.label !== undefined ? { label: zone.label } : {}),
+    ...(zone.linkedViewId !== undefined && zone.linkedViewId !== targetViewId
+      ? { linkedViewId: zone.linkedViewId }
+      : {})
   }));
 
   const anchorIdMap = new Map<string, string>();
@@ -216,11 +244,18 @@ const applyCommandMutable = (next: DiagramDocument, command: DiagramCommand): vo
       }
 
       const viewIdx = view.items.findIndex((vi) => vi.id === command.id);
+      const existingViewNode = viewIdx >= 0 ? view.items[viewIdx] : undefined;
+      const nextLinkedViewId = resolveLinkedViewId(
+        command.linkedViewId,
+        existingViewNode?.linkedViewId,
+        view.id
+      );
       const nextViewNode = {
         id: command.id,
         tile,
         ...(command.labelHeight !== undefined ? { labelHeight: command.labelHeight } : {}),
-        ...(command.iconScale !== undefined ? { iconScale: command.iconScale } : {})
+        ...(command.iconScale !== undefined ? { iconScale: command.iconScale } : {}),
+        ...(nextLinkedViewId !== undefined ? { linkedViewId: nextLinkedViewId } : {})
       };
       if (viewIdx >= 0) view.items[viewIdx] = nextViewNode;
       else view.items.push(nextViewNode);
@@ -277,12 +312,19 @@ const applyCommandMutable = (next: DiagramDocument, command: DiagramCommand): vo
       const rawTo = cloneIntegerCoords(command.to, 'Zone to');
       const { from, to } = normalizeBounds(rawFrom, rawTo);
       const zoneIdx = view.zones.findIndex((z) => z.id === command.id);
+      const existingZone = zoneIdx >= 0 ? view.zones[zoneIdx] : undefined;
+      const nextLinkedViewId = resolveLinkedViewId(
+        command.linkedViewId,
+        existingZone?.linkedViewId,
+        view.id
+      );
       const nextZone = {
         id: command.id,
         from,
         to,
         ...(command.color !== undefined ? { color: command.color } : {}),
-        ...(command.label !== undefined ? { label: command.label } : {})
+        ...(command.label !== undefined ? { label: command.label } : {}),
+        ...(nextLinkedViewId !== undefined ? { linkedViewId: nextLinkedViewId } : {})
       };
       if (zoneIdx >= 0) view.zones[zoneIdx] = nextZone;
       else view.zones.push(nextZone);
@@ -397,6 +439,34 @@ const applyCommandMutable = (next: DiagramDocument, command: DiagramCommand): vo
       const name = assertNonEmpty(command.name, 'View name').trim();
       const existingView = next.views.find((v) => v.id === command.id);
 
+      const resolveValidatedParentId = (
+        rawParent: string | null | undefined,
+        currentParent: string | undefined
+      ): string | undefined => {
+        if (rawParent === undefined) {
+          return currentParent;
+        }
+        if (rawParent === null) {
+          return undefined;
+        }
+        const trimmed = rawParent.trim();
+        if (trimmed.length === 0) {
+          return undefined;
+        }
+        if (trimmed === command.id) {
+          throw new Error(`View "${command.id}" cannot be its own parent.`);
+        }
+        if (!next.views.some((v) => v.id === trimmed)) {
+          throw new Error(`Parent view "${trimmed}" not found in diagram.`);
+        }
+        if (existingView && wouldCreateViewCycle(next.views, command.id, trimmed)) {
+          throw new Error(
+            `Setting parent view "${trimmed}" on "${command.id}" would create a hierarchy cycle.`
+          );
+        }
+        return trimmed;
+      };
+
       if (existingView) {
         existingView.name = name;
         if (command.description !== undefined) {
@@ -406,9 +476,19 @@ const applyCommandMutable = (next: DiagramDocument, command: DiagramCommand): vo
             delete existingView.description;
           }
         }
+        const nextParentId = resolveValidatedParentId(
+          command.parentViewId,
+          existingView.parentViewId
+        );
+        if (nextParentId !== undefined) {
+          existingView.parentViewId = nextParentId;
+        } else {
+          delete existingView.parentViewId;
+        }
         break;
       }
 
+      const nextParentId = resolveValidatedParentId(command.parentViewId, undefined);
       const sourceView = command.duplicateFromViewId
         ? next.views.find((v) => v.id === command.duplicateFromViewId)
         : undefined;
@@ -420,6 +500,7 @@ const applyCommandMutable = (next: DiagramDocument, command: DiagramCommand): vo
         id: command.id,
         name,
         ...(command.description ? { description: command.description } : {}),
+        ...(nextParentId !== undefined ? { parentViewId: nextParentId } : {}),
         ...contents
       });
       break;
@@ -433,7 +514,29 @@ const applyCommandMutable = (next: DiagramDocument, command: DiagramCommand): vo
       if (next.views.length <= 1) {
         throw new Error('Cannot remove the last remaining view.');
       }
+      const removedParentId = next.views[viewIdx]?.parentViewId;
       next.views.splice(viewIdx, 1);
+
+      const remainingIds = new Set(next.views.map((v) => v.id));
+      for (const view of next.views) {
+        if (view.parentViewId === targetId) {
+          if (removedParentId && removedParentId !== view.id && remainingIds.has(removedParentId)) {
+            view.parentViewId = removedParentId;
+          } else {
+            delete view.parentViewId;
+          }
+        }
+        for (const node of view.items) {
+          if (node.linkedViewId === targetId) {
+            delete node.linkedViewId;
+          }
+        }
+        for (const zone of view.zones) {
+          if (zone.linkedViewId === targetId) {
+            delete zone.linkedViewId;
+          }
+        }
+      }
       break;
     }
     case 'reorderElements': {

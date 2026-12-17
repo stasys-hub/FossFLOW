@@ -18,7 +18,8 @@ import {
   RotateCcw,
   Rows3,
   Trash2,
-  Type
+  Type,
+  ZoomIn
 } from 'lucide-react';
 import type React from 'react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -131,13 +132,38 @@ export function CanvasContextMenu({
       const items: MenuEntry[] = [];
 
       if (nodeCount <= 1) {
+        const activeView =
+          store.document.views.find((v) => v.id === store.activeViewId) ?? store.document.views[0];
+        const targetViewNode = activeView?.items.find((vi) => vi.id === singleNodeId);
+        const linkedView = targetViewNode?.linkedViewId
+          ? store.document.views.find((v) => v.id === targetViewNode.linkedViewId)
+          : undefined;
+
         items.push(
+          linkedView
+            ? {
+                kind: 'item',
+                id: 'zoom-into-node-view',
+                label: `Zoom into ${linkedView.name}`,
+                icon: <ZoomIn className="h-3.5 w-3.5" />,
+                shortcut: 'Enter',
+                onSelect: runAndClose(() => store.drillIntoView(linkedView.id))
+              }
+            : {
+                kind: 'item',
+                id: 'create-node-detail-view',
+                label: 'Create Zoom-In View',
+                icon: <ZoomIn className="h-3.5 w-3.5" />,
+                onSelect: runAndClose(() => {
+                  store.createLinkedViewForNode(singleNodeId);
+                })
+              },
           {
             kind: 'item',
             id: 'rename-node',
             label: 'Rename',
             icon: <Pencil className="h-3.5 w-3.5" />,
-            shortcut: 'Dbl-Click',
+            shortcut: linkedView ? undefined : 'Dbl-Click',
             onSelect: runAndClose(() => onRenameNode(singleNodeId))
           },
           {
@@ -242,13 +268,38 @@ export function CanvasContextMenu({
 
     if (state.target.kind === 'zone') {
       const targetZoneId = selection.zoneIds[0] ?? state.target.zoneId;
+      const activeView =
+        store.document.views.find((v) => v.id === store.activeViewId) ?? store.document.views[0];
+      const targetZone = activeView?.zones.find((z) => z.id === targetZoneId);
+      const linkedView = targetZone?.linkedViewId
+        ? store.document.views.find((v) => v.id === targetZone.linkedViewId)
+        : undefined;
+
       return [
+        linkedView
+          ? {
+              kind: 'item',
+              id: 'zoom-into-zone-view',
+              label: `Zoom into ${linkedView.name}`,
+              icon: <ZoomIn className="h-3.5 w-3.5" />,
+              shortcut: 'Enter',
+              onSelect: runAndClose(() => store.drillIntoView(linkedView.id))
+            }
+          : {
+              kind: 'item',
+              id: 'create-zone-detail-view',
+              label: 'Create Zoom-In View',
+              icon: <ZoomIn className="h-3.5 w-3.5" />,
+              onSelect: runAndClose(() => {
+                store.createLinkedViewForZone(targetZoneId);
+              })
+            },
         {
           kind: 'item',
           id: 'rename-zone',
           label: 'Rename Zone',
           icon: <Pencil className="h-3.5 w-3.5" />,
-          shortcut: 'Dbl-Click',
+          shortcut: linkedView ? undefined : 'Dbl-Click',
           onSelect: runAndClose(() => onRenameZone(targetZoneId))
         },
         { kind: 'separator', id: 'sep-zone-edit' },

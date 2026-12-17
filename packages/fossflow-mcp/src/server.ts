@@ -554,7 +554,8 @@ export const createFossflowMcpServer = (options: CreateFossflowMcpServerOptions)
         from: coordsInputSchema,
         to: coordsInputSchema,
         color: z.string().min(1).optional(),
-        label: z.string().optional()
+        label: z.string().optional(),
+        linkedViewId: z.string().min(1).nullable().optional()
       }
     },
     async (args) => {
@@ -566,7 +567,8 @@ export const createFossflowMcpServer = (options: CreateFossflowMcpServerOptions)
         from: args.from,
         to: args.to,
         ...(args.color !== undefined ? { color: args.color } : {}),
-        ...(args.label !== undefined ? { label: args.label } : {})
+        ...(args.label !== undefined ? { label: args.label } : {}),
+        ...(args.linkedViewId !== undefined ? { linkedViewId: args.linkedViewId } : {})
       });
       const saved = await backend.saveDiagram(record.id, document);
       return jsonToolResult({
@@ -593,6 +595,7 @@ export const createFossflowMcpServer = (options: CreateFossflowMcpServerOptions)
         tags: z.array(z.string()).optional(),
         labelHeight: z.number().min(0).max(400).optional(),
         iconScale: z.number().min(MIN_ICON_SCALE).max(MAX_ICON_SCALE).optional(),
+        linkedViewId: z.string().min(1).nullable().optional(),
         tile: coordsInputSchema.optional(),
         zoneId: z.string().min(1).optional(),
         relativeTo: relativePlacementSchema.optional()
@@ -611,6 +614,7 @@ export const createFossflowMcpServer = (options: CreateFossflowMcpServerOptions)
         ...(args.tags !== undefined ? { tags: args.tags } : {}),
         ...(args.labelHeight !== undefined ? { labelHeight: args.labelHeight } : {}),
         ...(args.iconScale !== undefined ? { iconScale: args.iconScale } : {}),
+        ...(args.linkedViewId !== undefined ? { linkedViewId: args.linkedViewId } : {}),
         tile
       });
       const saved = await backend.saveDiagram(record.id, document);
@@ -864,7 +868,8 @@ export const createFossflowMcpServer = (options: CreateFossflowMcpServerOptions)
         viewId: safeIdSchema,
         name: z.string().min(1).optional(),
         description: z.string().optional(),
-        duplicateFromViewId: z.string().min(1).optional()
+        duplicateFromViewId: z.string().min(1).optional(),
+        parentViewId: z.string().min(1).nullable().optional()
       }
     },
     async (args) => {
@@ -883,7 +888,8 @@ export const createFossflowMcpServer = (options: CreateFossflowMcpServerOptions)
           ...(args.description !== undefined ? { description: args.description } : {}),
           ...(args.duplicateFromViewId !== undefined
             ? { duplicateFromViewId: args.duplicateFromViewId }
-            : {})
+            : {}),
+          ...(args.parentViewId !== undefined ? { parentViewId: args.parentViewId } : {})
         });
         nextDocument = document;
       } else {

@@ -73,6 +73,11 @@ export function useCanvasKeyboard(options: UseCanvasKeyboardOptions = {}): UseCa
           store.exitPresentation();
           return;
         }
+        if (event.altKey && event.key === 'ArrowUp') {
+          event.preventDefault();
+          store.drillOutToParent();
+          return;
+        }
         if (hasPrimaryMod || event.altKey) {
           return;
         }
@@ -175,7 +180,45 @@ export function useCanvasKeyboard(options: UseCanvasKeyboardOptions = {}): UseCa
       }
 
       if (event.altKey) {
+        if (event.key === 'ArrowUp') {
+          event.preventDefault();
+          store.drillOutToParent();
+        }
         return;
+      }
+
+      if (event.key === 'Enter' && !event.shiftKey) {
+        const { selection } = store;
+        const activeView =
+          store.document.views.find((v) => v.id === store.activeViewId) ?? store.document.views[0];
+        if (
+          activeView &&
+          store.activeModal === null &&
+          !store.commandPaletteOpen &&
+          selection.connectorIds.length === 0 &&
+          selection.textBoxIds.length === 0
+        ) {
+          if (selection.nodeIds.length === 1 && selection.zoneIds.length === 0) {
+            const linked = activeView.items.find(
+              (vi) => vi.id === selection.nodeIds[0]
+            )?.linkedViewId;
+            if (linked && store.document.views.some((v) => v.id === linked)) {
+              event.preventDefault();
+              store.drillIntoView(linked);
+              return;
+            }
+          }
+          if (selection.zoneIds.length === 1 && selection.nodeIds.length === 0) {
+            const linked = activeView.zones.find(
+              (z) => z.id === selection.zoneIds[0]
+            )?.linkedViewId;
+            if (linked && store.document.views.some((v) => v.id === linked)) {
+              event.preventDefault();
+              store.drillIntoView(linked);
+              return;
+            }
+          }
+        }
       }
 
       if (event.key === 'Escape') {
@@ -208,6 +251,19 @@ export function useCanvasKeyboard(options: UseCanvasKeyboardOptions = {}): UseCa
       }
 
       if (event.key === 'Delete' || event.key === 'Backspace') {
+        const hasSelection =
+          store.selection.nodeIds.length > 0 ||
+          store.selection.zoneIds.length > 0 ||
+          store.selection.connectorIds.length > 0 ||
+          store.selection.textBoxIds.length > 0;
+        if (event.key === 'Backspace' && !hasSelection) {
+          const activeView = store.document.views.find((v) => v.id === store.activeViewId);
+          if (activeView?.parentViewId) {
+            event.preventDefault();
+            store.drillOutToParent();
+            return;
+          }
+        }
         event.preventDefault();
         store.deleteSelection();
         return;

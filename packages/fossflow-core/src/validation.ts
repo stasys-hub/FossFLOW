@@ -59,6 +59,7 @@ export const validateDiagram = (input: unknown): ValidationIssue[] => {
   const itemIds = new Set(doc.items.map((i) => i.id));
   const colorIds = new Set(doc.colors.map((c) => c.id));
   const customIconIds = new Set(doc.customIcons.map((i) => i.id));
+  const viewById = new Map(doc.views.map((v) => [v.id, v]));
 
   doc.items.forEach((item, index) => {
     if (!getCoreIcon(item.icon) && !customIconIds.has(item.icon)) {
@@ -74,6 +75,43 @@ export const validateDiagram = (input: unknown): ValidationIssue[] => {
 
   doc.views.forEach((view, viewIndex) => {
     const viewPath = `views.${viewIndex}`;
+
+    if (view.parentViewId) {
+      if (!viewById.has(view.parentViewId)) {
+        issues.push({
+          code: 'MISSING_PARENT_VIEW',
+          severity: 'error',
+          message: `View "${view.id}" references missing parent view "${view.parentViewId}".`,
+          path: `${viewPath}.parentViewId`,
+          elementId: view.id
+        });
+      } else {
+        const visited = new Set<string>([view.id]);
+        let cursor = viewById.get(view.parentViewId);
+        let hasCycle = false;
+        while (cursor) {
+          if (cursor.id === view.id) {
+            hasCycle = true;
+            break;
+          }
+          if (visited.has(cursor.id)) {
+            break;
+          }
+          visited.add(cursor.id);
+          cursor = cursor.parentViewId ? viewById.get(cursor.parentViewId) : undefined;
+        }
+        if (hasCycle) {
+          issues.push({
+            code: 'VIEW_HIERARCHY_CYCLE',
+            severity: 'error',
+            message: `View "${view.id}" is part of a parentViewId cycle.`,
+            path: `${viewPath}.parentViewId`,
+            elementId: view.id
+          });
+        }
+      }
+    }
+
     collectDuplicateIds(view.items, `view "${view.id}" node`, `${viewPath}.items`, issues);
     collectDuplicateIds(view.zones, `view "${view.id}" zone`, `${viewPath}.zones`, issues);
     collectDuplicateIds(
@@ -101,6 +139,26 @@ export const validateDiagram = (input: unknown): ValidationIssue[] => {
           path: `${viewPath}.items.${itemIndex}.id`,
           elementId: vi.id
         });
+      }
+
+      if (vi.linkedViewId) {
+        if (!viewById.has(vi.linkedViewId)) {
+          issues.push({
+            code: 'MISSING_LINKED_VIEW',
+            severity: 'error',
+            message: `Node "${vi.id}" in view "${view.id}" links to missing view "${vi.linkedViewId}".`,
+            path: `${viewPath}.items.${itemIndex}.linkedViewId`,
+            elementId: vi.id
+          });
+        } else if (vi.linkedViewId === view.id) {
+          issues.push({
+            code: 'SELF_LINKED_VIEW',
+            severity: 'warning',
+            message: `Node "${vi.id}" links to its own view "${view.id}".`,
+            path: `${viewPath}.items.${itemIndex}.linkedViewId`,
+            elementId: vi.id
+          });
+        }
       }
 
       const key = tileKey(vi.tile);
@@ -133,6 +191,25 @@ export const validateDiagram = (input: unknown): ValidationIssue[] => {
           path: `${viewPath}.zones.${zoneIndex}.color`,
           elementId: zone.id
         });
+      }
+      if (zone.linkedViewId) {
+        if (!viewById.has(zone.linkedViewId)) {
+          issues.push({
+            code: 'MISSING_LINKED_VIEW',
+            severity: 'error',
+            message: `Zone "${zone.id}" in view "${view.id}" links to missing view "${zone.linkedViewId}".`,
+            path: `${viewPath}.zones.${zoneIndex}.linkedViewId`,
+            elementId: zone.id
+          });
+        } else if (zone.linkedViewId === view.id) {
+          issues.push({
+            code: 'SELF_LINKED_VIEW',
+            severity: 'warning',
+            message: `Zone "${zone.id}" links to its own view "${view.id}".`,
+            path: `${viewPath}.zones.${zoneIndex}.linkedViewId`,
+            elementId: zone.id
+          });
+        }
       }
     });
 
