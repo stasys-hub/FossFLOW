@@ -141,9 +141,9 @@ FossFLOW ships a dedicated Agent Skill at [`skills/fossflow-architect/SKILL.md`]
 
 ## MCP Reference
 
-`@fossflow/mcp` exposes **18 tools**, **4 resources**, and **2 prompts**.
+`@fossflow/mcp` exposes **19 tools**, **4 resources**, and **2 prompts**.
 
-### Tools (18)
+### Tools (19)
 
 | Tool | Category | Purpose |
 | --- | --- | --- |
@@ -162,6 +162,7 @@ FossFLOW ships a dedicated Agent Skill at [`skills/fossflow-architect/SKILL.md`]
 | `upsert_custom_icon` | Assets | Register or update a custom SVG icon (`id`, `name`, `svg`, optional `isIsometric`) on a diagram after strict `<svg` and XSS script/event-handler validation. |
 | `remove_elements` | Authoring | Remove nodes (plus cascading attached connectors), zones, connectors, or text boxes from a view. |
 | `batch_commands` | Authoring | Atomically apply an ordered list of v2 `DiagramCommand` mutations in a single revision; rolls back entirely if any command fails. |
+| `import_infrastructure` | Importers | Deterministically convert Compose Spec (`compose.yml`), Podman Quadlet units (`.container`/`.pod`/`.network`/`.volume`), `podman generate kube`, or Kubernetes / `helm template` YAML into a validated, auto-laid-out isometric diagram (secret & env values strictly redacted). |
 | `auto_layout` | Layout | Rearrange nodes (and enclosing zones) cleanly without tile collisions using `layered`, `grid`, or `zone-grouped` strategy. |
 | `validate_diagram` | Verification | Validate against the v2 Zod schema and referential/collision invariants; returns `valid`, `errorCount`, `warningCount`, and structured `issues`. |
 | `export_svg` | Export | Render a diagram view into a deterministic standalone isometric vector SVG string (`viewId`, `theme`, `showGrid`, `padding`, `tileSize`, `background`, `projectFlatIcons`, `showNodeDescriptions`). |

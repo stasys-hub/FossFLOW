@@ -79,7 +79,7 @@ Planned delivery:
 | # | Idea | Value | Effort | Gate |
 |---|---|---|---|---|
 | I-8 | Shareable URL / stateless snapshot links (LZ-compressed JSON in URL hash) | High | S–M | **ADR required** (security, size limits, sanitization) |
-| I-9 | Infrastructure & diagram format importers (Docker Compose, Podman, Kubernetes, Terraform, Mermaid, etc.) | High | M–L | **ADR required** (parsing boundaries, mapping model, dependencies) |
+| I-9 | Infrastructure & diagram format importers — Tier 1 (Compose, Podman Quadlets, Kubernetes/Helm) **Done (`ADR-0011`)**; Tier 2/3 (Terraform, Mermaid, D2) open | High | M–L | **ADR-0011 Accepted** (Tier 1); future ADR for Tier 2/3 |
 | I-10 | Optional minimap toggle (bottom-right viewport overview next to ZoomPill) | Medium | S | None |
 | I-11 | Smart snap alignment guides & keyboard nudging polish | Medium | S–M | None |
 
@@ -88,12 +88,14 @@ Planned delivery:
 - Hash fragments stay client-side (never sent to HTTP servers or access logs).
 - Must strictly enforce safety: compressed/decompressed size caps (decompression-bomb guard), Zod v2 schema validation, DOMPurify SVG/Markdown sanitization, and safe handling of oversized/custom-icon payloads.
 
-### I-9: Infrastructure & diagram format importers *(Planned ADR after I-8)*
-- Deterministic converters in `@fossflow/core` (also exposed in the Import modal and MCP server) that parse real-world infrastructure specs into clean isometric views using semantic layout and icon mapping.
-- Candidate input formats to evaluate in the ADR:
-  - **Container / orchestration:** Docker Compose (`compose.yml`), Podman Compose / Podman Quadlets (`.container` / `.network` / `.pod` systemd units) & `podman generate kube`, Kubernetes manifests (YAML / `helm template` output — Deployments, Services, Ingresses, StatefulSets, ConfigMaps, PVCs, NetworkPolicies).
+### I-9: Infrastructure & diagram format importers *(Tier 1 Done via ADR-0011; Tier 2/3 open)*
+- **Shipped (`ADR-0011`, `feat/infra-importers`):** Deterministic parsers in `@fossflow/core` (`detectInfraFormat`, `importInfrastructure`), Studio **Import / Export → Infrastructure** tab, and MCP `import_infrastructure` tool covering:
+  - **Compose Spec** (`compose.yml` / `docker-compose.yml` — Docker Compose & Podman Compose)
+  - **Podman Quadlets** (`.container`, `.pod`, `.network`, `.volume`) & `podman generate kube`
+  - **Kubernetes YAML / `helm template`** multi-document output (`Namespace`, `Ingress`, `HTTPRoute`, `Service`, `Deployment`, `StatefulSet`, `DaemonSet`, `Pod`, `Job`, `CronJob`, `PersistentVolumeClaim`, `NetworkPolicy`, optional redacted `ConfigMap`/`Secret`)
+- **Open follow-ups (Tier 2/3 — future ADR):**
   - **IaC / cloud graphs:** Terraform / OpenTofu (`terraform show -json` state/plan or `terraform graph` DOT), CloudFormation / AWS CDK templates, Pulumi export JSON.
-  - **Architecture & diagram DSLs (subsequent phase):** Mermaid (`flowchart` / `graph` / `architecture-beta`), D2, PlantUML / C4-PlantUML, Structurizr DSL, OpenAPI / AsyncAPI service specs.
+  - **Architecture & diagram DSLs:** Mermaid (`flowchart` / `graph` / `architecture-beta`), D2, PlantUML / C4-PlantUML, Structurizr DSL, OpenAPI / AsyncAPI service specs.
 
 ### I-10: Minimap toggle
 - Optional collapsible mini-viewport anchored near `ZoomPill` showing zones, nodes, and the current camera frame, with click/drag-to-pan for large multi-zone architectures.
