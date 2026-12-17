@@ -124,6 +124,10 @@
           "description": {
             "type": "string"
           },
+          "parentViewId": {
+            "type": "string",
+            "minLength": 1
+          },
           "items": {
             "default": [],
             "type": "array",
@@ -160,6 +164,10 @@
                   "type": "number",
                   "minimum": 0.4,
                   "maximum": 2.5
+                },
+                "linkedViewId": {
+                  "type": "string",
+                  "minLength": 1
                 }
               },
               "required": ["id", "tile"],
@@ -216,6 +224,10 @@
                 },
                 "label": {
                   "type": "string"
+                },
+                "linkedViewId": {
+                  "type": "string",
+                  "minLength": 1
                 }
               },
               "required": ["id", "from", "to"],

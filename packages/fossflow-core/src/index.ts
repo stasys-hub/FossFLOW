@@ -12,3 +12,4 @@ export * from './schema/legacyAdapter.js';
 export * from './svg.js';
 export * from './templates.js';
 export * from './validation.js';
+export * from './viewHierarchy.js';

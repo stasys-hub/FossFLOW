@@ -58,6 +58,8 @@ export type DiagramCommand =
       tile: Coords;
       labelHeight?: number;
       iconScale?: number;
+      /** Target detail view ID for drill-down navigation (`null` clears an existing link). */
+      linkedViewId?: string | null;
     }
   | {
       type: 'moveNodes';
@@ -72,6 +74,8 @@ export type DiagramCommand =
       to: Coords;
       color?: string;
       label?: string;
+      /** Target detail view ID for drill-down navigation (`null` clears an existing link). */
+      linkedViewId?: string | null;
     }
   | {
       type: 'connectNodes';
@@ -111,6 +115,8 @@ export type DiagramCommand =
       name: string;
       description?: string;
       duplicateFromViewId?: string;
+      /** Parent view ID in the drill-down hierarchy (`null` detaches to root). */
+      parentViewId?: string | null;
     }
   | {
       type: 'removeView';
