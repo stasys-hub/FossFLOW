@@ -56,6 +56,10 @@ export interface NodeLayerProps {
   recentNodeIds?: ReadonlySet<string>;
   /** Registers an active drag cancellation handler so pressing `Escape` rolls back the drag. */
   registerDragCancel?: (cancel: (() => void) | null) => void;
+  /** Map of `viewId -> view.name` for rendering drill-in badges on linked nodes (ADR-0013). */
+  linkedViewNames?: ReadonlyMap<string, string>;
+  /** Invoked when the user clicks a linked node's zoom-in badge (ADR-0013). */
+  onDrillIntoView?: (targetViewId: string) => void;
   /** Full horizontal width of one isometric tile in world pixels. */
   tileSize?: number;
   /** When true (default), flat 2D icons (`isIsometric: false`) are projected onto 2.5D isometric tiles. */
@@ -99,6 +103,8 @@ export function NodeLayer({
   onNodeDragLand,
   recentNodeIds,
   registerDragCancel,
+  linkedViewNames,
+  onDrillIntoView,
   tileSize = DEFAULT_TILE_SIZE,
   projectFlatIcons = true,
   showNodeDescriptions = true
@@ -622,6 +628,62 @@ export function NodeLayer({
                   </g>
                 )}
               </g>
+
+              {(() => {
+                const linkedViewId = viewNode.linkedViewId;
+                const linkedViewName = linkedViewId
+                  ? linkedViewNames?.get(linkedViewId)
+                  : undefined;
+                if (!linkedViewId || !linkedViewName) return null;
+                return (
+                  /* biome-ignore lint/a11y/noStaticElementInteractions: SVG canvas drill-in badge relies on pointer click and application keyboard Enter shortcut. */
+                  <g
+                    aria-label={`Zoom into ${linkedViewName}`}
+                    data-testid={`node-drill-badge-${viewNode.id}`}
+                    transform={`translate(${-ringHalfW * 0.86}, ${-ringHalfH * 0.56})`}
+                    style={{
+                      cursor: 'zoom-in',
+                      pointerEvents: 'auto',
+                      opacity: isSelected || isHovered ? 1 : 0.92
+                    }}
+                    onPointerDown={(event) => {
+                      if (event.button !== 0) return;
+                      event.stopPropagation();
+                      event.preventDefault();
+                    }}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      onDrillIntoView?.(linkedViewId);
+                    }}
+                  >
+                    <title>{`Zoom into "${linkedViewName}"`}</title>
+                    <circle
+                      cx={0}
+                      cy={0}
+                      r={9}
+                      fill="var(--surface-elevated)"
+                      stroke="var(--accent)"
+                      strokeWidth={1.75}
+                    />
+                    <circle
+                      cx={-1}
+                      cy={-1}
+                      r={3.4}
+                      fill="none"
+                      stroke="var(--accent)"
+                      strokeWidth={1.5}
+                      pointerEvents="none"
+                    />
+                    <path
+                      d="M 1.6 1.6 L 4.2 4.2 M -2.4 -1 L 0.4 -1 M -1 -2.4 L -1 0.4"
+                      stroke="var(--accent)"
+                      strokeWidth={1.4}
+                      strokeLinecap="round"
+                      pointerEvents="none"
+                    />
+                  </g>
+                );
+              })()}
 
               {showQuickConnect && (
                 <g

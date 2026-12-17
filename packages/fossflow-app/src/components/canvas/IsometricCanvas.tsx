@@ -43,12 +43,14 @@ export function IsometricCanvas() {
   const activeIconId = useEditorStore((s) => s.activeIconId);
   const draggingIconId = useEditorStore((s) => s.draggingIconId);
   const motionHint = useEditorStore((s) => s.motionHint);
+  const viewTransition = useEditorStore((s) => s.viewTransition);
   const selection = useEditorStore((s) => s.selection);
   const hoveredNodeId = useEditorStore((s) => s.hoveredNodeId);
   const viewport = useEditorStore((s) => s.viewport);
   const clipboard = useEditorStore((s) => s.clipboard);
   const settings = useEditorStore((s) => s.settings);
   const presentation = useEditorStore((s) => s.presentation);
+  const drillIntoView = useEditorStore((s) => s.drillIntoView);
   const isPresenting = presentation.active;
   const effectiveTool = isPresenting ? 'pan' : tool;
 
@@ -56,6 +58,13 @@ export function IsometricCanvas() {
     () => document.views.find((v) => v.id === activeViewId) ?? document.views[0],
     [activeViewId, document.views]
   );
+
+  const linkedViewNames = useMemo(
+    () => new Map<string, string>(document.views.map((view) => [view.id, view.name])),
+    [document.views]
+  );
+
+  const lastTransitionSeqRef = useRef<number>(0);
 
   const colorMap = useMemo(
     () => new Map<string, string>(document.colors.map((c) => [c.id, c.value])),
@@ -121,6 +130,13 @@ export function IsometricCanvas() {
     if (!isPresenting || !activeView) return;
     useEditorStore.getState().zoomToFit(canvasSize.width, canvasSize.height);
   }, [activeView, canvasSize.height, canvasSize.width, isPresenting]);
+
+  // Auto-fit cleanly whenever drilling into or zooming out of a linked detail view (ADR-0013).
+  useEffect(() => {
+    if (!viewTransition || viewTransition.seq === lastTransitionSeqRef.current) return;
+    lastTransitionSeqRef.current = viewTransition.seq;
+    useEditorStore.getState().zoomToFit(canvasSize.width, canvasSize.height);
+  }, [canvasSize.height, canvasSize.width, viewTransition]);
 
   const contextMenuState = useCanvasContextMenu({
     activeView,
@@ -312,128 +328,160 @@ export function IsometricCanvas() {
             className={isPresenting && !pointer.isPanning ? 'fossflow-camera-smooth' : undefined}
             transform={`translate(${cx + viewport.panX}, ${cy + viewport.panY}) scale(${viewport.zoom})`}
           >
-            <ZoneLayer
-              key={`zones:${sceneKey}`}
-              zones={renderedZones}
-              viewId={activeView.id}
-              colorMap={colorMap}
-              tool={effectiveTool}
-              selectedZoneIds={isPresenting ? [] : selection.zoneIds}
-              getCanvasRect={getCanvasRect}
-              shouldSuppressClick={pointer.shouldSuppressClick}
-              isSpacePanning={isSpacePanning}
-              onZoneDoubleClick={(zone) => contextMenuState.openZoneInlineEdit(zone.id)}
-              onZoneContextMenu={isPresenting ? undefined : contextMenuState.handleZoneContextMenu}
-              dropTargetZoneIds={isPresenting ? undefined : dropTargetZoneIds}
-              onZoneLand={triggerZonePulse}
-              registerDragCancel={pointer.registerDragCancel}
-              tileSize={DEFAULT_TILE_SIZE}
-            />
-
-            {!isPresenting && zoneDraftPoints && (
-              <polygon
-                points={zoneDraftPoints}
-                fill="var(--accent-soft)"
-                stroke="var(--accent)"
-                strokeWidth={2}
-                strokeDasharray="6 4"
-                strokeLinejoin="round"
-                pointerEvents="none"
-                data-zone-draft="true"
-              />
-            )}
-
-            <ConnectorLayer
-              connectors={renderedConnectors}
-              viewNodes={renderedNodes}
-              viewId={activeView.id}
-              colorMap={colorMap}
-              tool={effectiveTool}
-              selectedConnectorIds={isPresenting ? [] : selection.connectorIds}
-              connectorDraft={isPresenting ? null : effectiveConnectorDraft}
-              getCanvasRect={getCanvasRect}
-              isSpacePanning={isSpacePanning}
-              onConnectorContextMenu={
-                isPresenting ? undefined : contextMenuState.handleConnectorContextMenu
+            <g
+              key={`view-transition:${viewTransition?.seq ?? 0}`}
+              data-view-transition={viewTransition?.direction}
+              className={
+                viewTransition
+                  ? viewTransition.direction === 'in'
+                    ? 'fossflow-view-zoom-in'
+                    : 'fossflow-view-zoom-out'
+                  : undefined
               }
-              registerDragCancel={pointer.registerDragCancel}
-              routedEntries={routedConnectors}
-              renderLabels={false}
-              tileSize={DEFAULT_TILE_SIZE}
-            />
+            >
+              <ZoneLayer
+                key={`zones:${sceneKey}`}
+                zones={renderedZones}
+                viewId={activeView.id}
+                colorMap={colorMap}
+                tool={effectiveTool}
+                selectedZoneIds={isPresenting ? [] : selection.zoneIds}
+                getCanvasRect={getCanvasRect}
+                shouldSuppressClick={pointer.shouldSuppressClick}
+                isSpacePanning={isSpacePanning}
+                onZoneDoubleClick={(zone) => {
+                  if (zone.linkedViewId && linkedViewNames.has(zone.linkedViewId)) {
+                    drillIntoView(zone.linkedViewId);
+                    return;
+                  }
+                  contextMenuState.openZoneInlineEdit(zone.id);
+                }}
+                onZoneContextMenu={
+                  isPresenting ? undefined : contextMenuState.handleZoneContextMenu
+                }
+                dropTargetZoneIds={isPresenting ? undefined : dropTargetZoneIds}
+                onZoneLand={triggerZonePulse}
+                registerDragCancel={pointer.registerDragCancel}
+                linkedViewNames={linkedViewNames}
+                onDrillIntoView={drillIntoView}
+                tileSize={DEFAULT_TILE_SIZE}
+              />
 
-            {!isPresenting && <SnapPulseLayer pulses={pulses} tileSize={DEFAULT_TILE_SIZE} />}
+              {!isPresenting && zoneDraftPoints && (
+                <polygon
+                  points={zoneDraftPoints}
+                  fill="var(--accent-soft)"
+                  stroke="var(--accent)"
+                  strokeWidth={2}
+                  strokeDasharray="6 4"
+                  strokeLinejoin="round"
+                  pointerEvents="none"
+                  data-zone-draft="true"
+                />
+              )}
 
-            <NodeLayer
-              key={`nodes:${sceneKey}`}
-              viewNodes={renderedNodes}
-              items={document.items}
-              customIcons={document.customIcons}
-              viewId={activeView.id}
-              tool={effectiveTool}
-              selectedNodeIds={isPresenting ? [] : selection.nodeIds}
-              hoveredNodeId={isPresenting ? null : hoveredNodeId}
-              connectorDraft={isPresenting ? null : effectiveConnectorDraft}
-              getCanvasRect={getCanvasRect}
-              isSpacePanning={isSpacePanning}
-              onConnectorNodePointerDown={pointer.handleConnectorNodePointerDown}
-              onConnectorNodePointerUp={pointer.handleConnectorNodePointerUp}
-              onNodeDoubleClick={(viewNode) => contextMenuState.openNodeInlineEdit(viewNode.id)}
-              onNodeContextMenu={isPresenting ? undefined : contextMenuState.handleNodeContextMenu}
-              onStartQuickConnect={pointer.handleStartQuickConnect}
-              onNodeDragTilesChange={pointer.setDraggingNodeTiles}
-              onNodeDragLand={triggerTilePulses}
-              recentNodeIds={recentNodeIds}
-              registerDragCancel={pointer.registerDragCancel}
-              tileSize={DEFAULT_TILE_SIZE}
-              projectFlatIcons={settings.projectFlatIcons}
-              showNodeDescriptions={settings.showNodeDescriptions}
-            />
+              <ConnectorLayer
+                connectors={renderedConnectors}
+                viewNodes={renderedNodes}
+                viewId={activeView.id}
+                colorMap={colorMap}
+                tool={effectiveTool}
+                selectedConnectorIds={isPresenting ? [] : selection.connectorIds}
+                connectorDraft={isPresenting ? null : effectiveConnectorDraft}
+                getCanvasRect={getCanvasRect}
+                isSpacePanning={isSpacePanning}
+                onConnectorContextMenu={
+                  isPresenting ? undefined : contextMenuState.handleConnectorContextMenu
+                }
+                registerDragCancel={pointer.registerDragCancel}
+                routedEntries={routedConnectors}
+                renderLabels={false}
+                tileSize={DEFAULT_TILE_SIZE}
+              />
 
-            <ConnectorLabelLayer
-              routedEntries={routedConnectors}
-              viewNodes={renderedNodes}
-              items={document.items}
-              customIcons={document.customIcons}
-              colorMap={colorMap}
-              selectedConnectorIds={isPresenting ? [] : selection.connectorIds}
-              tileSize={DEFAULT_TILE_SIZE}
-              projectFlatIcons={settings.projectFlatIcons}
-              showNodeDescriptions={settings.showNodeDescriptions}
-            />
+              {!isPresenting && <SnapPulseLayer pulses={pulses} tileSize={DEFAULT_TILE_SIZE} />}
 
-            {!isPresenting && (
-              <PlacementGhost
-                tool={tool}
-                hoverTile={pointer.hoverTile}
-                isHoverTileOccupied={isHoverTileOccupied}
-                dragDropTile={pointer.dragDropTile}
-                rawDragTile={pointer.rawDragTile}
-                activeIconId={activeIconId}
-                draggingIconId={draggingIconId}
+              <NodeLayer
+                key={`nodes:${sceneKey}`}
+                viewNodes={renderedNodes}
+                items={document.items}
                 customIcons={document.customIcons}
-                hasZoneDraft={Boolean(pointer.zoneDraft)}
+                viewId={activeView.id}
+                tool={effectiveTool}
+                selectedNodeIds={isPresenting ? [] : selection.nodeIds}
+                hoveredNodeId={isPresenting ? null : hoveredNodeId}
+                connectorDraft={isPresenting ? null : effectiveConnectorDraft}
+                getCanvasRect={getCanvasRect}
+                isSpacePanning={isSpacePanning}
+                onConnectorNodePointerDown={pointer.handleConnectorNodePointerDown}
+                onConnectorNodePointerUp={pointer.handleConnectorNodePointerUp}
+                onNodeDoubleClick={(viewNode) => {
+                  if (viewNode.linkedViewId && linkedViewNames.has(viewNode.linkedViewId)) {
+                    drillIntoView(viewNode.linkedViewId);
+                    return;
+                  }
+                  contextMenuState.openNodeInlineEdit(viewNode.id);
+                }}
+                onNodeContextMenu={
+                  isPresenting ? undefined : contextMenuState.handleNodeContextMenu
+                }
+                onStartQuickConnect={pointer.handleStartQuickConnect}
+                onNodeDragTilesChange={pointer.setDraggingNodeTiles}
+                onNodeDragLand={triggerTilePulses}
+                recentNodeIds={recentNodeIds}
+                registerDragCancel={pointer.registerDragCancel}
+                linkedViewNames={linkedViewNames}
+                onDrillIntoView={drillIntoView}
                 tileSize={DEFAULT_TILE_SIZE}
                 projectFlatIcons={settings.projectFlatIcons}
+                showNodeDescriptions={settings.showNodeDescriptions}
               />
-            )}
 
-            <TextBoxLayer
-              key={`text:${sceneKey}`}
-              textBoxes={renderedTextBoxes}
-              viewId={activeView.id}
-              tool={effectiveTool}
-              selectedTextBoxIds={isPresenting ? [] : selection.textBoxIds}
-              getCanvasRect={getCanvasRect}
-              isSpacePanning={isSpacePanning}
-              onTextBoxDoubleClick={(tb) => contextMenuState.openTextBoxInlineEdit(tb.id)}
-              onTextBoxContextMenu={
-                isPresenting ? undefined : contextMenuState.handleTextBoxContextMenu
-              }
-              onTextBoxLand={(tile) => triggerTilePulses([tile])}
-              registerDragCancel={pointer.registerDragCancel}
-              tileSize={DEFAULT_TILE_SIZE}
-            />
+              <ConnectorLabelLayer
+                routedEntries={routedConnectors}
+                viewNodes={renderedNodes}
+                items={document.items}
+                customIcons={document.customIcons}
+                colorMap={colorMap}
+                selectedConnectorIds={isPresenting ? [] : selection.connectorIds}
+                tileSize={DEFAULT_TILE_SIZE}
+                projectFlatIcons={settings.projectFlatIcons}
+                showNodeDescriptions={settings.showNodeDescriptions}
+              />
+
+              {!isPresenting && (
+                <PlacementGhost
+                  tool={tool}
+                  hoverTile={pointer.hoverTile}
+                  isHoverTileOccupied={isHoverTileOccupied}
+                  dragDropTile={pointer.dragDropTile}
+                  rawDragTile={pointer.rawDragTile}
+                  activeIconId={activeIconId}
+                  draggingIconId={draggingIconId}
+                  customIcons={document.customIcons}
+                  hasZoneDraft={Boolean(pointer.zoneDraft)}
+                  tileSize={DEFAULT_TILE_SIZE}
+                  projectFlatIcons={settings.projectFlatIcons}
+                />
+              )}
+
+              <TextBoxLayer
+                key={`text:${sceneKey}`}
+                textBoxes={renderedTextBoxes}
+                viewId={activeView.id}
+                tool={effectiveTool}
+                selectedTextBoxIds={isPresenting ? [] : selection.textBoxIds}
+                getCanvasRect={getCanvasRect}
+                isSpacePanning={isSpacePanning}
+                onTextBoxDoubleClick={(tb) => contextMenuState.openTextBoxInlineEdit(tb.id)}
+                onTextBoxContextMenu={
+                  isPresenting ? undefined : contextMenuState.handleTextBoxContextMenu
+                }
+                onTextBoxLand={(tile) => triggerTilePulses([tile])}
+                registerDragCancel={pointer.registerDragCancel}
+                tileSize={DEFAULT_TILE_SIZE}
+              />
+            </g>
           </g>
         )}
       </svg>

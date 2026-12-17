@@ -15,12 +15,14 @@ import {
   getDiagramBounds,
   getTileBounds,
   importLegacyV1Diagram,
+  inferViewTransitionDirection,
   isoToScreen,
   type LayoutStrategy,
   normalizeBounds,
   SAFE_ID_REGEX,
   SCHEMA_VERSION,
-  validateDiagram
+  validateDiagram,
+  wouldCreateViewCycle
 } from '@fossflow/core';
 import { create } from 'zustand';
 import { computeRevealPlan } from '@/components/canvas/presentationModel';
@@ -543,6 +545,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
     activeIconId: 'core:server',
     draggingIconId: null,
     motionHint: 'none',
+    viewTransition: null,
     selection: { ...EMPTY_SELECTION },
     hoveredNodeId: null,
     viewport: { panX: 0, panY: 0, zoom: 1 },
@@ -838,6 +841,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
         future: [],
         dirty: !meta?.markClean,
         motionHint: 'none',
+        viewTransition: null,
         selection: { ...EMPTY_SELECTION },
         hoveredNodeId: null,
         presentation: { ...DEFAULT_PRESENTATION },
@@ -1480,15 +1484,22 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
     setActiveView: (viewId: string) => {
       const state = get();
       if (!state.document.views.some((v) => v.id === viewId)) return;
+      const inferred = inferViewTransitionDirection(
+        state.document.views,
+        state.activeViewId,
+        viewId
+      );
+      const nextSeq = (state.viewTransition?.seq ?? 0) + 1;
       set({
         activeViewId: viewId,
         motionHint: 'none',
+        viewTransition: inferred === 'lateral' ? null : { direction: inferred, seq: nextSeq },
         selection: { ...EMPTY_SELECTION },
         hoveredNodeId: null
       });
     },
 
-    createView: (name?: string, duplicateFromViewId?: string): string => {
+    createView: (name?: string, duplicateFromViewId?: string, parentViewId?: string): string => {
       const state = get();
       const existingViewIds = new Set(state.document.views.map((v) => v.id));
       const newViewId = allocatePrefixedId(
@@ -1499,6 +1510,10 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
       const sourceView = duplicateFromViewId
         ? state.document.views.find((v) => v.id === duplicateFromViewId)
         : undefined;
+      const resolvedParentId =
+        parentViewId && state.document.views.some((v) => v.id === parentViewId)
+          ? parentViewId
+          : sourceView?.parentViewId;
 
       const trimmedName = name?.trim();
       const resolvedName =
@@ -1512,12 +1527,18 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
         type: 'upsertView',
         id: newViewId,
         name: resolvedName,
-        ...(sourceView ? { duplicateFromViewId: sourceView.id } : {})
+        ...(sourceView ? { duplicateFromViewId: sourceView.id } : {}),
+        ...(resolvedParentId ? { parentViewId: resolvedParentId } : {})
       });
 
+      const nextSeq = (state.viewTransition?.seq ?? 0) + 1;
       set({
         activeViewId: newViewId,
         motionHint: 'none',
+        viewTransition:
+          resolvedParentId && resolvedParentId === state.activeViewId
+            ? { direction: 'in', seq: nextSeq }
+            : null,
         selection: { ...EMPTY_SELECTION },
         hoveredNodeId: null
       });
@@ -1545,8 +1566,14 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
       const targetIdx = state.document.views.findIndex((v) => v.id === viewId);
       if (targetIdx < 0) return;
 
+      const targetView = state.document.views[targetIdx];
       const remaining = state.document.views.filter((v) => v.id !== viewId);
-      const nearestView = remaining[Math.min(targetIdx, remaining.length - 1)] ?? remaining[0];
+      const parentFallback =
+        targetView?.parentViewId && remaining.some((v) => v.id === targetView.parentViewId)
+          ? remaining.find((v) => v.id === targetView.parentViewId)
+          : undefined;
+      const nearestView =
+        parentFallback ?? remaining[Math.min(targetIdx, remaining.length - 1)] ?? remaining[0];
       const wasActive = state.activeViewId === viewId;
 
       get().executeCommand({
@@ -1555,13 +1582,256 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
       });
 
       if (wasActive && nearestView) {
+        const nextSeq = (state.viewTransition?.seq ?? 0) + 1;
         set({
           activeViewId: nearestView.id,
           motionHint: 'none',
+          viewTransition: parentFallback ? { direction: 'out', seq: nextSeq } : null,
           selection: { ...EMPTY_SELECTION },
           hoveredNodeId: null
         });
       }
+    },
+
+    drillIntoView: (targetViewId: string) => {
+      const state = get();
+      if (targetViewId === state.activeViewId) return;
+      if (!state.document.views.some((v) => v.id === targetViewId)) return;
+      const nextSeq = (state.viewTransition?.seq ?? 0) + 1;
+      set({
+        activeViewId: targetViewId,
+        motionHint: 'none',
+        viewTransition: { direction: 'in', seq: nextSeq },
+        selection: { ...EMPTY_SELECTION },
+        hoveredNodeId: null,
+        ...(state.presentation.active
+          ? {
+              presentation: {
+                ...state.presentation,
+                revealStep: 1
+              }
+            }
+          : {})
+      });
+    },
+
+    drillOutToParent: () => {
+      const state = get();
+      const activeView = resolveActiveView(state.document, state.activeViewId);
+      const parentId = activeView.parentViewId;
+      if (!parentId || !state.document.views.some((v) => v.id === parentId)) return;
+      const nextSeq = (state.viewTransition?.seq ?? 0) + 1;
+      set({
+        activeViewId: parentId,
+        motionHint: 'none',
+        viewTransition: { direction: 'out', seq: nextSeq },
+        selection: { ...EMPTY_SELECTION },
+        hoveredNodeId: null,
+        ...(state.presentation.active
+          ? {
+              presentation: {
+                ...state.presentation,
+                revealStep: 1
+              }
+            }
+          : {})
+      });
+    },
+
+    createLinkedViewForNode: (nodeId: string): string | null => {
+      const state = get();
+      const activeView = resolveActiveView(state.document, state.activeViewId);
+      const viewNode = activeView.items.find((vi) => vi.id === nodeId);
+      const item = state.document.items.find((entry) => entry.id === nodeId);
+      if (!viewNode || !item) return null;
+
+      const existingViewIds = new Set(state.document.views.map((v) => v.id));
+      const newViewId = allocatePrefixedId(
+        'view',
+        state.document.views.length + 1,
+        existingViewIds
+      );
+      const viewName = item.name.trim() || `View ${state.document.views.length + 1}`;
+
+      get().executeCommands([
+        {
+          type: 'upsertView',
+          id: newViewId,
+          name: viewName,
+          parentViewId: activeView.id
+        },
+        {
+          type: 'upsertNode',
+          viewId: activeView.id,
+          id: item.id,
+          name: item.name,
+          icon: item.icon,
+          ...(item.description !== undefined ? { description: item.description } : {}),
+          ...(item.tags !== undefined ? { tags: [...item.tags] } : {}),
+          tile: viewNode.tile,
+          ...(viewNode.labelHeight !== undefined ? { labelHeight: viewNode.labelHeight } : {}),
+          ...(viewNode.iconScale !== undefined ? { iconScale: viewNode.iconScale } : {}),
+          linkedViewId: newViewId
+        }
+      ]);
+
+      const nextSeq = (get().viewTransition?.seq ?? 0) + 1;
+      set({
+        activeViewId: newViewId,
+        motionHint: 'none',
+        viewTransition: { direction: 'in', seq: nextSeq },
+        selection: { ...EMPTY_SELECTION },
+        hoveredNodeId: null
+      });
+      return newViewId;
+    },
+
+    createLinkedViewForZone: (zoneId: string): string | null => {
+      const state = get();
+      const activeView = resolveActiveView(state.document, state.activeViewId);
+      const zone = activeView.zones.find((z) => z.id === zoneId);
+      if (!zone) return null;
+
+      const existingViewIds = new Set(state.document.views.map((v) => v.id));
+      const newViewId = allocatePrefixedId(
+        'view',
+        state.document.views.length + 1,
+        existingViewIds
+      );
+      const viewName = zone.label?.trim() || `Zone Detail ${state.document.views.length + 1}`;
+
+      get().executeCommands([
+        {
+          type: 'upsertView',
+          id: newViewId,
+          name: viewName,
+          parentViewId: activeView.id
+        },
+        {
+          type: 'upsertZone',
+          viewId: activeView.id,
+          id: zone.id,
+          from: zone.from,
+          to: zone.to,
+          ...(zone.color !== undefined ? { color: zone.color } : {}),
+          ...(zone.label !== undefined ? { label: zone.label } : {}),
+          linkedViewId: newViewId
+        }
+      ]);
+
+      const nextSeq = (get().viewTransition?.seq ?? 0) + 1;
+      set({
+        activeViewId: newViewId,
+        motionHint: 'none',
+        viewTransition: { direction: 'in', seq: nextSeq },
+        selection: { ...EMPTY_SELECTION },
+        hoveredNodeId: null
+      });
+      return newViewId;
+    },
+
+    linkNodeToView: (nodeId: string, targetViewId: string | null) => {
+      const state = get();
+      const activeView = resolveActiveView(state.document, state.activeViewId);
+      const viewNode = activeView.items.find((vi) => vi.id === nodeId);
+      const item = state.document.items.find((entry) => entry.id === nodeId);
+      if (!viewNode || !item) return;
+
+      const commands: DiagramCommand[] = [];
+      if (targetViewId !== null) {
+        if (targetViewId === activeView.id) return;
+        const targetView = state.document.views.find((v) => v.id === targetViewId);
+        if (!targetView) return;
+        if (
+          !targetView.parentViewId &&
+          !wouldCreateViewCycle(state.document.views, targetView.id, activeView.id)
+        ) {
+          commands.push({
+            type: 'upsertView',
+            id: targetView.id,
+            name: targetView.name,
+            ...(targetView.description !== undefined
+              ? { description: targetView.description }
+              : {}),
+            parentViewId: activeView.id
+          });
+        }
+      }
+
+      commands.push({
+        type: 'upsertNode',
+        viewId: activeView.id,
+        id: item.id,
+        name: item.name,
+        icon: item.icon,
+        ...(item.description !== undefined ? { description: item.description } : {}),
+        ...(item.tags !== undefined ? { tags: [...item.tags] } : {}),
+        tile: viewNode.tile,
+        ...(viewNode.labelHeight !== undefined ? { labelHeight: viewNode.labelHeight } : {}),
+        ...(viewNode.iconScale !== undefined ? { iconScale: viewNode.iconScale } : {}),
+        linkedViewId: targetViewId
+      });
+
+      get().executeCommands(commands);
+    },
+
+    linkZoneToView: (zoneId: string, targetViewId: string | null) => {
+      const state = get();
+      const activeView = resolveActiveView(state.document, state.activeViewId);
+      const zone = activeView.zones.find((z) => z.id === zoneId);
+      if (!zone) return;
+
+      const commands: DiagramCommand[] = [];
+      if (targetViewId !== null) {
+        if (targetViewId === activeView.id) return;
+        const targetView = state.document.views.find((v) => v.id === targetViewId);
+        if (!targetView) return;
+        if (
+          !targetView.parentViewId &&
+          !wouldCreateViewCycle(state.document.views, targetView.id, activeView.id)
+        ) {
+          commands.push({
+            type: 'upsertView',
+            id: targetView.id,
+            name: targetView.name,
+            ...(targetView.description !== undefined
+              ? { description: targetView.description }
+              : {}),
+            parentViewId: activeView.id
+          });
+        }
+      }
+
+      commands.push({
+        type: 'upsertZone',
+        viewId: activeView.id,
+        id: zone.id,
+        from: zone.from,
+        to: zone.to,
+        ...(zone.color !== undefined ? { color: zone.color } : {}),
+        ...(zone.label !== undefined ? { label: zone.label } : {}),
+        linkedViewId: targetViewId
+      });
+
+      get().executeCommands(commands);
+    },
+
+    setViewParent: (viewId: string, parentViewId: string | null) => {
+      const state = get();
+      const targetView = state.document.views.find((v) => v.id === viewId);
+      if (!targetView) return;
+      if (parentViewId !== null) {
+        if (!state.document.views.some((v) => v.id === parentViewId)) return;
+        if (wouldCreateViewCycle(state.document.views, viewId, parentViewId)) return;
+      }
+
+      get().executeCommand({
+        type: 'upsertView',
+        id: targetView.id,
+        name: targetView.name,
+        ...(targetView.description !== undefined ? { description: targetView.description } : {}),
+        parentViewId
+      });
     },
 
     setTool: (tool: EditorTool) => set({ tool }),
@@ -1818,12 +2088,15 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
         }
         const nextView = views[currentIdx + 1];
         if (!nextView) return false;
+        const nextDir = inferViewTransitionDirection(views, currentView.id, nextView.id);
+        const nextSeq = (state.viewTransition?.seq ?? 0) + 1;
         set({
           activeViewId: nextView.id,
           presentation: {
             ...state.presentation,
             revealStep: 1
           },
+          viewTransition: nextDir === 'lateral' ? null : { direction: nextDir, seq: nextSeq },
           motionHint: 'none'
         });
         return true;
@@ -1842,12 +2115,15 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
       const prevView = views[currentIdx - 1];
       if (!prevView) return false;
       const prevPlan = computeRevealPlan(prevView);
+      const prevDir = inferViewTransitionDirection(views, currentView.id, prevView.id);
+      const prevSeq = (state.viewTransition?.seq ?? 0) + 1;
       set({
         activeViewId: prevView.id,
         presentation: {
           ...state.presentation,
           revealStep: progressiveReveal ? prevPlan.totalStages : 1
         },
+        viewTransition: prevDir === 'lateral' ? null : { direction: prevDir, seq: prevSeq },
         motionHint: 'none'
       });
       return true;
@@ -1857,12 +2133,15 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
       const state = get();
       if (!state.presentation.active) return;
       if (!state.document.views.some((v) => v.id === viewId)) return;
+      const dir = inferViewTransitionDirection(state.document.views, state.activeViewId, viewId);
+      const nextSeq = (state.viewTransition?.seq ?? 0) + 1;
       set({
         activeViewId: viewId,
         presentation: {
           ...state.presentation,
           revealStep: 1
         },
+        viewTransition: dir === 'lateral' ? null : { direction: dir, seq: nextSeq },
         motionHint: 'none'
       });
     },

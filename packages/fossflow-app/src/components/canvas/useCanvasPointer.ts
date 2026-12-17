@@ -19,6 +19,7 @@ import {
   createElementId,
   getMarqueeIntersectingNodes,
   type MarqueeRect,
+  MIN_ZOOM,
   screenToTile,
   screenToWorld,
   tileToWorld
@@ -53,6 +54,10 @@ interface ConnectorInteractionState {
 }
 
 const DRAG_THRESHOLD_PX = 4;
+const MIN_ZOOM_EPSILON = 0.001;
+const ZOOM_OUT_DRILL_THRESHOLD = 140;
+const ZOOM_OUT_OVERSCROLL_RESET_MS = 450;
+const ZOOM_OUT_DRILL_COOLDOWN_MS = 650;
 
 export interface UseCanvasPointerOptions {
   /** Container ref used to attach the native non-passive wheel zoom listener. */
@@ -151,6 +156,9 @@ export function useCanvasPointer({
   const connectorInteractionRef = useRef<ConnectorInteractionState | null>(null);
   const activeDragCancelRef = useRef<(() => void) | null>(null);
   const suppressClickRef = useRef(false);
+  const zoomOutOverscrollRef = useRef(0);
+  const lastWheelOutAtRef = useRef(0);
+  const lastAutoDrillOutAtRef = useRef(0);
 
   const registerDragCancel = useCallback((cancel: (() => void) | null) => {
     activeDragCancelRef.current = cancel;
@@ -214,7 +222,36 @@ export function useCanvasPointer({
       const clampedDelta = Math.max(-120, Math.min(120, event.deltaY));
       const sensitivity = event.ctrlKey ? 0.008 : 0.0018;
       const zoomFactor = Math.exp(-clampedDelta * sensitivity);
-      const nextZoom = clampZoom(store.viewport.zoom * zoomFactor);
+      const prevZoom = store.viewport.zoom;
+      const nextZoom = clampZoom(prevZoom * zoomFactor);
+
+      // In a nested detail view, scrolling further out once already at minimum zoom (25%)
+      // smoothly zooms back out to the parent view (with a momentum cooldown to prevent double jumps).
+      const now = Date.now();
+      if (clampedDelta <= 0 || now - lastWheelOutAtRef.current > ZOOM_OUT_OVERSCROLL_RESET_MS) {
+        zoomOutOverscrollRef.current = 0;
+      }
+
+      if (prevZoom <= MIN_ZOOM + MIN_ZOOM_EPSILON && clampedDelta > 0) {
+        const currentView = store.document.views.find((v) => v.id === store.activeViewId);
+        const hasValidParent = Boolean(
+          currentView?.parentViewId &&
+            store.document.views.some((v) => v.id === currentView.parentViewId)
+        );
+        if (hasValidParent && now - lastAutoDrillOutAtRef.current >= ZOOM_OUT_DRILL_COOLDOWN_MS) {
+          lastWheelOutAtRef.current = now;
+          const weight = event.ctrlKey ? 3.5 : 1;
+          zoomOutOverscrollRef.current += clampedDelta * weight;
+          if (zoomOutOverscrollRef.current >= ZOOM_OUT_DRILL_THRESHOLD) {
+            zoomOutOverscrollRef.current = 0;
+            lastAutoDrillOutAtRef.current = now;
+            store.drillOutToParent();
+            return;
+          }
+        }
+      } else {
+        zoomOutOverscrollRef.current = 0;
+      }
 
       store.zoomAtScreenPoint(nextZoom, pointerX, pointerY, width, height);
     };

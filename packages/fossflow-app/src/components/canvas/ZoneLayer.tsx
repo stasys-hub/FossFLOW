@@ -45,6 +45,10 @@ export interface ZoneLayerProps {
   onZoneLand?: (from: Coords, to: Coords, color?: string) => void;
   /** Registers an active drag/resize cancellation handler so pressing `Escape` rolls it back. */
   registerDragCancel?: (cancel: (() => void) | null) => void;
+  /** Map of `viewId -> view.name` for rendering drill-in badges on linked zones (ADR-0013). */
+  linkedViewNames?: ReadonlyMap<string, string>;
+  /** Invoked when the user clicks a linked zone's zoom-in badge (ADR-0013). */
+  onDrillIntoView?: (targetViewId: string) => void;
   /** Full horizontal width of one isometric tile in world pixels. */
   tileSize?: number;
 }
@@ -99,6 +103,8 @@ export function ZoneLayer({
   dropTargetZoneIds,
   onZoneLand,
   registerDragCancel,
+  linkedViewNames,
+  onDrillIntoView,
   tileSize = DEFAULT_TILE_SIZE
 }: ZoneLayerProps) {
   const resizeRef = useRef<ActiveZoneResize | null>(null);
@@ -498,6 +504,73 @@ export function ZoneLayer({
                 </text>
               </g>
             )}
+
+            {(() => {
+              const linkedViewId = zone.linkedViewId;
+              const linkedViewName = linkedViewId ? linkedViewNames?.get(linkedViewId) : undefined;
+              if (!linkedViewId || !linkedViewName) return null;
+              const badgeText =
+                linkedViewName.length > 18 ? `${linkedViewName.slice(0, 17)}…` : linkedViewName;
+              const badgeWidth = Math.max(54, badgeText.length * 6 + 26);
+              return (
+                /* biome-ignore lint/a11y/noStaticElementInteractions: SVG canvas drill-in badge relies on pointer click and application keyboard Enter shortcut. */
+                <g
+                  aria-label={`Zoom into ${linkedViewName}`}
+                  data-testid={`zone-drill-badge-${zone.id}`}
+                  transform="translate(0, -18)"
+                  style={{ cursor: 'zoom-in', pointerEvents: 'auto' }}
+                  onPointerDown={(event) => {
+                    if (event.button !== 0) return;
+                    event.stopPropagation();
+                    event.preventDefault();
+                  }}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onDrillIntoView?.(linkedViewId);
+                  }}
+                >
+                  <title>{`Zoom into "${linkedViewName}"`}</title>
+                  <rect
+                    x={-badgeWidth / 2}
+                    y={-9}
+                    width={badgeWidth}
+                    height={18}
+                    rx={9}
+                    fill="var(--surface-elevated)"
+                    fillOpacity={0.96}
+                    stroke={isSelected ? 'var(--accent)' : zoneColor}
+                    strokeWidth={1.35}
+                  />
+                  <circle
+                    cx={-badgeWidth / 2 + 10}
+                    cy={-0.6}
+                    r={2.8}
+                    fill="none"
+                    stroke={isSelected ? 'var(--accent)' : zoneColor}
+                    strokeWidth={1.35}
+                    pointerEvents="none"
+                  />
+                  <path
+                    d={`M ${-badgeWidth / 2 + 12.2} 1.6 L ${-badgeWidth / 2 + 14.3} 3.7`}
+                    stroke={isSelected ? 'var(--accent)' : zoneColor}
+                    strokeWidth={1.35}
+                    strokeLinecap="round"
+                    pointerEvents="none"
+                  />
+                  <text
+                    x={-badgeWidth / 2 + 18}
+                    y={3.2}
+                    fontSize={9.5}
+                    fontWeight={600}
+                    fill="var(--text-primary)"
+                    pointerEvents="none"
+                    style={{ userSelect: 'none' }}
+                  >
+                    {badgeText}
+                  </text>
+                </g>
+              );
+            })()}
 
             {showResizeHandles &&
               handles.map((handle) => (

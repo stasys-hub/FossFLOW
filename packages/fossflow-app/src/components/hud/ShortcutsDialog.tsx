@@ -28,7 +28,9 @@ const LEFT_COLUMN: readonly ShortcutGroup[] = [
     entries: [
       { keys: 'Space + Drag', description: 'Temporary pan' },
       { keys: 'Middle Drag', description: 'Pan canvas' },
-      { keys: 'Scroll / Pinch', description: 'Zoom to cursor' }
+      { keys: 'Scroll / Pinch', description: 'Zoom to cursor' },
+      { keys: 'Enter', description: 'Zoom into linked detail view' },
+      { keys: 'Alt + ↑', description: 'Zoom out to parent view' }
     ]
   }
 ];

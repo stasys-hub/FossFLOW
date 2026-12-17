@@ -1,4 +1,6 @@
+import { getViewBreadcrumbs } from '@fossflow/core';
 import {
+  ArrowUpLeft,
   ChevronLeft,
   ChevronRight,
   Expand,
@@ -30,6 +32,7 @@ export const PresentationOverlay = () => {
   const setPresentationReveal = useEditorStore((s) => s.setPresentationReveal);
   const stepPresentation = useEditorStore((s) => s.stepPresentation);
   const jumpPresentationToView = useEditorStore((s) => s.jumpPresentationToView);
+  const drillOutToParent = useEditorStore((s) => s.drillOutToParent);
   const zoomToFit = useEditorStore((s) => s.zoomToFit);
 
   const [isAutoPlaying, setIsAutoPlaying] = useState(false);
@@ -41,6 +44,11 @@ export const PresentationOverlay = () => {
     views.findIndex((view) => view.id === activeViewId)
   );
   const activeView = views[activeViewIndex] ?? views[0];
+  const breadcrumbs = useMemo(
+    () => (activeView ? getViewBreadcrumbs(views, activeView.id) : []),
+    [activeView, views]
+  );
+  const ancestors = useMemo(() => breadcrumbs.slice(0, -1), [breadcrumbs]);
 
   const revealPlan = useMemo(
     () => (activeView ? computeRevealPlan(activeView) : null),
@@ -126,6 +134,37 @@ export const PresentationOverlay = () => {
             <span aria-hidden="true">·</span>
             <span className="truncate text-[var(--text-muted)]">{document.title}</span>
           </div>
+          {ancestors.length > 0 && (
+            <div className="mt-1 flex flex-wrap items-center gap-1 text-[11px] text-[var(--text-muted)]">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsAutoPlaying(false);
+                  drillOutToParent();
+                }}
+                aria-label="Zoom out to parent view"
+                className="inline-flex items-center gap-1 rounded-md bg-[var(--surface-subtle)] px-1.5 py-0.5 font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--accent-soft)] hover:text-[var(--accent)] cursor-pointer"
+              >
+                <ArrowUpLeft className="h-3 w-3" />
+                <span>Zoom Out</span>
+              </button>
+              {ancestors.map((ancestor) => (
+                <span key={ancestor.id} className="inline-flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsAutoPlaying(false);
+                      jumpPresentationToView(ancestor.id);
+                    }}
+                    className="truncate hover:text-[var(--text-primary)] cursor-pointer"
+                  >
+                    {ancestor.name}
+                  </button>
+                  <ChevronRight aria-hidden="true" className="h-3 w-3 opacity-60" />
+                </span>
+              ))}
+            </div>
+          )}
           <h1 className="mt-0.5 text-sm font-semibold text-[var(--text-primary)]">
             {activeView.name}
           </h1>

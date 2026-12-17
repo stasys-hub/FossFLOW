@@ -99,6 +99,12 @@ export interface RemoteDiagramNotice {
   action: 'created' | 'updated';
 }
 
+/** Ephemeral directional zoom animation cue played when drilling into or out of linked views (ADR-0013). */
+export interface ViewTransitionState {
+  direction: 'in' | 'out';
+  seq: number;
+}
+
 /** Distraction-free step-through presentation mode state (ADR-0008). */
 export interface PresentationState {
   active: boolean;
@@ -126,6 +132,8 @@ export interface EditorStoreState {
   draggingIconId: string | null;
   /** Motion profile for canvas transform transitions driven by the latest state mutation. */
   motionHint: CanvasMotionHint;
+  /** Latest drill-in / drill-out transition cue for canvas view animations (ADR-0013). */
+  viewTransition: ViewTransitionState | null;
   selection: SelectionState;
   hoveredNodeId: string | null;
   viewport: ViewportState;
@@ -203,15 +211,29 @@ export interface EditorStoreState {
   /** Returns the nearest collision-free tile to `tile` on the active view. */
   findFreeTileNear: (tile: Coords) => Coords;
 
-  // Multi-view actions
+  // Multi-view & hierarchical drill-down actions (ADR-0013)
   /** Switches the active view if `viewId` exists in the document, clearing selection and hover state. */
   setActiveView: (viewId: string) => void;
   /** Creates (or duplicates) a view, switches to it, clears selection, and returns the new view ID. */
-  createView: (name?: string, duplicateFromViewId?: string) => string;
+  createView: (name?: string, duplicateFromViewId?: string, parentViewId?: string) => string;
   /** Renames an existing view while preserving its description. */
   renameView: (viewId: string, name: string) => void;
-  /** Deletes a view when at least two views exist and updates `activeViewId` to the nearest remaining view. */
+  /** Deletes a view when at least two views exist and updates `activeViewId` to its parent or nearest remaining view. */
   deleteView: (viewId: string) => void;
+  /** Drills into a target detail view with a zoom-in transition (ADR-0013). */
+  drillIntoView: (targetViewId: string) => void;
+  /** Zooms out from the active view to its `parentViewId` with a zoom-out transition (ADR-0013). */
+  drillOutToParent: () => void;
+  /** Atomically creates a child detail view for a node, links it, and zooms into it. */
+  createLinkedViewForNode: (nodeId: string) => string | null;
+  /** Atomically creates a child detail view for a zone, links it, and zooms into it. */
+  createLinkedViewForZone: (zoneId: string) => string | null;
+  /** Links or unlinks a node to an existing target view in the document. */
+  linkNodeToView: (nodeId: string, targetViewId: string | null) => void;
+  /** Links or unlinks a zone to an existing target view in the document. */
+  linkZoneToView: (zoneId: string, targetViewId: string | null) => void;
+  /** Updates a view's `parentViewId` (`null` detaches it to root) while preventing cycles. */
+  setViewParent: (viewId: string, parentViewId: string | null) => void;
 
   // Viewport & tool actions
   setTool: (tool: EditorTool) => void;

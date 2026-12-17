@@ -976,4 +976,80 @@ spec:
     );
     expect(JSON.stringify(k8sDoc.document)).not.toContain('MCP_SECRET_MUST_BE_REDACTED');
   });
+
+  it('supports hierarchical parentViewId and linkedViewId on views, nodes, and zones (ADR-0013)', async () => {
+    await client.callTool({
+      name: 'create_diagram',
+      arguments: { id: 'c4-hierarchy', title: 'C4 Hierarchy' }
+    });
+
+    await client.callTool({
+      name: 'manage_view',
+      arguments: {
+        diagramId: 'c4-hierarchy',
+        action: 'upsert',
+        viewId: 'orders-detail',
+        name: 'Orders Detail',
+        parentViewId: 'main'
+      }
+    });
+
+    await client.callTool({
+      name: 'upsert_zone',
+      arguments: {
+        diagramId: 'c4-hierarchy',
+        viewId: 'main',
+        id: 'backend-zone',
+        from: { x: 0, y: 0 },
+        to: { x: 3, y: 3 },
+        label: 'Backend',
+        linkedViewId: 'orders-detail'
+      }
+    });
+
+    await client.callTool({
+      name: 'upsert_node',
+      arguments: {
+        diagramId: 'c4-hierarchy',
+        viewId: 'main',
+        id: 'orders-api',
+        name: 'Orders API',
+        tile: { x: 1, y: 1 },
+        linkedViewId: 'orders-detail'
+      }
+    });
+
+    const fetched = parseToolJson<{
+      document: {
+        views: Array<{
+          id: string;
+          parentViewId?: string;
+          items: Array<{ id: string; linkedViewId?: string }>;
+          zones: Array<{ id: string; linkedViewId?: string }>;
+        }>;
+      };
+    }>(
+      await client.callTool({
+        name: 'get_diagram',
+        arguments: { id: 'c4-hierarchy' }
+      })
+    );
+
+    const mainView = fetched.document.views.find((v) => v.id === 'main');
+    const childView = fetched.document.views.find((v) => v.id === 'orders-detail');
+    expect(childView?.parentViewId).toBe('main');
+    expect(mainView?.items.find((i) => i.id === 'orders-api')?.linkedViewId).toBe('orders-detail');
+    expect(mainView?.zones.find((z) => z.id === 'backend-zone')?.linkedViewId).toBe(
+      'orders-detail'
+    );
+
+    const validation = parseToolJson<{ valid: boolean; errorCount: number }>(
+      await client.callTool({
+        name: 'validate_diagram',
+        arguments: { diagramId: 'c4-hierarchy' }
+      })
+    );
+    expect(validation.valid).toBe(true);
+    expect(validation.errorCount).toBe(0);
+  });
 });
