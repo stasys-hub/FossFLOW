@@ -539,6 +539,16 @@ spec:
     await expect(zoomOutBtn).toBeHidden();
     await expect(canvas.getByTestId(`node-drill-badge-${firstNodeId ?? ''}`)).toBeVisible();
 
+    // Open the top-navbar sub-views popover on Main and jump straight into the detail view in 1 click.
+    const subviewsTrigger = page.getByTestId('view-subviews-trigger-main');
+    await expect(subviewsTrigger).toBeVisible();
+    await subviewsTrigger.click();
+    const popover = page.getByTestId('view-subviews-popover');
+    await expect(popover).toBeVisible();
+    await popover.getByRole('menuitem', { name: new RegExp(nodeName) }).click();
+    await expect(zoomOutBtn).toBeVisible();
+    await expect(page.getByRole('tab', { name: nodeName, selected: true })).toBeVisible();
+
     expect(pageErrors).toEqual([]);
     expect(consoleErrors).toEqual([]);
   });
