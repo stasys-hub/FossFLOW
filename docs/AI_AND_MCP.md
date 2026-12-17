@@ -154,9 +154,9 @@ FossFLOW ships a dedicated Agent Skill at [`skills/fossflow-architect/SKILL.md`]
 | `search_icons` | Discovery | Search built-in `core:*` icons and installed optional icon packs (`includeInstalledPacks`, default `true`) by free-text `query` and optional `category`, with raw SVG payloads stripped. |
 | `list_templates` | Templates | List built-in starter architecture templates (`microservices`, `kubernetes-cluster`, `event-driven-pipeline`, `ai-rag-stack`). |
 | `apply_template` | Templates | Populate a diagram or target view from a starter template with collision-free coordinates and isolated IDs. |
-| `manage_view` | Views | Create, rename, duplicate, or remove views in a multi-view diagram (`System Overview`, `Network & Security`, `Data Flow`). |
-| `upsert_zone` | Authoring | Create or update a named bounding zone (`from`, `to`, optional `color` and `label`) in a view. |
-| `upsert_node` | Authoring | Create or update a node using explicit `tile`, semantic `zoneId` (`placeInZone`), or `relativeTo` (`north`/`south`/`east`/`west`), plus optional `labelHeight` (`0`–`400`). |
+| `manage_view` | Views | Create, rename, duplicate, or remove views in a multi-view diagram (`System Overview`, `Network & Security`, `Data Flow`), with optional `parentViewId` for hierarchical drill-down views (`ADR-0013`). |
+| `upsert_zone` | Authoring | Create or update a named bounding zone (`from`, `to`, optional `color`, `label`, and `linkedViewId` for zoom-in drill-down) in a view. |
+| `upsert_node` | Authoring | Create or update a node using explicit `tile`, semantic `zoneId` (`placeInZone`), or `relativeTo` (`north`/`south`/`east`/`west`), plus optional `labelHeight` (`0`–`400`), `iconScale`, and `linkedViewId` for zoom-in drill-down. |
 | `connect_nodes` | Authoring | Connect two nodes with optional `waypoints`, `style` (`SOLID`, `DASHED`, `DOTTED`), `direction` (`FORWARD`, `BACKWARD`, `BIDIRECTIONAL`, `NONE`), `color`, `width`, `description`, `labelPosition` (`0`–`1`), and `animated` (`true` for flowing dashes). |
 | `upsert_textbox` | Authoring | Create or update an isometric text callout box (`tile`, `content`, `fontSize`, `orientation`: `X` or `Y`). |
 | `upsert_custom_icon` | Assets | Register or update a custom SVG icon (`id`, `name`, `svg`, optional `isIsometric`) on a diagram after strict `<svg` and XSS script/event-handler validation. |

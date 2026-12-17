@@ -9,7 +9,7 @@
 - [LLM-GENERATION-GUIDE.md](./LLM-GENERATION-GUIDE.md): FossFLOW v2 JSON format specification, 18 built-in `core:*` icons, coordinate and `labelHeight` rules, and valid v2 example.
 - [docs/SELF_HOSTING.md](./docs/SELF_HOSTING.md): Docker Compose deployment, `AUTH_TOKEN` Bearer auth, reverse proxies (Caddy, Traefik, Nginx), optional icon packs, and backups.
 - [AGENTS.md](./AGENTS.md): Repository engineering standards, testing expectations, licensing rules, and ADR governance.
-- [docs/adr/README.md](./docs/adr/README.md): Architecture Decision Records (`ADR-0001` through `ADR-0011`).
+- [docs/adr/README.md](./docs/adr/README.md): Architecture Decision Records (`ADR-0001` through `ADR-0013`).
 
 ## Core Contracts & Schema
 
@@ -20,6 +20,7 @@
 - [packages/fossflow-core/src/templates.ts](./packages/fossflow-core/src/templates.ts): Starter templates (`microservices`, `kubernetes-cluster`, `event-driven-pipeline`, `ai-rag-stack`).
 - [packages/fossflow-core/src/importers/index.ts](./packages/fossflow-core/src/importers/index.ts): Deterministic Compose Spec, Podman Quadlets, `podman generate kube`, and Kubernetes / `helm template` importers (`detectInfraFormat`, `importInfrastructure`).
 - [packages/fossflow-core/src/layout.ts](./packages/fossflow-core/src/layout.ts): Semantic layout helpers (`placeInZone`, `placeRelativeTo`, `autoLayout`).
+- [packages/fossflow-core/src/viewHierarchy.ts](./packages/fossflow-core/src/viewHierarchy.ts): Hierarchical drill-down view helpers (`getViewBreadcrumbs`, `getChildViews`, `getViewDepth`, `wouldCreateViewCycle`, `inferViewTransitionDirection`).
 - [packages/fossflow-core/src/validation.ts](./packages/fossflow-core/src/validation.ts): Schema and referential integrity validator (`validateDiagram`).
 
 ## MCP Server & Agent Skill
