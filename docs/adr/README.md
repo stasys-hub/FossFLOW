@@ -23,6 +23,8 @@ This directory tracks all significant architectural, tooling, licensing, UI, and
 | [ADR-0009](./0009-unified-left-panel-and-visual-language.md) | Unified Left Workspace Panel and Floating HUD Visual Language | Accepted | 2026-12-16 |
 | [ADR-0010](./0010-shareable-url-snapshot-links.md) | Shareable URL Snapshot Links | Proposed | 2026-12-16 |
 | [ADR-0011](./0011-container-and-kubernetes-importers.md) | Container and Kubernetes Infrastructure Importers | Accepted | 2026-12-16 |
+| [ADR-0012](./0012-mermaid-isometric-import-and-export.md) | Mermaid Isometric Importer and Exporter | Proposed | 2026-12-17 |
+| [ADR-0013](./0013-hierarchical-drill-down-views.md) | Hierarchical Drill-Down Views (Zoom-In / Zoom-Out) | Accepted | 2026-12-17 |
 
 ## Creating a New ADR
 
