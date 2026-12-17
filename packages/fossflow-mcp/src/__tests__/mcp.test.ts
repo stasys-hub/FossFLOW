@@ -43,10 +43,10 @@ describe('FossFLOW MCP Server end-to-end', () => {
     await fs.rm(tempDir, { recursive: true, force: true });
   });
 
-  it('registers all 18 expected tools, 4 resources, and 2 prompts', async () => {
+  it('registers all 19 expected tools, 4 resources, and 2 prompts', async () => {
     const { tools } = await client.listTools();
     const toolNames = tools.map((tool) => tool.name).sort();
-    expect(toolNames).toHaveLength(18);
+    expect(toolNames).toHaveLength(19);
     expect(toolNames).toEqual([
       'apply_template',
       'auto_layout',
@@ -56,6 +56,7 @@ describe('FossFLOW MCP Server end-to-end', () => {
       'delete_diagram',
       'export_svg',
       'get_diagram',
+      'import_infrastructure',
       'list_diagrams',
       'list_templates',
       'manage_view',
@@ -807,5 +808,172 @@ describe('FossFLOW MCP Server end-to-end', () => {
     const reviewText = (reviewPrompt.messages[0]?.content as { text?: string } | undefined)?.text;
     expect(reviewText).toContain('diagram://prod-arch');
     expect(reviewText).toContain('validate_diagram');
+  });
+
+  it('imports Compose and Podman Quadlet manifests deterministically via import_infrastructure tool', async () => {
+    const composeResult = parseToolJson<{
+      id: string;
+      format: string;
+      importSummary: { nodes: number; zones: number; connectors: number };
+      validationIssues: Array<{ severity: string }>;
+    }>(
+      await client.callTool({
+        name: 'import_infrastructure',
+        arguments: {
+          title: 'MCP Compose Stack',
+          content: `
+services:
+  web:
+    image: nginx:alpine
+    depends_on: [api]
+  api:
+    image: node:22
+    depends_on: [db]
+  db:
+    image: postgres:16
+`
+        }
+      })
+    );
+
+    expect(composeResult.format).toBe('compose');
+    expect(composeResult.importSummary.nodes).toBe(3);
+    expect(composeResult.importSummary.connectors).toBe(2);
+    expect(composeResult.validationIssues.filter((i) => i.severity === 'error')).toHaveLength(0);
+
+    // Updating an existing diagram via multi-file Quadlet input replaces its active view cleanly.
+    const quadletResult = parseToolJson<{
+      id: string;
+      format: string;
+      importSummary: { nodes: number; zones: number; connectors: number };
+    }>(
+      await client.callTool({
+        name: 'import_infrastructure',
+        arguments: {
+          diagramId: composeResult.id,
+          files: {
+            'app.pod': '[Pod]\nPodName=app\n',
+            'api.container':
+              '[Unit]\nAfter=db.container\n[Container]\nImage=node:22\nPod=app.pod\n',
+            'db.container': '[Container]\nImage=postgres:16\nPod=app.pod\n'
+          }
+        }
+      })
+    );
+
+    expect(quadletResult.id).toBe(composeResult.id);
+    expect(quadletResult.format).toBe('quadlet');
+    expect(quadletResult.importSummary.nodes).toBe(2);
+    expect(quadletResult.importSummary.zones).toBe(1);
+    expect(quadletResult.importSummary.connectors).toBe(1);
+
+    // Multi-namespace Kubernetes / helm template YAML with secret redaction
+    const k8sResult = parseToolJson<{
+      id: string;
+      format: string;
+      importSummary: { nodes: number; zones: number; connectors: number };
+      validationIssues: Array<{ severity: string }>;
+    }>(
+      await client.callTool({
+        name: 'import_infrastructure',
+        arguments: {
+          includeConfigResources: true,
+          content: `
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: web
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: data
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: main-ingress
+  namespace: web
+spec:
+  rules:
+    - http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: web-svc
+                port:
+                  number: 80
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: web-svc
+  namespace: web
+spec:
+  selector:
+    app: web
+  ports:
+    - port: 80
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web-app
+  namespace: web
+spec:
+  template:
+    metadata:
+      labels:
+        app: web
+    spec:
+      containers:
+        - name: web
+          image: nginx:alpine
+          envFrom:
+            - secretRef:
+                name: web-secret
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: web-secret
+  namespace: web
+stringData:
+  API_KEY: "MCP_SECRET_MUST_BE_REDACTED"
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: pg-db
+  namespace: data
+spec:
+  template:
+    metadata:
+      labels:
+        app: pg
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:16
+`
+        }
+      })
+    );
+
+    expect(k8sResult.format).toBe('kubernetes');
+    expect(k8sResult.importSummary.zones).toBe(2);
+    expect(k8sResult.importSummary.nodes).toBe(5); // Ingress, Service, Deployment, Secret, StatefulSet
+    expect(k8sResult.importSummary.connectors).toBe(3); // Ingress->Svc, Svc->Deploy, Deploy->Secret
+    expect(k8sResult.validationIssues.filter((i) => i.severity === 'error')).toHaveLength(0);
+
+    const k8sDoc = parseToolJson<{ document: unknown }>(
+      await client.callTool({
+        name: 'get_diagram',
+        arguments: { id: k8sResult.id }
+      })
+    );
+    expect(JSON.stringify(k8sDoc.document)).not.toContain('MCP_SECRET_MUST_BE_REDACTED');
   });
 });

@@ -11,6 +11,7 @@ import {
   type DiagramDocument,
   type DiagramRecord,
   exportDiagramToSvg,
+  importInfrastructure,
   MAX_ICON_SCALE,
   MIN_ICON_SCALE,
   placeInZone,
@@ -1003,6 +1004,112 @@ export const createFossflowMcpServer = (options: CreateFossflowMcpServerOptions)
         updatedAt: saved.updatedAt,
         appliedCount: commands.length,
         summary: summarizeDocument(saved.document)
+      });
+    }
+  );
+
+  server.registerTool(
+    'import_infrastructure',
+    {
+      description:
+        'Deterministically import Compose Spec (Docker/Podman Compose), Podman Quadlet units (.container/.pod/.network/.volume), podman generate kube, or Kubernetes / helm template YAML into a validated, auto-laid-out isometric diagram. Secret and env values are strictly redacted.',
+      inputSchema: {
+        format: z.enum(['auto', 'compose', 'quadlet', 'kubernetes']).optional(),
+        content: z.string().optional(),
+        files: z.record(z.string(), z.string()).optional(),
+        diagramId: safeIdSchema.optional(),
+        viewId: z.string().min(1).optional(),
+        title: z.string().min(1).max(200).optional(),
+        includeVolumes: z.boolean().optional(),
+        includeConfigResources: z.boolean().optional(),
+        groupSingleNamespaceByTier: z.boolean().optional()
+      }
+    },
+    async (args) => {
+      if (!args.content?.trim() && (!args.files || Object.keys(args.files).length === 0)) {
+        throw new Error('Provide either "content" or a non-empty "files" map to import.');
+      }
+
+      const result = importInfrastructure(
+        {
+          ...(args.content !== undefined ? { content: args.content } : {}),
+          ...(args.files !== undefined ? { files: args.files } : {})
+        },
+        {
+          ...(args.format !== undefined ? { format: args.format } : {}),
+          ...(args.title !== undefined ? { title: args.title } : {}),
+          ...(args.includeVolumes !== undefined ? { includeVolumes: args.includeVolumes } : {}),
+          ...(args.includeConfigResources !== undefined
+            ? { includeConfigResources: args.includeConfigResources }
+            : {}),
+          ...(args.groupSingleNamespaceByTier !== undefined
+            ? { groupSingleNamespaceByTier: args.groupSingleNamespaceByTier }
+            : {})
+        }
+      );
+
+      if (args.diagramId !== undefined) {
+        const record = await getDiagramOrThrow(backend, args.diagramId);
+        const nextDoc = structuredClone(record.document);
+        const targetView = args.viewId
+          ? nextDoc.views.find((v) => v.id === args.viewId)
+          : nextDoc.views[0];
+        if (!targetView) {
+          throw new Error(
+            `View "${args.viewId ?? 'default'}" not found in diagram "${record.id}".`
+          );
+        }
+
+        const importedView = result.document.views[0];
+        if (!importedView) {
+          throw new Error('Imported infrastructure document did not produce a view.');
+        }
+
+        const itemMap = new Map(nextDoc.items.map((item) => [item.id, item]));
+        for (const item of result.document.items) {
+          itemMap.set(item.id, structuredClone(item));
+        }
+        nextDoc.items = Array.from(itemMap.values());
+
+        const colorIds = new Set(nextDoc.colors.map((c) => c.id));
+        for (const color of result.document.colors) {
+          if (!colorIds.has(color.id)) {
+            nextDoc.colors.push(structuredClone(color));
+          }
+        }
+
+        targetView.items = structuredClone(importedView.items);
+        targetView.zones = structuredClone(importedView.zones);
+        targetView.connectors = structuredClone(importedView.connectors);
+        targetView.textBoxes = structuredClone(importedView.textBoxes);
+
+        const saved = await backend.saveDiagram(record.id, nextDoc);
+        return jsonToolResult({
+          id: saved.id,
+          revision: saved.revision,
+          updatedAt: saved.updatedAt,
+          viewId: targetView.id,
+          format: result.format,
+          importSummary: result.summary,
+          warnings: result.warnings,
+          summary: summarizeDocument(saved.document),
+          validationIssues: validateDiagram(saved.document)
+        });
+      }
+
+      const saved = await backend.createDiagram({
+        title: result.document.title,
+        document: result.document
+      });
+      return jsonToolResult({
+        id: saved.id,
+        revision: saved.revision,
+        updatedAt: saved.updatedAt,
+        format: result.format,
+        importSummary: result.summary,
+        warnings: result.warnings,
+        summary: summarizeDocument(saved.document),
+        validationIssues: validateDiagram(saved.document)
       });
     }
   );

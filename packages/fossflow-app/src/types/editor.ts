@@ -164,6 +164,10 @@ export interface EditorStoreState {
   runAutoLayout: (strategy: LayoutStrategy) => void;
   /** Populates the currently active view with a built-in starter template in one undoable step. */
   applyTemplateToActiveView: (templateId: string) => void;
+  /** Replaces the active view contents with an imported diagram's primary view in one undoable step. */
+  applyDocumentToActiveView: (imported: DiagramDocument) => void;
+  /** Persists and activates an imported diagram document as a brand-new saved diagram. */
+  createFromDocument: (imported: DiagramDocument) => Promise<void>;
   setDocument: (
     document: DiagramDocument,
     meta?: { id?: string; revision?: number; updatedAt?: string; markClean?: boolean }
